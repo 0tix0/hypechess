@@ -2,7 +2,7 @@
 import { h, fx, fint, toast, dateStr, link, sleep } from '../util.js';
 import { S, view, loadUser, saveLocal, lastSync, tcLabel, importPgn, mergeGames, setUser } from '../data.js';
 import { basicStats, engineStats, analysedCount, progressLine } from '../ctx.js';
-import { focusPlan, scoreOf } from '../stats.js';
+import { focusPlan, scoreOf, dna, insights } from '../stats.js';
 import { Eng, analyseMany } from '../engine.js';
 import { bus } from '../util.js';
 
@@ -81,7 +81,15 @@ export async function render(root) {
       E ? kpi('Blunders per game', E.bpg, '', `${E.games} analysed games`) : null),
     h('p', null, h('a', { href: '#/dash' }, 'Open the full leak dashboard →'))) : null;
 
-  root.replaceChildren(h('div', { class: 'page home' }, head, h('div', { class: 'cols' }, h('div', null, focusBox, todayBox), h('div', null, quick, engBox))));
+  const D = dna(B, E);
+  const dnaBox = D ? h('section', { class: 'box dna' }, h('div', { class: 'dna-head' }, h('span', { class: 'muted small' }, 'Hyperbullet DNA'), h('h2', null, D.archetype), D.second ? h('p', { class: 'muted' }, 'with a streak of ' + D.second.toLowerCase()) : null),
+    h('div', { class: 'traits' }, ...D.traits.map(t => h('a', { class: 'trait' + (t === D.worst ? ' worst' : ''), href: t.fix, title: t.why },
+      h('span', { class: 'tn' }, t.name), h('span', { class: 'tb' }, h('i', { style: { width: (t.v ?? 0) + '%' } })), h('span', { class: 'tv' }, t.v ?? '—')))),
+    D.worst ? h('p', { class: 'leak' }, 'Biggest leak: ', h('b', null, D.worst.name), ` (${D.worst.why}). `, h('a', { href: D.worst.fix }, 'Fix it →')) : null,
+    !E ? h('p', { class: 'muted small' }, 'Analyse games below to unlock Accuracy, Conversion and Premove safety.') : null) : null;
+  const ins = insights(B, E);
+  const insBox = ins.length ? h('section', { class: 'box' }, h('h2', null, 'What your games say'), ...ins.map(x => h('a', { class: 'insight', href: x.go }, h('p', null, x.t), h('em', null, x.a)))) : null;
+  root.replaceChildren(h('div', { class: 'page home' }, head, h('div', { class: 'cols' }, h('div', null, dnaBox, insBox), h('div', null, focusBox, todayBox, engBox))));
 }
 function kpi(label, value, cls = '', sub = '') { return h('div', { class: 'kpi ' + cls }, h('strong', null, String(value)), h('span', null, label), sub ? h('em', null, sub) : null); }
 

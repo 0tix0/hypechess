@@ -150,3 +150,34 @@ table.slist { width: 100%; border-collapse: collapse; font-variant-numeric: tabu
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--box); color: var(--clear); border: 1px solid var(--line2); padding: 10px 16px; box-shadow: var(--shadow); z-index: 50; transition: opacity .5s; }
 .toast.ok { border-left: 3px solid var(--good); } .toast.bad { border-left: 3px solid var(--bad); } .toast.out { opacity: 0; }
 pre { white-space: pre-wrap; }
+
+/* ---- classic lichess atmosphere ---- */
+[data-theme=dark] body { background: #161512 linear-gradient(to bottom, #2e2a24, #161512 116px) no-repeat; }
+[data-theme=light] body { background: #edebe9 linear-gradient(to bottom, #fff, #edebe9 116px) no-repeat; }
+#top { background: transparent; box-shadow: none; border-bottom: 0; position: static; }
+.site-title a::before { content: '♞'; margin-right: 6px; color: var(--clear); }
+.box > h1:first-child, .box > h2:first-child { border-bottom: 1px solid var(--line); padding-bottom: 10px; margin: -4px -20px 14px; padding-left: 20px; }
+.box { border-radius: 3px; border: 0; }
+/* start page */
+.start-hero { text-align: center; padding: 48px 24px; }
+.start-hero h1 { font-size: 40px; border: 0 !important; margin: 0 0 10px !important; padding: 0 !important; }
+.lede { font-size: 17px; max-width: 640px; margin: 0 auto 22px; color: var(--font); }
+.start-form { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 10px 0; }
+.input.big { min-height: 48px; font-size: 18px; width: min(360px, 100%); }
+.button.big { min-height: 48px; font-size: 15px; padding: 0 24px; }
+.chk { display: inline-flex; gap: 6px; align-items: center; }
+.pillars { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.pillar { background: var(--box); padding: 20px; border-radius: 3px; box-shadow: var(--shadow); }
+.pillar .pk { display: inline-grid; place-items: center; width: 28px; height: 28px; background: var(--primary); color: #fff; font-weight: 600; margin-bottom: 8px; }
+/* DNA */
+.dna-head h2 { font-size: 30px; color: var(--brag); margin: 2px 0; border: 0 !important; padding: 0 !important; }
+.traits { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; }
+.trait { display: grid; grid-template-columns: 130px 1fr 34px; gap: 10px; align-items: center; color: var(--font); text-decoration: none !important; padding: 2px 0; }
+.trait:hover .tn { color: var(--clear); }
+.trait .tb { height: 10px; background: var(--line); } .trait .tb i { display: block; height: 100%; background: var(--good); }
+.trait.worst .tb i { background: var(--bad); } .trait.worst .tn { color: var(--bad); }
+.trait .tv { text-align: right; color: var(--clear); font-variant-numeric: tabular-nums; }
+.leak { background: var(--box2); border-left: 3px solid var(--bad); padding: 8px 12px; }
+.insight { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--font); text-decoration: none !important; }
+.insight p { margin: 0; color: var(--clear); } .insight em { color: var(--brag); font-style: normal; font-size: 13px; }
+.insight:hover p { color: var(--primary); }

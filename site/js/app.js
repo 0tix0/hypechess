@@ -4,7 +4,9 @@ import { S, loadUser, setTc, tcLabel, view, setUser } from './data.js';
 import { Eng } from './engine.js';
 
 const routes = {
-  '': () => import('./views/home.js').then(m => m.render),
+  '': () => (S.user ? import('./views/home.js') : import('./views/start.js')).then(m => m.render),
+  start: () => import('./views/start.js').then(m => m.render),
+  play: () => import('./views/convert.js').then(m => (root) => m.render(root, 'spar')),
   dash: () => import('./views/dash.js').then(m => m.render),
   games: () => import('./views/games.js').then(m => m.render),
   review: () => import('./views/games.js').then(m => m.review),
@@ -14,23 +16,25 @@ const routes = {
   playbook: () => import('./views/playbook.js').then(m => m.render),
   settings: () => import('./views/playbook.js').then(m => m.settings),
 };
-const NAV = [['', 'Home'], ['dash', 'Leaks'], ['games', 'Games'], ['drills/scan', 'Drills'], ['convert/won', 'Convert'], ['openings/tree', 'Openings'], ['playbook', 'Playbook']];
+const NAV = [['', 'Overview'], ['dash', 'Insights'], ['games', 'Games'], ['drills/scan', 'Train'], ['play', 'Play'], ['openings/tree', 'Openings'], ['playbook', 'Playbook']];
 
 function header() {
   const tc = h('select', { class: 'select tc', 'aria-label': 'Time control' }, ...Object.entries(tcLabel).map(([v, t]) => h('option', { value: v }, t)));
   tc.value = S.tc; tc.onchange = () => { setTc(tc.value); route(); };
   const userLink = h('select', { class: 'select acct', 'aria-label': 'Account' });
   const fill = async () => {
-    let list = []; try { list = (await (await fetch('data/index.json', { cache: 'no-cache' })).json()).users; } catch (e) {}
+    const list = prefs.get('recent', []);
     const opts = list.map(u => [u.site + ':' + u.user, `${u.user} · ${u.site === 'cc' ? 'chess.com' : 'Lichess'}`]);
     if (!opts.some(([v]) => v.toLowerCase() === (S.site + ':' + S.user).toLowerCase())) opts.unshift([S.site + ':' + S.user, `${S.user} · ${S.site === 'cc' ? 'chess.com' : 'imported'}`]);
-    opts.push(['other', 'Another player…']);
+    if (!S.user) opts.shift();
+    opts.unshift(['', S.user ? 'Switch player' : 'Choose player']); opts.push(['other', 'Another player…']);
     userLink.replaceChildren(...opts.map(([v, t]) => h('option', { value: v }, t)));
     userLink.value = opts.find(([v]) => v.toLowerCase() === (S.site + ':' + S.user).toLowerCase())?.[0] || opts[0][0];
   };
   fill(); bus.on('user', fill);
   userLink.onchange = async () => {
-    if (userLink.value === 'other') { location.hash = '#/settings'; return; }
+    if (!userLink.value) return;
+    if (userLink.value === 'other') { location.hash = '#/start'; return; }
     const [site, user] = userLink.value.split(':'); setUser(site, user);
     $('#main').replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Loading ' + user + '…')));
     try { await loadUser({ onProgress: () => {} }); } catch (e) { toast(e.message, 'bad'); }
@@ -59,8 +63,8 @@ async function boot() {
   const main = $('#main');
   main.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Loading your games…'), h('p', { class: 'muted small', id: 'bootmsg' })));
   Eng.init();
-  try { await loadUser({ onProgress: t => { const m = $('#bootmsg'); if (m) m.textContent = t; } }); }
-  catch (e) { toast(e.message, 'bad'); }
+  if (S.user) { try { await loadUser({ onProgress: t => { const m = $('#bootmsg'); if (m) m.textContent = t; } }); }
+  catch (e) { toast(e.message, 'bad'); } }
   addEventListener('hashchange', route);
   bus.on('rerender', route);
   route();

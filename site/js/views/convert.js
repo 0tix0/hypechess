@@ -7,10 +7,10 @@ import { makeBoard, Clock, Live, col, bulletDelay } from '../board.js';
 import { Eng } from '../engine.js';
 
 let game = null;
-const MODES = [['won', 'Your won positions'], ['mates', 'Mate sprints'], ['spar', 'Sparring']];
+const MODES = [['won', 'Convert wins'], ['mates', 'Mate sprints']];
 export async function render(root, mode = 'won') {
   if (game) game.kill();
-  const tabs = h('div', { class: 'tabs' }, ...MODES.map(([k, t]) => h('a', { href: '#/convert/' + k, class: k === mode ? 'active' : '' }, t)));
+  const tabs = mode === 'spar' ? h('div', { class: 'tabs' }, h('a', { class: 'active' }, 'Play a bullet bot')) : h('div', { class: 'tabs' }, h('a', { href: '#/drills/scan' }, 'Threat scan'), h('a', { href: '#/drills/safe' }, 'Safe squares'), h('a', { href: '#/drills/recap' }, 'Recapture check'), h('a', { href: '#/drills/deck' }, 'Punish deck'), ...MODES.map(([k, t]) => h('a', { href: '#/convert/' + k, class: k === mode ? 'active' : '' }, t)));
   const boardEl = h('div', { class: 'cg-board-el' });
   const top = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, 'Opponent'), h('span', { class: 'clock' }, '—'));
   const bot = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, 'You'), h('span', { class: 'clock' }, '—'));
@@ -96,16 +96,16 @@ async function mates(side, cg, clock) {
 async function spar(side, cg, clock) {
   const k = 'spar:' + key(); let s = await kv.get(k, { w: 0, d: 0, l: 0, st: 0 });
   const tc = h('select', { class: 'select' }, ...[[30, '30 seconds'], [15, '15 seconds'], [60, '1 minute']].map(([v, t]) => h('option', { value: v }, t)));
-  const lvl = h('select', { class: 'select' }, ...[[2, 'Bot ~1200'], [5, 'Bot ~1500'], [8, 'Bot ~1800'], [11, 'Bot ~2000'], [14, 'Bot ~2200'], [20, 'Bot max']].map(([v, t]) => h('option', { value: v }, t))); lvl.value = '8';
+  const lvl = h('select', { class: 'select' }, ...[[0, 'Rookie'], [1, 'Club'], [3, 'Strong club'], [5, 'Expert'], [8, 'Master'], [20, 'Engine']].map(([v, t]) => h('option', { value: v }, t))); lvl.value = '1';
   const color = h('select', { class: 'select' }, h('option', { value: 'w' }, 'White (g3 shell)'), h('option', { value: 'b' }, 'Black (…b6 shell)'), h('option', { value: 'r' }, 'Random'));
   const go = h('button', { class: 'button' }, 'Play'); const fb = h('p', { class: 'fb' }); const sc = h('div');
-  side.replaceChildren(h('h2', null, 'Sparring'), h('p', null, 'Full games against a bot that moves at bullet speed: fast recaptures, quick forced moves, occasional slips. Practise your shells, premoves and flagging without touching your rating.'),
+  side.replaceChildren(h('h2', null, 'Play a bullet bot'), h('p', null, 'Full games against a bot that moves at bullet speed: fast recaptures, quick forced moves, occasional slips. Practise your shells, premoves and flagging without touching your rating.'),
     h('div', { class: 'row' }, tc, lvl, color, go), fb, sc, h('p', { class: 'muted small' }, 'Strength labels are rough. The bot is Stockfish with its skill level lowered, so it errs differently from humans.'));
   sc.replaceChildren(score(s));
   go.onclick = () => {
     if (game) game.kill(); const me = color.value === 'r' ? rnd(['w', 'b']) : color.value; const T = +tc.value; const skill = +lvl.value;
     fb.className = 'fb'; fb.textContent = 'Go.';
-    game = new Live({ cg, clock, fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', me, myTime: T, opTime: T, pick: engineMove(T <= 15 ? 40 : 70, skill), delay: bulletDelay(T <= 15 ? 120 : 220, T <= 15 ? 250 : 450),
+    game = new Live({ cg, clock, fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', me, myTime: T, opTime: T, pick: async ch => { if (skill < 5 && Math.random() < [0.25, 0.18, 0.1, 0.05, 0.03][skill]) { const m = ch.moves({ verbose: true }); return m[Math.floor(Math.random() * m.length)]; } return engineMove(skill < 5 ? 15 : 60, skill)(ch); }, delay: bulletDelay(T <= 15 ? 120 : 220, T <= 15 ? 250 : 450),
       onEnd: async (res, why, _g, kd) => { s = await tally(k, res, kd); sc.replaceChildren(score(s)); fb.className = 'fb ' + (res === 'win' ? 'good' : res === 'loss' ? 'bad' : ''); fb.textContent = { win: 'You won. ', draw: 'Draw. ', loss: 'You lost. ' }[res] + why; go.textContent = 'Play again'; } });
     game.begin();
   };

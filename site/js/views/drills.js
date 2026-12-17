@@ -35,7 +35,7 @@ async function bank() {
 }
 export async function render(root, mode = 'scan') {
   cancelAnimationFrame(timerRaf);
-  const tabs = h('div', { class: 'tabs' }, ...MODES.map(([k, t]) => h('a', { href: '#/drills/' + k, class: k === mode ? 'active' : '' }, t)));
+  const tabs = h('div', { class: 'tabs' }, ...MODES.map(([k, t]) => h('a', { href: '#/drills/' + k, class: k === mode ? 'active' : '' }, t)), h('a', { href: '#/convert/won' }, 'Convert wins'), h('a', { href: '#/convert/mates' }, 'Mate sprints'));
   const p = progressLine();
   root.replaceChildren(h('div', { class: 'page' }, tabs, h('div', { class: 'box' }, p)));
   const B = await bank();

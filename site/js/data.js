@@ -7,7 +7,7 @@ const DRAWS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50m
 // ---------- state ----------
 export const S = {
   site: prefs.get('site', 'cc'),         // 'cc' (chess.com) | 'li' (lichess / imported)
-  user: prefs.get('user', 'bus'),
+  user: prefs.get('user', ''),
   tc: prefs.get('tc', '30'),             // time control filter: '30' | '60' | '15' | 'bullet' | 'all'
   games: [],                             // all records for current user (all time controls)
   evals: new Map(),                      // id -> {ev:[], mt:[], bm:[]}
@@ -17,6 +17,7 @@ export const key = () => `${S.site}:${S.user.toLowerCase()}`;
 
 export function setUser(site, user) {
   S.site = site; S.user = user.trim(); prefs.set('site', S.site); prefs.set('user', S.user);
+  if (S.user) { const r = prefs.get('recent', []).filter(u => !(u.site === site && u.user.toLowerCase() === S.user.toLowerCase())); r.unshift({ site, user: S.user }); prefs.set('recent', r.slice(0, 6)); }
   S.games = []; S.evals = new Map(); S.profile = null;
 }
 export function setTc(tc) { S.tc = tc; prefs.set('tc', tc); bus.emit('filter'); }
@@ -92,7 +93,8 @@ export async function ccProfile(user) {
 // Sync all monthly archives; closed months are cached forever, the last two are refetched.
 export async function ccSync(user, onProgress = () => {}) {
   const me = user.toLowerCase();
-  const arch = (await ccFetch(`https://api.chess.com/pub/player/${encodeURIComponent(me)}/games/archives`)).archives || [];
+  let arch = (await ccFetch(`https://api.chess.com/pub/player/${encodeURIComponent(me)}/games/archives`)).archives || [];
+  if (!prefs.get('full:' + me, false)) arch = arch.slice(-3);
   const all = [];
   for (let i = 0; i < arch.length; i++) {
     const url = arch[i], mkey = 'ccm:' + me + ':' + url.split('/games/')[1];
@@ -155,7 +157,7 @@ export async function loadPrecomputed(site, user, onProgress = () => {}) {
     const entry = idx.users.find(u => u.site === site && u.user.toLowerCase() === user.toLowerCase());
     if (!entry) return { games: null, evals: 0 };
     let games = null;
-    if (entry.games) { onProgress('Loading saved games…'); games = await (await fetch(entry.games)).json(); }
+    if (entry.games && site !== 'cc') { onProgress('Loading saved games…'); games = await (await fetch(entry.games)).json(); }
     onProgress('Loading engine analysis…');
     const ev = await (await fetch(entry.evals)).json();
     let n = 0;
@@ -185,7 +187,7 @@ export function mergeGames(list) {
 export async function loadUser({ sync = false, onProgress = () => {} } = {}) {
   await loadLocal();
   const pre = await loadPrecomputed(S.site, S.user, onProgress);
-  if (pre.games) mergeGames(pre.games);
+  if (pre.games && S.site !== 'cc') mergeGames(pre.games);
   let syncError = null;
   if (S.site === 'cc') {
     const last = await kv.get('synced:' + key(), 0);
