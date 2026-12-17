@@ -1,11 +1,12 @@
 // hypechess — home: profile, sync, today's session, weekly focus (GPL-3.0-or-later)
 import { h, fx, fint, toast, dateStr, link, sleep } from '../util.js';
-import { S, view, loadUser, saveLocal, lastSync, tcLabel, importPgn, mergeGames, setUser } from '../data.js';
+import { S, view, loadUser, saveLocal, lastSync, tcLabel, importPgn, mergeGames, setUser, key } from '../data.js';
 import { basicStats, engineStats, analysedCount, progressLine } from '../ctx.js';
 import { focusPlan, scoreOf, dna, insights } from '../stats.js';
 import { Eng, analyseMany } from '../engine.js';
 import { bus } from '../util.js';
 
+const autoDone = new Set();
 let stopFlag = false;
 export async function render(root) {
   const G = view();
@@ -51,6 +52,8 @@ export async function render(root) {
     go.disabled = false; stop.disabled = true; bus.emit('rerender');
   };
   stop.onclick = () => { stopFlag = true; Eng.stop(); };
+  // new players: start analysing the newest 50 automatically so stats and drills fill in without a click
+  if (analysedCount() < 40 && todo.length && !autoDone.has(key())) { autoDone.add(key()); n.value = '50'; setTimeout(() => go.click(), 400); }
 
   // --- today ---
   const today = G.filter(g => new Date(g.end * 1000).toDateString() === new Date().toDateString());

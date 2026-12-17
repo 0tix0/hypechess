@@ -11,6 +11,7 @@ const hideTip = box => { const t = box.querySelector('.tip'); if (t) t.style.dis
 
 // Horizontal bars. rows: [{k, v, sub?, cls?}]
 export function hbars(rows, { max, suffix = '', dp = 1, color, label = 'chart', tipFn } = {}) {
+  if (!rows.length || rows.every(r => r.v == null || Number.isNaN(r.v))) return h('p', { class: 'muted small' }, 'Not enough data here yet (needs engine-analysed games, or tenth-of-a-second clocks: chess.com games have them, Lichess PGN exports do not).');
   const box = h('div', { class: 'chart' });
   const draw = () => {
     box.querySelector('svg')?.remove();

@@ -130,9 +130,9 @@ export function engine(pairs) {
 export function focusPlan(B, E) {
   const items = [];
   if (E) {
-    items.push({ id: 'threat', title: 'Last-moved-piece scan', why: `${E.threatShare ?? '—'}% of your blunders ignore the threat from their last move.`, metric: 'Threat blunders per game', value: +(E.bpg * (E.threatShare || 0) / 100).toFixed(2), target: 'down 25%', drill: '#/drills/scan', weight: (E.threatShare || 0) / 38 });
+    items.push({ id: 'threat', title: 'Last-moved-piece scan', why: `${E.threatShare ?? '—'}% of your blunders ignore the threat from their last move.`, metric: 'Threat blunders per game', value: +(E.bpg * (E.threatShare || 0) / 100).toFixed(2), target: 'down 25%', drill: '#/drills/fix', weight: (E.threatShare || 0) / 38 });
     items.push({ id: 'convert', title: 'Convert won positions', why: `From 90%+ winning with 5s+ left you win ${E.conv.won ?? '—'}%.`, metric: 'Conversion rate', value: E.conv.won, target: '75%+', drill: '#/convert', weight: E.conv.won != null ? (80 - E.conv.won) / 15 : 0 });
-    items.push({ id: 'safe', title: 'Safe squares', why: `${E.moveIntoShare ?? '—'}% of your blunders put a piece on an attacked square.`, metric: 'Share of blunders', value: E.moveIntoShare, target: 'below 25%', drill: '#/drills/safe', weight: (E.moveIntoShare || 0) / 37 });
+    items.push({ id: 'safe', title: 'Safe squares', why: `${E.moveIntoShare ?? '—'}% of your blunders put a piece on an attacked square.`, metric: 'Share of blunders', value: E.moveIntoShare, target: 'below 25%', drill: '#/drills/fix', weight: (E.moveIntoShare || 0) / 37 });
   }
   if (B) {
     const target = (+String(B.lastGames.at(-1)?.tc || 30).split('+')[0]) * 0.8667;
@@ -155,7 +155,7 @@ export function dna(B, E) {
     { k: 'nerves', name: 'Nerves', v: clamp(B.tilt[3].n + B.tilt[4].n > 10 ? ((B.tilt[3].score * B.tilt[3].n + B.tilt[4].score * B.tilt[4].n) / (B.tilt[3].n + B.tilt[4].n)) - B.score : null, -15, 5), why: `score after 3+ losses in a row vs your average`, fix: '#/playbook', arche: 'Ice Veins' },
   ];
   if (E) {
-    T.push({ k: 'accuracy', name: 'Accuracy', v: clamp(-E.bpg, -4, -0.8), why: `${E.bpg} blunders per game`, fix: '#/drills/scan', arche: 'The Machine' });
+    T.push({ k: 'accuracy', name: 'Accuracy', v: clamp(-E.bpg, -4, -0.8), why: `${E.bpg} blunders per game`, fix: '#/drills/fix', arche: 'The Machine' });
     T.push({ k: 'convert', name: 'Conversion', v: clamp(E.conv.won, 50, 90), why: `wins ${E.conv.won}% of 90%+ positions`, fix: '#/convert/won', arche: 'The Closer' });
     T.push({ k: 'premove', name: 'Premove safety', v: clamp(-E.bySpent[0].rate, -12, -2), why: `${E.bySpent[0].rate}% of premoves are blunders`, fix: '#/drills/recap', arche: 'The Premover' });
   }
@@ -169,8 +169,8 @@ export function insights(B, E) {
   const L = B.lead; if (L[0].n > 10 && L[4].n > 10) out.push({ t: `3+ seconds ahead on the clock at move 20, you score ${L[4].score}%. 3+ seconds behind, ${L[0].score}%.`, a: 'The clock decides more than the board.', go: '#/openings/drill' });
   if (B.timeLosses) out.push({ t: `${B.lostTimeUp} of your ${B.timeLosses} time losses came while you were up 3+ points of material.`, a: 'Those were wins. Convert faster.', go: '#/convert/won' });
   if (E) {
-    out.push({ t: `Moves you think on for 2s+ are blunders ${E.bySpent[4].rate}% of the time; premoves ${E.bySpent[0].rate}%.`, a: 'Thinking longer is not saving you. Pattern speed is.', go: '#/drills/scan' });
-    if (E.tags[0]) out.push({ t: `Your #1 blunder: "${E.tags[0].k.toLowerCase()}" (${E.tags[0].share}% of blunders).`, a: 'Train exactly that.', go: '#/drills/scan' });
+    out.push({ t: `Moves you think on for 2s+ are blunders ${E.bySpent[4].rate}% of the time; premoves ${E.bySpent[0].rate}%.`, a: 'Thinking longer is not saving you. Pattern speed is.', go: '#/drills/fix' });
+    if (E.tags[0]) out.push({ t: `Your #1 blunder: "${E.tags[0].k.toLowerCase()}" (${E.tags[0].share}% of blunders).`, a: 'Train exactly that.', go: '#/drills/fix' });
   }
   const t3 = B.tilt[3], t4 = B.tilt[4];
   if (t4.n > 10) out.push({ t: `After 4+ losses in a row you score ${t4.score}% (overall ${B.score}%).`, a: t4.score < B.score - 5 ? 'Stop after 3 losses.' : 'You handle losing streaks well.', go: '#/playbook' });

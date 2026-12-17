@@ -1,20 +1,22 @@
 // hypechess — reflex drills built from your own analysed games (GPL-3.0-or-later)
-import { h, fx, now, shuffle, kv, toast, link, rnd } from '../util.js';
+import { h, fx, now, shuffle, kv, toast, link, rnd, prefs, wp } from '../util.js';
 import { S, key } from '../data.js';
 import { pairs, empty, progressLine } from '../ctx.js';
 import { Chess, hanging, destSafe, dests, TAG } from '../chesslib.js';
 import { makeBoard, col } from '../board.js';
+import { Eng } from '../engine.js';
+import { play } from '../sound.js';
 
 const MODES = [
-  ['scan', 'Threat scan', 'Tap your piece that is hanging after their move, or say nothing hangs. 2 seconds.'],
-  ['safe', 'Safe squares', 'Move the highlighted piece to a square where it is not lost. You blundered here in a real game.'],
+  ['fix', 'Fix your blunders', 'Real positions where you blundered. Play the move you should have played: any good move counts, the engine checks it. Cards come back until they are automatic.'],
   ['recap', 'Recapture check', 'Your natural capture is shown. Safe, or does it walk into something? 1.5 seconds.'],
-  ['deck', 'Punish deck', 'Positions where you missed a free piece or a mate. Spaced repetition: cards come back until they are automatic.'],
 ];
+const KIND = { all: 'All blunders', hung: 'Hung a piece', missed: 'Missed a win (free piece, mate)', threat: 'Ignored their threat' };
+const kindOf = t => t.includes('missedMate') || t.includes('missedCapture') ? 'missed' : t.includes('ignoredThreat') || t.includes('walkedIntoMate') || t.includes('fork') ? 'threat' : t.includes('movedIntoCapture') || t.includes('leftHanging') ? 'hung' : 'other';
 let cg = null, timerRaf = 0;
 async function bank() {
   const P = await pairs();
-  const scan = [], safeB = [], recap = [], deck = [];
+  const scan = [], safeB = [], recap = [], deck = [], fix = [];
   for (const [g, a] of P) for (const m of a.moves) {
     if (m.n < 4) continue;
     const ch = new Chess(m.fen); if (ch.inCheck()) continue;
@@ -23,6 +25,7 @@ async function bank() {
       if (m.loss >= 0.2 && hang.length) scan.push({ g, m, hang });
       else if (m.loss < 0.03 && !hang.length) scan.push({ g, m, hang });
     }
+    if (m.loss >= 0.2 && m.best && m.best !== m.uci) fix.push({ id: g.id + ':' + m.ply, fen: m.fen, best: m.best, played: m.uci, san: m.san, url: g.url, clk: m.myClk, before: m.before, after: m.after, tags: m.tags, kind: kindOf(m.tags), last: m.prevOpp && m.prevOpp.uci });
     if (m.loss >= 0.2 && m.tags.includes('movedIntoCapture')) safeB.push({ g, m });
     if (m.tags.includes('capture') || (m.loss < 0.03 && /x/.test(m.san))) {
       const bad = m.loss >= 0.2 && ['movedIntoCapture', 'leftHanging', 'fork', 'ignoredThreat', 'walkedIntoMate'].some(t => m.tags.includes(t));
@@ -31,9 +34,10 @@ async function bank() {
     if (m.best && m.best !== m.uci && (m.tags.includes('missedMate') || (m.tags.includes('missedCapture') && m.loss >= 0.3))) deck.push({ id: g.id + ':' + m.ply, fen: m.fen, best: m.best, played: m.uci, san: m.san, gid: g.id, url: g.url, n: m.n, clk: m.myClk, before: m.before, after: m.after, mate: m.tags.includes('missedMate') });
   }
   const custom = await kv.get('custom:' + key(), []);
-  return { scan, safe: safeB, recap, deck: [...custom, ...deck] };
+  return { scan, safe: safeB, recap, deck: [...custom, ...deck], fix: [...custom.map(c => ({ ...c, kind: c.mate ? 'missed' : 'missed', tags: [] })), ...fix] };
 }
-export async function render(root, mode = 'scan') {
+export async function render(root, mode = 'fix') {
+  if (!MODES.some(m => m[0] === mode)) mode = 'fix';
   cancelAnimationFrame(timerRaf);
   const tabs = h('div', { class: 'tabs' }, ...MODES.map(([k, t]) => h('a', { href: '#/drills/' + k, class: k === mode ? 'active' : '' }, t)), h('a', { href: '#/convert/won' }, 'Convert wins'), h('a', { href: '#/convert/mates' }, 'Mate sprints'));
   const p = progressLine();
@@ -44,10 +48,10 @@ export async function render(root, mode = 'scan') {
   root.replaceChildren(h('div', { class: 'page' }, tabs, h('div', { class: 'play-grid' }, h('div', { class: 'board-wrap' }, boardEl), side)));
   cg = makeBoard(boardEl, { viewOnly: false, movable: { color: undefined } });
   const info = MODES.find(x => x[0] === mode);
-  const n = { scan: B.scan.length, safe: B.safe.length, recap: B.recap.length, deck: B.deck.length }[mode];
-  if (!n) { side.replaceChildren(h('h2', null, info[1]), h('p', null, 'Not enough analysed games yet to build this drill. Analyse games on the home page (100+ recommended).'), h('a', { class: 'button', href: '#/' }, 'Analyse games')); return; }
+  const n = { fix: B.fix.length, recap: B.recap.length }[mode];
+  if (!n) { side.replaceChildren(h('h2', null, info[1]), h('p', null, 'Not enough engine-analysed games yet. Open Overview: the newest games analyse automatically (about 3 seconds each). 30+ analysed games gives a good set.'), h('a', { class: 'button', href: '#/' }, 'Analyse games')); return; }
   side.replaceChildren(h('h2', null, info[1]), h('p', null, info[2]), h('p', { class: 'muted small' }, `${n} positions from your own games.`));
-  ({ scan: runScan, safe: runSafe, recap: runRecap, deck: runDeck })[mode](side, B);
+  ({ fix: runFix, recap: runRecap })[mode](side, B);
 }
 function flash(ok) { const el = document.querySelector('.board-wrap'); el.classList.remove('ok', 'bad'); void el.offsetWidth; el.classList.add(ok ? 'ok' : 'bad'); }
 function timerBar(limit, onTimeout) { const bar = h('div', { class: 'tbar' }, h('i')); const t0 = now(); const loop = () => { const e = (now() - t0) / 1000; bar.firstChild.style.width = Math.min(100, (e / limit) * 100) + '%'; if (e >= limit) return onTimeout(); timerRaf = requestAnimationFrame(loop); }; cancelAnimationFrame(timerRaf); loop(); bar.elapsed = () => (now() - t0) / 1000; return bar; }
@@ -177,3 +181,66 @@ async function runDeck(side, B) {
 }
 let onSpaceDeck = null;
 addEventListener('keydown', e => { if (e.code === 'Space' && onSpaceDeck && location.hash.startsWith('#/drills/deck')) { e.preventDefault(); onSpaceDeck(); } });
+
+// ---- fix your blunders: play a real move, the engine judges it, Leitner spaced repetition ----
+const toWp = r => { const t = r && r.top; if (!t) return null; return t.mate != null ? (t.mate > 0 ? 1 : 0) : wp(t.cp); };
+let onSpaceFix = null;
+addEventListener('keydown', e => { if (e.code === 'Space' && onSpaceFix && location.hash.startsWith('#/drills')) { e.preventDefault(); onSpaceFix(); } });
+async function runFix(side, B) {
+  Eng.init();
+  const sk = 'fix:' + key(); const st = await kv.get(sk, {});
+  const kind = h('select', { class: 'select' }, ...Object.entries(KIND).map(([v, t]) => h('option', { value: v }, `${t} (${v === 'all' ? B.fix.length : B.fix.filter(c => c.kind === v).length})`)));
+  kind.value = prefs.get('fixKind', 'all'); kind.onchange = () => { prefs.set('fixKind', kind.value); next(); };
+  const counts = h('p', { class: 'muted small' }); const fb = h('div', { class: 'fb' }); const ctl = h('div', { class: 'row' });
+  const t = h('strong', { class: 'bigt' }, '0.0'); const ctx = h('p', { class: 'muted small' });
+  side.append(h('div', { class: 'row' }, kind), counts, h('div', { class: 'row' }, t, h('span', { class: 'muted small' }, 'seconds · under 3s moves the card up')), ctx, fb, ctl);
+  const pool = () => B.fix.filter(c => kind.value === 'all' || c.kind === kind.value);
+  const due = c => { const x = st[c.id]; return !x || (x.box < 5 && x.due <= Date.now()); };
+  const upd = () => { const P = pool(); counts.textContent = `${P.filter(due).length} due · ${P.filter(c => st[c.id]?.box >= 5).length} mastered · ${P.length} positions`; };
+  let cur = null, t0 = 0, done = true, bestP = null;
+  const next = () => {
+    const d = pool().filter(due); upd(); fb.replaceChildren(); fb.className = 'fb'; ctl.replaceChildren();
+    if (!d.length) { cur = null; fb.textContent = 'Nothing due in this set. Cards come back on a schedule (10 min, 1 day, 3 days, 1 week, 3 weeks). Analyse more games for new ones.'; return; }
+    d.sort((a, b) => (st[a.id]?.box ?? -1) - (st[b.id]?.box ?? -1));
+    cur = d[Math.floor(Math.random() * Math.min(10, d.length))]; done = false;
+    ctl.replaceChildren(h('button', { class: 'button button-empty', onclick: () => { done = true; next(); } }, 'Skip'), h('button', { class: 'button button-empty', onclick: () => { if (done) return; done = true; const c = cur; cg.set({ movable: { color: undefined, dests: new Map() }, drawable: { autoShapes: [{ orig: c.best.slice(0, 2), dest: c.best.slice(2, 4), brush: 'green' }] } }); fb.className = 'fb'; fb.textContent = 'Green is the move. The card stays due.'; ctl.replaceChildren(h('button', { class: 'button', onclick: next }, 'Next (space)'), h('button', { class: 'button button-empty', onclick: retry }, 'Try it')); } }, 'Show answer'));
+    const ch = new Chess(cur.fen); const me = ch.turn();
+    bestP = Eng.go(cur.fen, { nodes: 80000 }); window.__hcFix = cur;
+    cg.set({ fen: cur.fen, orientation: col(me), turnColor: col(me), lastMove: cur.last ? [cur.last.slice(0, 2), cur.last.slice(2, 4)] : undefined, check: ch.inCheck() ? col(me) : false,
+      drawable: { autoShapes: [] }, premovable: { enabled: false }, movable: { color: col(me), dests: dests(ch), events: { after: (o, dd) => answer(o, dd) } }, events: { select: undefined } });
+    ctx.replaceChildren(`${me === 'w' ? 'White' : 'Black'} to move. In the real game you had ${cur.clk != null ? fx(cur.clk, 1) + 's' : '?'} on the clock and were ${Math.round((cur.before ?? 0.5) * 100)}% winning.`);
+    t0 = now(); const loop = () => { if (done) return; t.textContent = fx((now() - t0) / 1000, 1); timerRaf = requestAnimationFrame(loop); }; loop();
+  };
+  const answer = async (o, d) => {
+    if (done || !cur) return; done = true; const e = (now() - t0) / 1000; const c = cur;
+    const ch = new Chess(c.fen); let mv = null; try { mv = ch.move({ from: o, to: d, promotion: 'q' }); } catch (x) {}
+    if (!mv) { done = false; return; }
+    play(mv.captured ? 'capture' : 'move');
+    cg.set({ movable: { color: undefined, dests: new Map() } });
+    fb.className = 'fb'; fb.textContent = 'Checking…';
+    const uci = o + d; let ok = uci === c.best.slice(0, 4) || ch.isCheckmate(), mine = null, best = null;
+    if (!ok) {
+      const [rb, ra] = await Promise.all([bestP, Eng.go(ch.fen(), { nodes: 80000 })]);
+      best = toWp(rb); const after = toWp(ra); mine = after == null ? null : 1 - after;
+      if (best != null && mine != null) ok = mine >= best - 0.07 || (best >= 0.9 && mine >= 0.85);
+    }
+    if (cur !== c) return;
+    const x = st[c.id] || { box: 0, due: 0 };
+    x.box = ok ? (e <= 3 ? Math.min(5, x.box + 1) : x.box) : 0; x.due = Date.now() + GAP[x.box]; st[c.id] = x; await kv.set(sk, st);
+    flash(ok); play(ok ? 'notify' : 'error'); fb.className = 'fb ' + (ok ? 'good' : 'bad');
+    const sh = [{ orig: c.best.slice(0, 2), dest: c.best.slice(2, 4), brush: 'green' }, { orig: c.played.slice(0, 2), dest: c.played.slice(2, 4), brush: 'red' }];
+    if (uci !== c.best.slice(0, 4)) sh.push({ orig: o, dest: d, brush: ok ? 'blue' : 'yellow' });
+    cg.set({ drawable: { autoShapes: sh } });
+    const why = (c.tags || []).filter(t => !['premove', 'under5', 'capture'].includes(t)).map(t => TAG[t]).join('; ');
+    const bestSan = (() => { try { return new Chess(c.fen).move({ from: c.best.slice(0, 2), to: c.best.slice(2, 4), promotion: c.best[4] || 'q' }).san; } catch (x) { return c.best; } })();
+    fb.replaceChildren(
+      h('p', null, h('b', null, ok ? (uci === c.best.slice(0, 4) ? 'Best move. ' : 'Good move. ') : 'Not good enough. '), ok ? (e <= 3 ? `${fx(e, 1)}s, card moves up.` : `${fx(e, 1)}s: right, but under 3s is the goal in bullet.`) : `Your move keeps ${Math.round((mine ?? 0) * 100)}% vs ${Math.round((best ?? 1) * 100)}% for the best.`),
+      h('p', null, `Best: ${bestSan} (green). In the game you played ${c.san} (red)${why ? ': ' + why.toLowerCase() : ''}.`),
+      h('p', { class: 'muted small' }, c.url ? link(c.url, 'Open the game') : ''));
+    ctl.replaceChildren(h('button', { class: 'button', onclick: next }, 'Next (space)'), h('button', { class: 'button button-empty', onclick: retry }, 'Try again'));
+    upd();
+  };
+  const retry = () => { if (!cur) return; const c = cur; done = false; fb.replaceChildren(); ctl.replaceChildren(); const ch = new Chess(c.fen); cg.set({ fen: c.fen, drawable: { autoShapes: [] }, movable: { color: col(ch.turn()), dests: dests(ch) } }); bestP = Eng.go(c.fen, { nodes: 80000 }); t0 = now(); const loop = () => { if (done) return; t.textContent = fx((now() - t0) / 1000, 1); timerRaf = requestAnimationFrame(loop); }; loop(); };
+  onSpaceFix = () => done && cur && next();
+  next();
+}

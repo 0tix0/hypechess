@@ -1,3 +1,4 @@
+import { play } from '../sound.js';
 // hypechess — your playbook: the rules, with your own numbers beside them (GPL-3.0-or-later)
 import { h, fx, fint, kv, toast, prefs } from '../util.js';
 import { S, key, setUser, loadUser } from '../data.js';
@@ -37,14 +38,19 @@ export async function render(root) {
 }
 
 export async function settings(root) {
-  const site = h('select', { class: 'select' }, h('option', { value: 'cc' }, 'chess.com'), h('option', { value: 'li' }, 'Lichess / imported PGN')); site.value = S.site;
-  const user = h('input', { class: 'input', value: S.user });
-  const theme = h('select', { class: 'select' }, h('option', { value: 'dark' }, 'Dark'), h('option', { value: 'light' }, 'Light')); theme.value = prefs.get('theme', 'dark');
+  const sel = (k, def, opts, apply) => { const e = h('select', { class: 'select' }, ...opts.map(([v, t]) => h('option', { value: v }, t))); e.value = String(prefs.get(k, def)); e.onchange = () => { const v = /^-?\d+$/.test(e.value) ? +e.value : e.value === 'true' ? true : e.value === 'false' ? false : e.value; prefs.set(k, v); apply && apply(v); toast('Saved', 'ok'); }; return e; };
+  const D = document.documentElement;
+  const theme = sel('theme', 'dark', [['dark', 'Dark'], ['light', 'Light']], v => D.dataset.theme = v);
+  const piece = sel('piece', 'cburnett', [['cburnett', 'Cburnett (Lichess classic)'], ['merida', 'Merida'], ['pirouetti', 'Pirouetti'], ['chessnut', 'Chessnut'], ['fantasy', 'Fantasy']], v => D.dataset.piece = v);
+  const board = sel('board', 'brown', [['brown', 'Brown'], ['blue', 'Blue'], ['green', 'Green'], ['ic', 'IC'], ['grey', 'Grey'], ['purple', 'Purple']], v => D.dataset.board = v);
+  const anim = sel('anim', 80, [[0, 'Off (fastest)'], [80, 'Fast'], [200, 'Normal']]);
+  const coords = sel('coords', true, [[true, 'Show'], [false, 'Hide']]);
+  const queen = sel('autoQueen', true, [[true, 'Always queen'], [false, 'Let me choose']]);
+  const vol = h('input', { type: 'range', min: 0, max: 100, value: prefs.get('volume', 70) }); vol.onchange = () => { prefs.set('volume', +vol.value); play('move'); };
   const size = h('input', { type: 'range', min: 60, max: 100, value: prefs.get('boardSize', 100) });
-  const save = h('button', { class: 'button' }, 'Load this player');
-  save.onclick = async () => { setUser(site.value, user.value || 'bus'); save.disabled = true; try { await loadUser({ onProgress: t => toast(t) }); location.hash = '#/'; } catch (e) { toast(e.message, 'bad'); } save.disabled = false; bus.emit('user'); };
-  theme.onchange = () => { prefs.set('theme', theme.value); document.documentElement.dataset.theme = theme.value; };
-  size.oninput = () => { prefs.set('boardSize', +size.value); document.documentElement.style.setProperty('--board-scale', size.value / 100); };
+  size.oninput = () => { prefs.set('boardSize', +size.value); D.style.setProperty('--board-scale', size.value / 100); };
+  const preview = h('div', { class: 'board-wrap small-board' }, h('div', { class: 'cg-board-el' }));
+  setTimeout(() => import('../board.js').then(b => b.makeBoard(preview.firstChild, { fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R', viewOnly: true })), 0);
   const exp = h('button', { class: 'button button-empty' }, 'Copy progress backup');
   exp.onclick = async () => { const keys = (await kv.keys()).filter(k => /^(deck|hist|conv|mates|spar|shell|custom|shellmoves):/.test(k)); const o = {}; for (const k of keys) o[k] = await kv.get(k); try { await navigator.clipboard.writeText(JSON.stringify(o)); toast('Progress copied to clipboard', 'ok'); } catch (e) { toast('Clipboard blocked', 'bad'); } };
   const imp = h('textarea', { class: 'input', rows: 3, placeholder: 'Paste a progress backup here' });
@@ -53,8 +59,9 @@ export async function settings(root) {
   const wipe = h('button', { class: 'button button-red' }, 'Delete this player\'s cached games');
   wipe.onclick = async () => { for (const k of await kv.keys()) if (k.includes(key().split(':')[1])) await kv.del(k); toast('Cleared. Reload to sync again.'); };
   root.replaceChildren(h('div', { class: 'page' }, h('div', { class: 'box form' }, h('h1', null, 'Settings'),
-    h('label', null, 'Site', site), h('label', null, 'Username', user), save,
-    h('h2', null, 'Look'), h('label', null, 'Theme', theme), h('label', null, 'Board size', size),
+    h('h2', null, 'Board'), h('div', { class: 'settings-grid' }, h('div', null,
+      h('label', null, 'Pieces', piece), h('label', null, 'Board', board), h('label', null, 'Theme', theme), h('label', null, 'Board size', size)), preview),
+    h('h2', null, 'Moves and sound'), h('label', null, 'Piece animation', anim), h('label', null, 'Coordinates', coords), h('label', null, 'Promotion', queen), h('label', null, 'Sound volume', vol),
     h('h2', null, 'Your progress'), h('p', { class: 'muted small' }, 'Drill progress lives in this browser. Copy a backup to move it to another device.'), h('div', { class: 'row' }, exp), imp, impB,
     h('h2', null, 'Data'), wipe,
     h('h2', null, 'About'), h('p', { class: 'muted small' }, 'hypechess is free software (GPL-3.0). Board: chessground (Lichess). Rules: chess.js. Engine: Stockfish 17.1 lite. Game data: chess.com Published-Data API and your own PGN files.'))));

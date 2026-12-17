@@ -26,6 +26,6 @@ export function render(root) {
     h('section', { class: 'pillars' },
       pillar('Your DNA', 'A playstyle card: speed, clock control, conversion, swindles, nerves. See what kind of bullet player you are.', '1'),
       pillar('Your leaks', 'Plain-English insights: where the rating actually goes — flagged wins, slow openings, blind premoves.', '2'),
-      pillar('Your training', 'Drills built only from positions in your games, plus a bullet bot to practise against.', '3'))));
+      pillar('Your training', 'Replay your own blunders until they are automatic, replay lost games from the turning point, or play a clone of any player built from their real games.', '3'))));
   inp.focus();
 }

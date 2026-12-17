@@ -28,4 +28,4 @@ jobs:
           git config user.name "hypechess-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add site/data pipeline/cache
-          git diff --cached --quiet || (git commit -m "Nightly analysis $(date -u +%F)" && git push)
+          git diff --cached --quiet || (git commit -m "Nightly analysis $(date -u +%F)" && git pull --rebase origin main && git push)

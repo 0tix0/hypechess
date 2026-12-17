@@ -1,4 +1,8 @@
-# hypechess — next update (planned 2026-12-18)
+# hypechess — roadmap
+
+Done 2026-12-17: Lichess sounds, piece sets + board colours, animation/coords/promotion/volume settings, promotion picker, low-time warning; Fix your blunders (engine-judged, spaced repetition) replaces Threat scan / Safe squares / Punish deck; header username box + #/u/<name> links; auto-analysis for new players; Play the clone; Replay your losses; empty Insights tiles hidden; nightly pull --rebase.
+
+Still to do: live hyperbullet vs humans (needs a Cloudflare Worker with Durable Objects), multi-premove, keyboard move input, mobile pass, deeper audit of Games/Openings/Playbook.
 
 Goal: a site that strong online players and masters would open every day. Board feel comes first; stats come second.
 

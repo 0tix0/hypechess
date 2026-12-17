@@ -10,7 +10,7 @@ let game = null;
 const MODES = [['won', 'Convert wins'], ['mates', 'Mate sprints']];
 export async function render(root, mode = 'won') {
   if (game) game.kill();
-  const tabs = mode === 'spar' ? h('div', { class: 'tabs' }, h('a', { class: 'active' }, 'Play a bullet bot')) : h('div', { class: 'tabs' }, h('a', { href: '#/drills/scan' }, 'Threat scan'), h('a', { href: '#/drills/safe' }, 'Safe squares'), h('a', { href: '#/drills/recap' }, 'Recapture check'), h('a', { href: '#/drills/deck' }, 'Punish deck'), ...MODES.map(([k, t]) => h('a', { href: '#/convert/' + k, class: k === mode ? 'active' : '' }, t)));
+  const tabs = mode === 'spar' || mode === 'replay' ? h('div', { class: 'tabs' }, h('a', { href: '#/play', class: mode === 'spar' ? 'active' : '' }, 'Play a bot'), h('a', { href: '#/play/clone' }, 'Play the clone'), h('a', { href: '#/play/replay', class: mode === 'replay' ? 'active' : '' }, 'Replay your losses')) : h('div', { class: 'tabs' }, h('a', { href: '#/drills/fix' }, 'Fix your blunders'), h('a', { href: '#/drills/recap' }, 'Recapture check'), ...MODES.map(([k, t]) => h('a', { href: '#/convert/' + k, class: k === mode ? 'active' : '' }, t)));
   const boardEl = h('div', { class: 'cg-board-el' });
   const top = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, 'Opponent'), h('span', { class: 'clock' }, '—'));
   const bot = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, 'You'), h('span', { class: 'clock' }, '—'));
@@ -19,7 +19,7 @@ export async function render(root, mode = 'won') {
   const cg = makeBoard(boardEl);
   const clock = new Clock(bot.querySelector('.clock'), top.querySelector('.clock'));
   Eng.init();
-  ({ won: won, mates: mates, spar: spar })[mode](side, cg, clock);
+  ({ won, mates, spar, replay })[mode](side, cg, clock);
 }
 const engineMove = (ms = 80, skill = 20) => async ch => { const r = await Eng.go(ch.fen(), { movetime: ms }, 1, skill); return r.best ? { from: r.best.slice(0, 2), to: r.best.slice(2, 4), promotion: r.best[4] || 'q' } : null; };
 async function tally(k, res, kind) { const s = await kv.get(k, { w: 0, d: 0, l: 0, st: 0 }); s[res[0]]++; if (kind === 'stalemate') s.st++; await kv.set(k, s); return s; }
@@ -107,6 +107,26 @@ async function spar(side, cg, clock) {
     fb.className = 'fb'; fb.textContent = 'Go.';
     game = new Live({ cg, clock, fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', me, myTime: T, opTime: T, pick: async ch => { if (skill < 5 && Math.random() < [0.25, 0.18, 0.1, 0.05, 0.03][skill]) { const m = ch.moves({ verbose: true }); return m[Math.floor(Math.random() * m.length)]; } return engineMove(skill < 5 ? 15 : 60, skill)(ch); }, delay: bulletDelay(T <= 15 ? 120 : 220, T <= 15 ? 250 : 450),
       onEnd: async (res, why, _g, kd) => { s = await tally(k, res, kd); sc.replaceChildren(score(s)); fb.className = 'fb ' + (res === 'win' ? 'good' : res === 'loss' ? 'bad' : ''); fb.textContent = { win: 'You won. ', draw: 'Draw. ', loss: 'You lost. ' }[res] + why; go.textContent = 'Play again'; } });
+    game.begin();
+  };
+}
+// ---- replay your losses: restart from the moment it went wrong, with the real clocks ----
+async function replay(side, cg, clock) {
+  const p = progressLine(); side.replaceChildren(h('h2', null, 'Replay your losses'), p);
+  const P = await pairs((d, t) => p.set(d, t, 'Finding the turning points…'));
+  const pool = [];
+  for (const [g, a] of P) { if (g.s !== 0) continue; const m = a.moves.find(m => m.before >= 0.55 && m.loss >= 0.2 && m.myClk >= 2 && !new Chess(m.fen).inCheck()); if (m) pool.push({ g, m }); }
+  const k = 'replay:' + key(); let s = await kv.get(k, { w: 0, d: 0, l: 0, st: 0 });
+  const go = h('button', { class: 'button' }, 'Replay a loss'); const fb = h('p', { class: 'fb' }); const ctx = h('p', { class: 'muted small' }); const sc = h('div');
+  side.replaceChildren(h('h2', null, 'Replay your losses'), h('p', null, `${pool.length} games you lost from a good or winning position. You start on the move where it went wrong, with the exact clocks from that moment. Win it this time.`), h('div', { class: 'row' }, go), fb, ctx, sc);
+  sc.replaceChildren(score(s));
+  if (!pool.length) { fb.textContent = 'No turning points yet. Games analyse automatically on Overview; come back after 30 or so.'; go.disabled = true; return; }
+  go.onclick = () => {
+    if (game) game.kill(); const { g, m } = rnd(pool);
+    fb.className = 'fb'; fb.textContent = 'Your move. Do not repeat ' + m.san + '.';
+    ctx.replaceChildren(`vs ${g.opp} (${g.or || '?'}): you were ${Math.round(m.before * 100)}% winning with ${fx(m.myClk, 1)}s vs ${fx(m.opClk, 1)}s and played ${m.san}. `, link(g.url, 'Open game'));
+    game = new Live({ cg, clock, fen: m.fen, me: g.c, myTime: m.myClk, opTime: m.opClk ?? m.myClk, pick: engineMove(40, 8), delay: bulletDelay(200, 300),
+      onEnd: async (res, why, _g, kind) => { s = await tally(k, res, kind); sc.replaceChildren(score(s)); fb.className = 'fb ' + (res === 'win' ? 'good' : 'bad'); fb.textContent = { win: 'Fixed. You won it this time. ', draw: 'Drawn. ', loss: 'Lost again. ' }[res] + why; go.textContent = 'Another one'; } });
     game.begin();
   };
 }

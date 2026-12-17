@@ -71,7 +71,7 @@ export async function render(root) {
   )));
   root.replaceChildren(h('div', { class: 'page dash' }, ...L));
 }
-function k(label, v, sub = '', cls = '') { return h('div', { class: 'kpi ' + cls }, h('strong', null, String(v)), h('span', null, label), sub ? h('em', null, sub) : null); }
+function k(label, v, sub = '', cls = '') { if (v == null || /^—/.test(String(v)) || /NaN/.test(String(v))) return null; return h('div', { class: 'kpi ' + cls }, h('strong', null, String(v)), h('span', null, label), sub ? h('em', null, sub) : null); }
 export function table(head, body, scoreCol = []) {
   return h('table', { class: 'slist' }, h('thead', null, h('tr', null, ...head.map((x, i) => h('th', i ? { class: 'num' } : null, x)))),
     h('tbody', null, ...body.map(r => h('tr', null, ...r.map((c, i) => {
