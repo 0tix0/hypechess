@@ -1,0 +1,19 @@
+{
+ "built": "2026-12-17T12:58:59Z",
+ "users": [
+  {
+   "site": "cc",
+   "user": "bus",
+   "evals": "data/cc/bus/evals.json",
+   "count": 1122,
+   "games": "data/cc/bus/games.json"
+  },
+  {
+   "site": "li",
+   "user": "tixchesspro",
+   "evals": "data/li/tixchesspro/evals.json",
+   "count": 0,
+   "games": "data/li/tixchesspro/games.json"
+  }
+ ]
+}

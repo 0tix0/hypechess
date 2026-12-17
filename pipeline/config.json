@@ -1,0 +1,7 @@
+{
+  "user_agent": "hypechess pipeline (github.com/0tix0/hypechess; contact: tix999 on Discord)",
+  "users": [
+    {"site": "cc", "user": "bus", "tcs": ["30"], "nodes": 40000},
+    {"site": "li", "user": "tixchesspro", "pgn": "pipeline/import/lichess_tixchesspro.pgn", "tcs": ["30+0", "15+0"], "nodes": 40000}
+  ]
+}

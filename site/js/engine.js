@@ -1,0 +1,83 @@
+// hypechess — Stockfish in a Web Worker (GPL-3.0-or-later). Stockfish 17.1 lite (WASM), asm.js fallback.
+import { replay } from './chesslib.js';
+import { bus, tick } from './util.js';
+
+function wasmOK() { try { return typeof WebAssembly === 'object' && new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])) instanceof WebAssembly.Module; } catch (e) { return false; } }
+
+export const Eng = {
+  w: null, q: [], cur: null, ready: false, name: '', skill: 20,
+  init() {
+    if (this.w) return;
+    try {
+      if (wasmOK()) { this.w = new Worker('engine/sf.js'); this.name = 'Stockfish 17.1 lite'; }
+      else { const src = URL.createObjectURL(new Blob(["importScripts('https://cdn.jsdelivr.net/npm/stockfish.js@10.0.2/stockfish.js');"], { type: 'application/javascript' })); this.w = new Worker(src); this.name = 'Stockfish 10 (asm)'; }
+      this.w.onmessage = e => this.on(String(e.data));
+      this.w.onerror = () => { this.ready = false; };
+      this.post('uci'); this.post('setoption name Hash value 32'); this.post('isready');
+    } catch (e) { this.w = null; }
+  },
+  post(c) { this.w && this.w.postMessage(c); },
+  on(l) {
+    if (l === 'readyok') { this.ready = true; bus.emit('engine'); }
+    const c = this.cur; if (!c) return;
+    if (l.startsWith('info') && l.includes(' pv ')) {
+      const mp = +(l.match(/ multipv (\d+)/) || [0, 1])[1];
+      const pv = l.match(/ pv (.+)$/)[1].split(' ');
+      const cp = l.match(/ score cp (-?\d+)/), mt = l.match(/ score mate (-?\d+)/);
+      c.pvs[mp] = { pv, move: pv[0], cp: cp ? +cp[1] : null, mate: mt ? +mt[1] : null };
+    } else if (l.startsWith('bestmove')) {
+      this.cur = null; const b = l.split(' ')[1];
+      c.res({ best: b === '(none)' ? null : b, pvs: c.pvs, top: c.pvs[1] || null }); this.next();
+    }
+  },
+  // limit: {nodes} | {movetime} | {depth}; returns scores from the side to move
+  go(fen, limit = { movetime: 100 }, multipv = 1, skill = 20) {
+    this.init();
+    return new Promise(res => {
+      if (!this.w) return res({ best: null, pvs: {}, top: null });
+      this.q.push({ fen, limit, multipv, skill, res, pvs: {} }); if (!this.cur) this.next();
+    });
+  },
+  next() {
+    const j = this.q.shift(); if (!j) return; this.cur = j;
+    if (j.skill !== this.skill) { this.post('setoption name Skill Level value ' + j.skill); this.skill = j.skill; }
+    this.post('setoption name MultiPV value ' + j.multipv);
+    this.post('position fen ' + j.fen);
+    const L = j.limit; this.post('go ' + (L.nodes ? 'nodes ' + L.nodes : L.depth ? 'depth ' + L.depth : 'movetime ' + (L.movetime || 100)));
+  },
+  stop() { this.q.forEach(j => j.res({ best: null, pvs: {}, top: null })); this.q = []; if (this.cur) this.post('stop'); },
+};
+
+// Analyse one game record → {ev, mt, bm} in white's point of view (same format as the server pipeline)
+export async function analyseGame(g, nodes = 25000) {
+  const { fens } = replay(g);
+  const ev = [], mt = [], bm = [];
+  for (const fen of fens) {
+    const r = await Eng.go(fen, { nodes });
+    const white = fen.split(' ')[1] === 'w', sg = white ? 1 : -1;
+    if (!r.top) { // game over: mate or stalemate
+      ev.push(0); mt.push(0); bm.push(''); continue;
+    }
+    const t = r.top;
+    if (t.mate != null) { ev.push(sg * (t.mate > 0 ? 100000 - t.mate : -100000 - t.mate)); mt.push(sg * t.mate); }
+    else { ev.push(sg * t.cp); mt.push(0); }
+    bm.push(r.best || '');
+  }
+  // checkmate at the end: the side to move is mated
+  const last = fens[fens.length - 1];
+  if (g.how === 'checkmated') {
+    const whiteToMove = last.split(' ')[1] === 'w';
+    ev[ev.length - 1] = whiteToMove ? -100000 : 100000;
+  }
+  return { ev, mt, bm, src: 'local' };
+}
+export async function analyseMany(games, nodes, onProgress, shouldStop) {
+  let done = 0;
+  for (const g of games) {
+    if (shouldStop && shouldStop()) break;
+    const e = await analyseGame(g, nodes);
+    done++; onProgress && onProgress(done, games.length, g, e);
+    await tick();
+  }
+  return done;
+}
