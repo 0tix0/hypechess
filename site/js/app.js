@@ -123,7 +123,7 @@ async function cleanup() { await Promise.all(CLEANUPS.map(f => import(`./views/$
 
 async function boot() {
   const D = document.documentElement;
-  D.dataset.theme = prefs.get('theme', 'dark'); D.dataset.piece = prefs.get('piece', 'alpha'); D.dataset.board = prefs.get('board', 'walnut');
+  D.dataset.theme = prefs.get('theme', 'dark'); D.dataset.piece = prefs.get('piece', 'cburnett'); D.dataset.board = prefs.get('board', 'walnut');
   cfgReady.then(c => {
     // site-wide defaults apply to anyone who has not picked their own
     if (prefs.get('piece', null) == null) D.dataset.piece = c.look.piece;
