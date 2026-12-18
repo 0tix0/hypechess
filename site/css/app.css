@@ -290,7 +290,7 @@ table.slist { width: 100%; border-collapse: collapse; font-variant-numeric: tabu
 .lp-p { display: flex; align-items: center; gap: 9px; color: var(--clear); font-weight: 500; }
 .lp-p .pc { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--line2); } .pc.w { background: #f3ede2; } .pc.b { background: #2a2520; }
 .lp-t { font: 600 22px/1 'Noto Sans', sans-serif; font-variant-numeric: tabular-nums; color: var(--dim); background: var(--box); border: 1px solid var(--line); padding: 6px 12px; border-radius: 6px; min-width: 84px; text-align: right; }
-.lp-t.on { color: #fff; background: var(--clear); border-color: var(--clear); }
+.lp-t.on { color: #1c1a17; background: var(--clear); border-color: var(--clear); }
 .lp-board { width: 100%; aspect-ratio: 1; border-radius: 4px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.5), 0 0 0 1px rgba(0,0,0,.4); background: url(/board/walnut.jpg) center / cover; }
 .lp-board .lp-art { max-width: none; width: 100%; box-shadow: none; border-radius: 0; }
 .lp-stage figcaption { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; font-size: 13px; color: var(--dim); }
@@ -553,3 +553,19 @@ body:not([data-section=analysis]) .who-form, body:not([data-section=analysis]) #
 .pz-rating span { width: 100%; color: var(--dim); font-size: 12.5px; }
 .pz-delta { font-style: normal; font-size: 18px; font-weight: 500; }
 .pz-info p { margin: 2px 0; }
+/* quick pairing: bullet and blitz in one grid */
+.pairing { grid-template-columns: repeat(4, 1fr); }
+.pairing .pool { min-height: 104px; }
+@media (max-width: 600px) { .pairing { grid-template-columns: repeat(2, 1fr); } .pairing .pool { min-height: 88px; } }
+/* analysis progress */
+.an-count { font-size: 15px; margin: 4px 0; } .an-count b { color: var(--clear); font-weight: 600; font-variant-numeric: tabular-nums; }
+.an-live { display: flex; gap: 18px; align-items: center; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.an-live[hidden] { display: none; }
+.an-board { width: 150px; flex: none; box-shadow: none; }
+.an-side { flex: 1; } .an-title { color: var(--clear); font-weight: 500; margin: 0 0 6px; }
+.an-bar { height: 8px; } .an-bar i { transition: width .3s; }
+[hidden] { display: none !important; }
+/* chessground's file letters poke a few pixels past the board on phones */
+.board-wrap { overflow: clip; }
+/* phones: the analysis name box crowds the header; the Analysis page has its own */
+@media (max-width: 600px) { .who-form { display: none !important; } #top select.tc { max-width: 108px; } .me-chip { max-width: 130px; overflow: hidden; } }

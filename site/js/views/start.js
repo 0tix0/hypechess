@@ -20,12 +20,12 @@ export function render(root) {
     catch (e) { toast(e.message, 'bad'); msg.textContent = e.message; go.disabled = false; }
   };
   root.replaceChildren(h('section', { class: 'box start-hero' },
-    h('h1', null, 'Analyse your bullet games'),
-    h('p', { class: 'lede' }, 'Accuracy, blunders, time trouble and flag rate from your chess.com games. Free, no sign-up.'),
+    h('h1', null, 'Analyse your games'),
+    h('p', { class: 'lede' }, 'Your whole chess.com history: bullet, blitz and rapid. Accuracy, blunders, time trouble and flag rate.'),
     form,
     h('div', { class: 'row', style: 'justify-content:center;gap:18px' },
       h('label', { class: 'muted small chk' }, me, ' This is me'),
-      h('label', { class: 'muted small chk' }, full, ' Full history (slower)')),
+      ),
     msg,
     F.lichessImport && h('p', { class: 'muted small' }, 'Lichess? ', h('a', { href: '#', onclick: e => { e.preventDefault(); setUser('li', 'imported'); pickFile(); } }, 'Import a PGN file'))));
   inp.focus();

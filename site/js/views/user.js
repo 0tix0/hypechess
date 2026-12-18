@@ -1,5 +1,6 @@
 // hypechess — public player profile at /members/<name> (AGPL-3.0-or-later)
 // Anyone can open it. On your own profile you can change your picture and bio.
+import { TCS, tcOf } from '../shared/config.js';
 import { flairSrc } from '../config.js';
 import { h, fx, toast, dateStr, go } from '../util.js';
 import { api, ME, loadMe, POOL_NAME, ratingText } from '../account.js';
@@ -7,7 +8,7 @@ import { F } from '../features.js';
 import { botName } from '../config.js';
 
 const RES = { win: 'Won', loss: 'Lost', draw: 'Draw', abort: 'Aborted' };
-const TC = { 15: '15s', 30: '30s', 60: '1+0', 120: '2+0' }, KIND = { 15: 'Hyperbullet', 30: 'Hyperbullet', 60: 'Bullet', 120: 'Bullet' };
+const TC = Object.fromEntries(Object.entries(TCS).map(([k, v]) => [k, v.label])), KIND = Object.fromEntries(Object.entries(TCS).map(([k, v]) => [k, v.kind]));
 export const flagOf = cc => cc && /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map(c => 0x1F1E6 + c.charCodeAt(0) - 65)) : '';
 const ago = t => { const d = (Date.now() - t) / 864e5; return d < 1 / 24 ? 'online recently' : d < 1 ? 'seen today' : d < 2 ? 'seen yesterday' : d < 30 ? `seen ${Math.floor(d)} days ago` : 'seen ' + new Date(t).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }); };
 export const avatarEl = (name, v, cls = '') => v ? h('img', { class: 'avatar ' + cls, src: `/api/avatar/${encodeURIComponent(name)}?v=${v}`, alt: name }) : h('span', { class: 'avatar letter ' + cls, 'aria-hidden': 'true' }, name[0].toUpperCase());
@@ -52,12 +53,12 @@ export async function render(root, name) {
   const stat = (v, t) => h('div', { class: 'pstat' }, h('strong', null, v), h('span', null, t));
 
   // game history, chess.com style, with quick filters
-  const FILTERS = [['all', 'All'], ['hyper', 'Hyperbullet'], ['bullet', 'Bullet'], ['win', 'Wins'], ['loss', 'Losses']];
+  const FILTERS = [['all', 'All'], ['hyper', 'Hyperbullet'], ['bullet', 'Bullet'], ['blitz', 'Blitz'], ['win', 'Wins'], ['loss', 'Losses']];
   let filter = 'all';
   const list = h('tbody');
   const games = p.games.filter(g => g.result !== 'abort');
   const drawList = () => {
-    const rows = games.filter(g => filter === 'all' || (filter === 'hyper' ? g.tc <= 30 : filter === 'bullet' ? g.tc >= 60 : g.result === filter));
+    const rows = games.filter(g => filter === 'all' || (['hyper', 'bullet', 'blitz'].includes(filter) ? tcOf(g.tc).pool === filter : g.result === filter));
     list.replaceChildren(...(rows.length ? rows.map(g => h('tr', { class: 'clickable', onclick: () => go('/game/' + g.id) },
       h('td', { class: 'gh-tc' }, h('b', null, TC[g.tc] || g.tc + 's'), h('span', null, KIND[g.tc] || '')),
       h('td', { class: 'gh-players' }, h('div', null, h('i', { class: 'pc ' + g.colour }), p.name), h('div', null, h('i', { class: 'pc ' + (g.colour === 'w' ? 'b' : 'w') }), botName(g.bot_r))),

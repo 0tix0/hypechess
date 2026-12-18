@@ -47,8 +47,8 @@ export async function changePassword(oldPw, newPw) {
   await api('/auth/password', { old, salt: s2, hash: await clientHash(newPw, s2) });
 }
 export async function logout(all = false) { await api(all ? '/auth/logout-all' : '/auth/logout', {}); ME.user = null; bus.emit('me', null); }
-export const POOL = { 15: 'hyper', 30: 'hyper', 60: 'bullet', 120: 'bullet' };
-export const POOL_NAME = { hyper: 'Hyperbullet', bullet: 'Bullet' };
+export const POOL = { 15: 'hyper', 30: 'hyper', 60: 'bullet', 120: 'bullet', 180: 'blitz', 182: 'blitz', 300: 'blitz' };
+export const POOL_NAME = { hyper: 'Hyperbullet', bullet: 'Bullet', blitz: 'Blitz' };
 export function ratingText(r) { if (!r) return '1500?'; return Math.round(r.r) + (r.rd > 110 ? '?' : ''); }
 export async function forgotPassword(who) { return api('/auth/forgot', { who }); }
 export async function resetPassword(token, password) {

@@ -1,9 +1,21 @@
 // hypechess — site settings: defaults and validation (AGPL-3.0-or-later)
 // The owner edits these live from Admin → Site control. Shared by the server (which enforces them)
 // and the browser (which shows them). Anything not set falls back to these defaults.
+// every time control: id → base seconds, increment, label. Ids are the base seconds, plus the increment
+// for increment controls (3+2 → 182), so old games (15, 30, 60, 120) keep their ids.
+export const TCS = {
+  15: { base: 15, inc: 0, label: '15s', kind: 'Hyperbullet', pool: 'hyper' },
+  30: { base: 30, inc: 0, label: '30s', kind: 'Hyperbullet', pool: 'hyper' },
+  60: { base: 60, inc: 0, label: '1+0', kind: 'Bullet', pool: 'bullet' },
+  120: { base: 120, inc: 0, label: '2+0', kind: 'Bullet', pool: 'bullet' },
+  180: { base: 180, inc: 0, label: '3+0', kind: 'Blitz', pool: 'blitz' },
+  182: { base: 180, inc: 2, label: '3+2', kind: 'Blitz', pool: 'blitz' },
+  300: { base: 300, inc: 0, label: '5+0', kind: 'Blitz', pool: 'blitz' },
+};
+export const tcOf = id => TCS[id] || { base: +id || 60, inc: 0, label: (+id || 60) + 's', kind: '', pool: 'bullet' };
 export const DEFAULTS = {
   play: {
-    timeControls: { 15: true, 30: true, 60: true, 120: true },
+    timeControls: { 15: true, 30: true, 60: true, 120: true, 180: true, 182: true, 300: true },
     bots: [[800, 'Beginner'], [1200, 'Casual'], [1600, 'Club'], [2000, 'Expert'], [2500, 'Master']].map(([r, name]) => ({ r, name })),
     rated: false, // ratings are paused (see site/js/features.js)
   },
@@ -23,7 +35,7 @@ const ID = /^[a-z0-9-]{1,30}$/;
 // merge a stored/edited config over the defaults, clamping every value to a safe range
 export function clean(c = {}) {
   const D = DEFAULTS, p = c.play || {}, a = c.accounts || {}, r = c.ratings || {}, l = c.look || {}, t = c.content || {}, s = c.safety || {};
-  const tcs = {}; for (const k of [15, 30, 60, 120]) tcs[k] = bool(p.timeControls && p.timeControls[k], D.play.timeControls[k]);
+  const tcs = {}; for (const k of Object.keys(TCS)) tcs[k] = bool(p.timeControls && p.timeControls[k], D.play.timeControls[k]);
   if (!Object.values(tcs).some(Boolean)) tcs[30] = true; // never switch every time control off
   let bots = Array.isArray(p.bots) ? p.bots.map(b => ({ r: int(b && b.r, 100, 3200, null), name: str(b && b.name, 30, '') })).filter(b => b.r) : D.play.bots;
   bots = bots.map(b => ({ r: b.r, name: b.name || 'Bot ' + b.r })).filter((b, i, A) => A.findIndex(x => x.r === b.r) === i).sort((x, y) => x.r - y.r).slice(0, 30);

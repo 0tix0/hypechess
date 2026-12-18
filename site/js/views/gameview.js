@@ -1,4 +1,5 @@
 // Hypechess — a finished game: replay it move by move (AGPL-3.0-or-later)
+import { TCS, tcOf } from '../shared/config.js';
 import { h, dateStr } from '../util.js';
 import { api } from '../account.js';
 import { makeBoard, playerBar, clockText, col } from '../board.js';
@@ -6,7 +7,7 @@ import { Chess } from '../chesslib.js';
 import { botName } from '../config.js';
 import { moveSound } from '../sound.js';
 
-const TC = { 15: '15s', 30: '30s', 60: '1+0', 120: '2+0' }, KIND = { 15: 'Hyperbullet', 30: 'Hyperbullet', 60: 'Bullet', 120: 'Bullet' };
+const TC = Object.fromEntries(Object.entries(TCS).map(([k, v]) => [k, v.label])), KIND = Object.fromEntries(Object.entries(TCS).map(([k, v]) => [k, v.kind]));
 let onKey = null;
 export function cleanup() { if (onKey) removeEventListener('keydown', onKey); onKey = null; }
 
@@ -41,7 +42,7 @@ export async function render(root, id) {
     for (const k of [i, i + 1]) { const c = h('span', { class: 'mv', onclick: () => go(k + 1) }, sans[k] ? sans[k].san : ''); cells[k] = c; list.append(c); }
   }
   // clocks after each ply: the last value each side had at or before this ply
-  const clockAt = (side, p) => { const start = g.tc; let v = start; for (let i = 0; i < p && i < clocks.length; i++) { const mover = i % 2 === 0 ? 'w' : 'b'; if (mover === side) v = clocks[i]; } return v; };
+  const clockAt = (side, p) => { let v = tcOf(g.tc).base; for (let i = 0; i < p && i < clocks.length; i++) { const mover = i % 2 === 0 ? 'w' : 'b'; if (mover === side) v = clocks[i]; } return v; };
   function go(p, sound = true) {
     ply = Math.max(0, Math.min(sans.length, p));
     board.set({ fen: fens[ply], lastMove: last[ply] || undefined });

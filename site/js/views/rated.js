@@ -1,6 +1,7 @@
 // hypechess — rated game vs a bot, refereed by the server (AGPL-3.0-or-later)
 // The server owns the clocks; this page shows them, sends your moves, and computes the bot's move from
 // the game's seed (same choice the server-side replay would make).
+import { tcOf } from '../shared/config.js';
 import { h, fx, toast, now, prefs, liveGames, go } from '../util.js';
 import { makeBoard, Clock, col, needsPromo, pickPromotion, playerBar } from '../board.js';
 import { Chess, dests } from '../chesslib.js';
@@ -73,7 +74,7 @@ export async function render(root, id) {
     if (m.t === 'state') {
       G = m; over = m.status === 'over'; strength = strengthOf(m.botR, m.knob || 0);
       ch = new Chess(); for (const u of m.moves) ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' });
-      opRow.setName(botName(m.botR)); clock.t0me = m.base; title.textContent = `${{ 15: '15s', 30: '30s', 60: '1+0', 120: '2+0' }[m.base]} · ${POOL_NAME[POOL[m.base]]}`;
+      opRow.setName(botName(m.botR)); clock.t0me = m.base; title.textContent = `${tcOf(m.tc || m.base).label} · ${tcOf(m.tc || m.base).kind}`;
       sub.textContent = m.rated ? 'Rated' : 'Casual';
       cg.set({ orientation: col(m.me), premovable: { enabled: true, showDests: true, castle: true }, movable: { free: false, showDests: true, events: { after: userMove } } });
       sync(); drawMoves(); setClocks(m.clocks);

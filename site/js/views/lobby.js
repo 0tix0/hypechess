@@ -1,4 +1,5 @@
 // hypechess — Play: quick pairing lobby and bot games (AGPL-3.0-or-later)
+import { TCS } from '../shared/config.js';
 import { h, fx, kv, prefs, rnd, toast, now, go } from '../util.js';
 import { makeBoard, Clock, Live } from '../board.js';
 import { Chess, START, mating } from '../chesslib.js';
@@ -17,12 +18,7 @@ import { ME, POOL, ratingText } from '../account.js';
 import { F } from '../features.js';
 import { CFG, ready as cfgReady, botName } from '../config.js';
 
-export const POOLS = [
-  { id: '15', base: 15, label: '15s', pool: 'Hyperbullet' },
-  { id: '30', base: 30, label: '30s', pool: 'Hyperbullet' },
-  { id: '60', base: 60, label: '1+0', pool: 'Bullet' },
-  { id: '120', base: 120, label: '2+0', pool: 'Bullet' },
-];
+export const POOLS = Object.entries(TCS).map(([id, t]) => ({ id, base: t.base, inc: t.inc, label: t.label, pool: t.kind }));
 export const BOTS = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500]; // fallback; live list comes from settings
 const poolOf = id => POOLS.find(p => p.id === String(id)) || POOLS[1];
 const meName = () => (prefs.get('me', null) || {}).user || 'You';
@@ -74,7 +70,7 @@ export async function render(root) {
   try {
     const { api } = await import('../account.js'); const p = await api('/user/' + encodeURIComponent(ME.user.name));
     const games = (p.games || []).filter(g => g.result !== 'abort').slice(0, 6);
-    recent.replaceChildren(...(games.length ? games.map(g => { const [m, cls] = RES_MARK[g.result] || ['?', '']; const pool = POOLS.find(x => x.base === g.tc);
+    recent.replaceChildren(...(games.length ? games.map(g => { const [m, cls] = RES_MARK[g.result] || ['?', '']; const pool = POOLS.find(x => x.id === String(g.tc));
       return h('a', { class: 'rg', href: '/game/' + g.id }, h('span', { class: 'rg-mark ' + cls }, m), h('span', { class: 'rg-who' }, botName(g.bot_r)), h('span', { class: 'rg-tc muted' }, pool ? pool.label : g.tc + 's'), h('span', { class: 'rg-when muted' }, ago(g.created_at))); })
       : [h('p', { class: 'muted' }, 'No games yet. Pick a time control to start.')]));
   } catch (e) { recent.replaceChildren(h('p', { class: 'muted' }, 'Could not load your games.')); }

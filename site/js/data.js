@@ -8,7 +8,7 @@ const DRAWS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50m
 export const S = {
   site: prefs.get('site', 'cc'),         // 'cc' (chess.com) | 'li' (lichess / imported)
   user: prefs.get('user', ''),
-  tc: prefs.get('tc', '30'),             // time control filter: '30' | '60' | '15' | 'bullet' | 'all'
+  tc: prefs.get('tc', 'all'),             // time control filter: '30' | '60' | '15' | 'bullet' | 'all'
   games: [],                             // all records for current user (all time controls)
   evals: new Map(),                      // id -> {ev:[], mt:[], bm:[]}
   profile: null,
@@ -25,10 +25,10 @@ export function setTc(tc) { S.tc = tc; prefs.set('tc', tc); bus.emit('filter'); 
 // Records filtered by the global time-control filter
 export function view(list = S.games) {
   const t = S.tc;
-  return list.filter(g => t === 'all' ? true : t === 'bullet' ? g.cls === 'bullet' : baseOf(g.tc) === t);
+  return list.filter(g => t === 'all' ? true : (t === 'bullet' || t === 'blitz' || t === 'rapid') ? g.cls === t : baseOf(g.tc) === t);
 }
 export const baseOf = tc => String(tc).split('+')[0];
-export const tcLabel = { '30': '30 sec', '60': '1 min', '15': '15 sec', 'bullet': 'All bullet', 'all': 'All games' };
+export const tcLabel = { '30': '30 sec', '60': '1 min', '15': '15 sec', 'bullet': 'All bullet', '180': '3 min', '300': '5 min', 'blitz': 'All blitz', 'rapid': 'All rapid', 'all': 'All games' };
 
 // ---------- PGN movetext parsing (fast, no validation) ----------
 const CLK = /\[%clk\s+(\d+):(\d+):(\d+(?:\.\d+)?)\]/;
@@ -94,7 +94,7 @@ export async function ccProfile(user) {
 export async function ccSync(user, onProgress = () => {}) {
   const me = user.toLowerCase();
   let arch = (await ccFetch(`https://api.chess.com/pub/player/${encodeURIComponent(me)}/games/archives`)).archives || [];
-  if (!prefs.get('full:' + me, false)) arch = arch.slice(-3);
+  // the whole history: closed months are cached after the first download, so later syncs are quick
   const all = [];
   for (let i = 0; i < arch.length; i++) {
     const url = arch[i], mkey = 'ccm:' + me + ':' + url.split('/games/')[1];

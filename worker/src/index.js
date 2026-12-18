@@ -7,12 +7,12 @@ import * as A from './auth.js';
 import * as M from './admin.js';
 import * as PR from './profile.js';
 import { getConfig, saveConfig } from './config.js';
-import { publicView } from '../../site/js/shared/config.js';
+import { TCS, publicView } from '../../site/js/shared/config.js';
 import { G2 } from '../../site/js/shared/glicko2.js';
 export { GameRoom } from './game.js';
 export { KeyStore, RateLimiter } from './lib.js';
 
-const POOL_OF = { 15: 'hyper', 30: 'hyper', 60: 'bullet', 120: 'bullet' };
+const POOL_OF = Object.fromEntries(Object.entries(TCS).map(([k, v]) => [k, v.pool]));
 
 export default {
   async fetch(req, env, ctx) {
@@ -77,12 +77,13 @@ export default {
 // start a game vs a bot; rated when signed in and the bot is within ±400 of your rating
 async function newGame(req, env) {
   const s = await A.requireUser(req, env); const b = await body(req);
-  const base = +b.tc, botR = +b.bot;
-  if (!POOL_OF[base]) return bad('Unknown time control');
+  const tc = +b.tc, botR = +b.bot;
+  if (!POOL_OF[tc]) return bad('Unknown time control');
+  const { base, inc } = TCS[tc];
   const cfg = await getConfig(env);
-  if (!cfg.play.timeControls[base]) return bad('That time control is switched off.');
+  if (!cfg.play.timeControls[tc]) return bad('That time control is switched off.');
   if (!cfg.play.bots.some(x => x.r === botR)) return bad('Unknown bot');
-  const pool = POOL_OF[base];
+  const pool = POOL_OF[tc];
   const mt = await env.DB.prepare(`SELECT v FROM meta WHERE k = 'maintenance'`).first();
   if (mt && mt.v === 'on') return bad('Games are paused for maintenance. Back soon.', 503);
   const cur = await env.DB.prepare('SELECT r, rd FROM ratings WHERE user_id = ? AND pool = ?').bind(s.id, pool).first() || { r: cfg.accounts.startRating, rd: G2.rd };
@@ -92,9 +93,9 @@ async function newGame(req, env) {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   const knob = 0; // calibration step per bot, tuned from results later
   const stub = env.GAME.get(env.GAME.idFromName(id));
-  const r = await stub.fetch('https://game/init', { method: 'POST', body: JSON.stringify({ id, userId: s.id, name: s.name, pool, base, botR, me, seed, knob, rated }) });
+  const r = await stub.fetch('https://game/init', { method: 'POST', body: JSON.stringify({ id, userId: s.id, name: s.name, pool, base, inc, tcId: tc, botR, me, seed, knob, rated }) });
   if (!r.ok) return bad('Could not start the game', 500);
-  await env.DB.prepare('INSERT OR REPLACE INTO live_games (id, user_id, pool, tc, bot_r, rated, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, s.id, pool, base, botR, rated ? 1 : 0, now()).run();
+  await env.DB.prepare('INSERT OR REPLACE INTO live_games (id, user_id, pool, tc, bot_r, rated, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, s.id, pool, tc, botR, rated ? 1 : 0, now()).run();
   return json({ id, rated, me, seed, knob });
 }
 async function gameSocket(req, env, id) {

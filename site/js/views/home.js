@@ -10,38 +10,70 @@ import { bus } from '../util.js';
 
 const autoDone = new Set();
 let stopFlag = false;
+// one analysis job at a time, shared by every render of this page
+const job = { running: false, d: 0, t: 0, text: '', fen: null, side: 'white', ui: null };
+function paint() {
+  const u = job.ui; if (!u || !u.live.isConnected) return;
+  u.live.hidden = !job.running; u.go.hidden = job.running; u.stop.hidden = !job.running;
+  u.bar.firstChild.style.width = job.t ? `${(100 * job.d / job.t).toFixed(1)}%` : '0';
+  u.now.textContent = job.text; u.drawCount();
+  if (job.fen && u.cg()) u.cg().set({ fen: job.fen, orientation: job.side });
+}
 export async function render(root) {
   const G = view();
-  const prof = S.profile, st = prof?.stats?.chess_bullet;
+  const prof = S.profile, st = prof?.stats?.[{ blitz: 'chess_blitz', '180': 'chess_blitz', '300': 'chess_blitz', rapid: 'chess_rapid' }[S.tc] || 'chess_bullet'];
   // --- header: who, sync, analysis status ---
   const syncBtn = h('button', { class: 'button button-empty' }, S.site === 'cc' ? 'Sync' : 'Import PGN');
   const prog = progressLine();
   const ls = await lastSync();
-  const todo = G.filter(g => !S.evals.has(g.id) && g.san.length > 6).slice(-400).reverse();
-  const n = h('select', { class: 'select', 'aria-label': 'How many games to analyse' }, ...[25, 50, 100, 200, 400].map(v => h('option', { value: v }, v + ' games')));
-  const go = h('button', { class: 'button' }, 'Analyse');
-  const stop = h('button', { class: 'button button-empty', disabled: true }, 'Stop');
-  const eprog = progressLine();
+  // deep analysis: your newest 500 games first, then older ones in blocks of 200 when you ask
+  const WINDOW = 500;
+  const playable = G.filter(g => g.san.length > 6), recent = playable.slice(-WINDOW);
+  const doneRecent = recent.filter(g => S.evals.has(g.id)).length;
+  const todoRecent = recent.filter(g => !S.evals.has(g.id)).reverse();
+  const todoOlder = playable.slice(0, -WINDOW).filter(g => !S.evals.has(g.id)).reverse();
+  const go = h('button', { class: 'button' }, todoRecent.length ? `Analyse my last ${fint(recent.length)}` : `Analyse ${Math.min(200, todoOlder.length)} older games`);
+  const stop = h('button', { class: 'button button-empty', hidden: true }, 'Pause');
+  const count = h('p', { class: 'an-count' });
+  const drawCount = (extra = '') => { const a = analysedCount(); count.replaceChildren(h('b', null, fint(G.length)), ` ${tcLabel[S.tc]} games found · `, h('b', null, fint(a)), ` analysed` + (recent.length ? ` (${fint(Math.min(a, recent.length))} of your last ${fint(recent.length)})` : ''), extra); };
+  drawCount();
+  const mini = h('div', { class: 'board-wrap an-board' }, h('div', { class: 'cg-board-el' })); let miniCg = null;
+  const now = h('p', { class: 'muted small an-now' });
+  const bar = h('div', { class: 'tbar an-bar' }, h('i'));
+  const live = h('div', { class: 'an-live', hidden: true }, mini, h('div', { class: 'an-side' }, h('p', { class: 'an-title' }, 'Analysing your games'), bar, now, h('p', { class: 'muted small' }, 'Runs in the background and pauses while you play. Stats fill in as it goes.')));
   const head = h('section', { class: 'box' },
     h('h1', null, prof?.name || S.user, ' ', h('span', { class: 'muted small' }, S.site === 'cc' ? 'chess.com' : 'imported')),
-    h('p', { class: 'muted small' }, `${fint(G.length)} ${tcLabel[S.tc]} games · ${fint(analysedCount())} analysed` + (st ? ` · bullet ${st.last?.rating ?? '—'} (best ${st.best?.rating ?? '—'})` : '') + (ls ? ` · synced ${new Date(ls).toLocaleDateString('en-GB')}` : '')),
+    count,
+    h('p', { class: 'muted small' }, (st ? `${{ blitz: 'Blitz', '180': 'Blitz', '300': 'Blitz', rapid: 'Rapid' }[S.tc] || 'Bullet'} ${st.last?.rating ?? '—'} (best ${st.best?.rating ?? '—'})` : '') + (ls ? `${st ? ' · ' : ''}synced ${new Date(ls).toLocaleDateString('en-GB')}` : '')),
     h('div', { class: 'row' }, syncBtn, prog),
-    todo.length ? h('div', { class: 'row' }, n, go, stop, eprog) : null);
+    todoRecent.length || todoOlder.length ? h('div', { class: 'row' }, go, stop) : h('p', { class: 'muted small' }, 'Every game in this view is analysed.'),
+    live);
   syncBtn.onclick = async () => {
     if (S.site !== 'cc') return pickFile();
     syncBtn.disabled = true;
     try { await loadUser({ sync: true, onProgress: t => prog.set(0, 0, t) }); toast('Synced', 'ok'); } catch (e) { toast(e.message, 'bad'); }
     syncBtn.disabled = false; bus.emit('rerender');
   };
+  const ensureCg = async () => { if (!miniCg) { const { makeBoard } = await import('../board.js'); miniCg = makeBoard(mini.firstChild, { viewOnly: true, coordinates: false, animation: { enabled: false } }); } };
+  job.ui = { live, go, stop, bar, now, drawCount, cg: () => miniCg };
+  if (job.running) ensureCg().then(paint);
   go.onclick = async () => {
-    go.disabled = true; stop.disabled = false; stopFlag = false;
-    const list = todo.slice(0, +n.value); let k = 0;
-    await analyseMany(list, 25000, (d, t, g, e) => { S.evals.set(g.id, e); eprog.set(d, t, `${d}/${t}`); if (++k % 5 === 0) saveLocal(); }, () => stopFlag);
-    await saveLocal(); bus.emit('evals'); toast('Analysis saved', 'ok');
-    go.disabled = false; stop.disabled = true; bus.emit('rerender');
+    if (job.running) return;
+    const list = todoRecent.length ? todoRecent : todoOlder.slice(0, 200);
+    stopFlag = false; Object.assign(job, { running: true, d: 0, t: list.length, text: 'Starting…', fen: null });
+    await ensureCg(); paint(); let k = 0;
+    try {
+      await analyseMany(list, 25000, (d, t, g, e) => {
+        S.evals.set(g.id, e); if (++k % 5 === 0) saveLocal();
+        Object.assign(job, { d, t, text: `${fint(d)} / ${fint(t)} · ${g.s === 1 ? 'won' : g.s === 0 ? 'lost' : 'drew'} vs ${g.opp}`, fen: g.fen || null, side: g.c === 'w' ? 'white' : 'black' });
+        paint();
+      }, () => stopFlag);
+    } finally { job.running = false; }
+    await saveLocal(); bus.emit('evals'); toast(stopFlag ? 'Paused. Progress saved.' : 'Analysis saved', 'ok');
+    bus.emit('rerender');
   };
   stop.onclick = () => { stopFlag = true; Eng.stop(); };
-  if (analysedCount() < 40 && todo.length && !autoDone.has(key())) { autoDone.add(key()); n.value = '50'; setTimeout(() => go.isConnected && go.click(), 400); }
+  if (analysedCount() < 40 && todoRecent.length && !autoDone.has(key())) { autoDone.add(key()); setTimeout(() => go.isConnected && go.click(), 400); }
   if (!G.length) { root.replaceChildren(h('div', { class: 'page' }, head, h('div', { class: 'box empty' }, h('p', null, `No ${tcLabel[S.tc]} games. Pick another time control at the top.`)))); return; }
 
   const p = progressLine();
@@ -59,7 +91,7 @@ export async function render(root) {
     C.analysed == null ? h('p', { class: 'muted small' }, 'Accuracy, blunders and conversion appear once games are analysed.') : null);
   const F = fixes(C);
   const fixBox = h('section', { class: 'box fixlist' }, h('h2', null, 'Fix these'),
-    F.length ? F.map(x => isHidden((x.go || '').slice(1)) ? h('div', { class: 'insight' }, h('p', null, x.t), h('em', null, x.a)) : h('a', { class: 'insight', href: x.go }, h('p', null, x.t), h('em', null, x.a + ' →'))) : h('p', { class: 'muted' }, 'Nothing stands out yet.'));
+    F.length ? F.map(x => isHidden((x.go || '').slice(1)) ? h('div', { class: 'insight' }, h('p', null, x.t), h('span', { class: 'muted small' }, x.a)) : h('a', { class: 'insight', href: x.go }, h('p', null, x.t), h('em', null, x.a + ' →'))) : h('p', { class: 'muted' }, 'Nothing stands out yet.'));
   // today + tilt guard
   const today = G.filter(g => new Date(g.end * 1000).toDateString() === new Date().toDateString());
   let streak = 0; for (let i = today.length - 1; i >= 0 && today[i].s === 0; i--) streak++;

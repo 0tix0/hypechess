@@ -14,7 +14,8 @@ import { thinkMs } from '../../site/js/shared/botcore.js';
 import { rate } from '../../site/js/shared/glicko2.js';
 import { getConfig } from './config.js';
 
-const LAG = { 15: [150, 450, 1050, 300], 30: [250, 750, 1750, 400], 60: [350, 1050, 2450, 500], 120: [450, 1350, 3150, 600] }; // gain, start, max, per-move cap (ms)
+const LAG = { 15: [150, 450, 1050, 300], 30: [250, 750, 1750, 400], 60: [350, 1050, 2450, 500], 120: [450, 1350, 3150, 600], 180: [500, 1500, 3500, 700], 182: [500, 1500, 3500, 700], 300: [550, 1650, 3850, 800] };
+const lagOf = s => LAG[s.tcId] || LAG[s.base] || LAG[60]; // gain, start, max, per-move cap (ms)
 const FIRST_MOVE_MS = 15000, BOT_RD = 60;
 const day = t => new Date(t).toISOString().slice(0, 10);
 
@@ -26,7 +27,7 @@ export class GameRoom extends DurableObject {
   }
   save() { return this.ctx.storage.put('g', this.s); }
   send(msg) { for (const ws of this.ctx.getWebSockets()) { try { ws.send(JSON.stringify(msg)); } catch (e) {} } }
-  pub() { const s = this.s; return { t: 'state', id: s.id, fen: this.ch.fen(), moves: s.moves, me: s.me, base: s.base, botR: s.botR, rated: s.rated, clocks: this.clocks(), turn: this.turn(), status: s.status, seed: s.seed, knob: s.knob, botDueIn: s.botDue ? Math.max(0, s.botDue - Date.now()) : null, result: s.result, reason: s.reason, rating: s.rating || null, ply: s.moves.length }; }
+  pub() { const s = this.s; return { t: 'state', id: s.id, fen: this.ch.fen(), moves: s.moves, me: s.me, base: s.base, tc: s.tcId || s.base, inc: s.inc || 0, botR: s.botR, rated: s.rated, clocks: this.clocks(), turn: this.turn(), status: s.status, seed: s.seed, knob: s.knob, botDueIn: s.botDue ? Math.max(0, s.botDue - Date.now()) : null, result: s.result, reason: s.reason, rating: s.rating || null, ply: s.moves.length }; }
   turn() { return this.ch.turn() === this.s.me ? 'me' : 'bot'; }
   // clocks as of now (ms), counting the running side
   clocks() {
@@ -40,7 +41,7 @@ export class GameRoom extends DurableObject {
     if (url.pathname === '/init') {
       if (await this.load()) return Response.json({ error: 'exists' }, { status: 409 });
       const o = await req.json();
-      this.s = { ...o, moves: [], clk: { me: o.base * 1000, bot: o.base * 1000 }, status: 'playing', started: false, quota: LAG[o.base][1], turnStart: Date.now(), botDue: null, thinks: [], clocksLog: [], created: Date.now() };
+      this.s = { ...o, moves: [], clk: { me: o.base * 1000, bot: o.base * 1000 }, status: 'playing', started: false, quota: (LAG[o.tcId] || LAG[o.base] || LAG[60])[1], tcId: o.tcId || o.base, inc: o.inc || 0, turnStart: Date.now(), botDue: null, thinks: [], clocksLog: [], created: Date.now() };
       this.ch = new Chess();
       await this.save();
       await this.ctx.storage.setAlarm(Date.now() + FIRST_MOVE_MS + 5000); // abort if nobody shows up
@@ -83,13 +84,13 @@ export class GameRoom extends DurableObject {
     if (s.started) {
       const elapsed = Math.max(0, t - s.turnStart);
       const clientThink = m.pre ? 0 : Math.max(0, Math.min(elapsed, +m.think || 0));
-      const [gain, , max, cap] = LAG[s.base];
+      const [gain, , max, cap] = lagOf(s);
       const comp = Math.min(Math.max(0, elapsed - clientThink), s.quota, cap);
       charge = elapsed - comp; s.quota = Math.min(max, s.quota - comp + gain);
       if (s.clk.me - charge <= 0) { s.clk.me = 0; return this.flag('me'); }
     }
     const mv = this.apply(m.uci); if (!mv) return this.send(this.pub());
-    s.clk.me -= charge; s.thinks.push(m.pre ? -1 : Math.round(charge)); s.clocksLog.push(s.clk.me);
+    s.clk.me -= charge; if (s.started && s.inc) s.clk.me += s.inc * 1000; s.thinks.push(m.pre ? -1 : Math.round(charge)); s.clocksLog.push(s.clk.me);
     s.started = true;
     this.send({ t: 'moved', by: 'me', uci: s.moves.at(-1), ply: s.moves.length, clocks: { me: s.clk.me, bot: s.clk.bot } });
     if (await this.checkEnd()) return;
@@ -112,6 +113,7 @@ export class GameRoom extends DurableObject {
     const mv = this.apply(m.uci); if (!mv) return this.send(this.pub());
     s.clk.bot -= s.botThink;
     if (s.clk.bot <= 0) { s.clk.bot = 0; s.moves.pop(); this.ch.undo(); return this.flag('bot'); }
+    if (s.inc) s.clk.bot += s.inc * 1000;
     s.clocksLog.push(s.clk.bot);
     s.turnStart = s.started ? s.botDue : Math.max(Date.now(), s.botDue);
     s.botDue = null;
@@ -167,7 +169,7 @@ export class GameRoom extends DurableObject {
       s.rating = rating;
       await db.batch([
         db.prepare(`INSERT INTO games (id, user_id, pool, tc, colour, bot_r, seed, moves, clocks, thinks, result, reason, rated, r_before, r_after, created_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-          .bind(s.id, s.userId, s.pool, s.base, s.me, s.botR, s.seed, s.moves.join(' '), s.clocksLog.map(c => Math.round(c / 10)).join(' '), s.thinks.join(' '), result, reason, s.rated ? 1 : 0, rating ? rating.before : null, rating ? rating.after : null, s.created, s.ended),
+          .bind(s.id, s.userId, s.pool, s.tcId || s.base, s.me, s.botR, s.seed, s.moves.join(' '), s.clocksLog.map(c => Math.round(c / 10)).join(' '), s.thinks.join(' '), result, reason, s.rated ? 1 : 0, rating ? rating.before : null, rating ? rating.after : null, s.created, s.ended),
         db.prepare('INSERT OR IGNORE INTO activity (user_id, day) VALUES (?, ?)').bind(s.userId, day(s.ended)),
       ]);
       await flags(db, s, rating, await getConfig(this.env));

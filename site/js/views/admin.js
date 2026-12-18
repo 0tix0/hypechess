@@ -1,5 +1,6 @@
 // hypechess — admin dashboard (admins and mods) (AGPL-3.0-or-later)
 // Queue · Users (bulk actions) · Player · Games (live and replay) · Site control · Flairs · Health · Audit log (undo)
+import { TCS } from '../shared/config.js';
 import { flairSrc } from '../config.js';
 import { h, fx, toast, go } from '../util.js';
 import { api, ME, loadMe } from '../account.js';
@@ -9,7 +10,7 @@ import { BOARDS, PIECES } from '../themes.js';
 
 const TABS = [['', 'Queue'], ['users', 'Users'], ['player', 'Player'], ['games', 'Games'], ['site', 'Site control'], ['flairs', 'Flairs'], ['health', 'Health'], ['log', 'Audit log']];
 const when = t => (t ? new Date(t).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
-const TC = { 15: '15s', 30: '30s', 60: '1+0', 120: '2+0' };
+const TC = Object.fromEntries(Object.entries(TCS).map(([k, v]) => [k, v.label]));
 let timers = [];
 export function cleanup() { timers.forEach(clearInterval); timers = []; }
 
@@ -235,7 +236,7 @@ async function siteTab(body) {
     h('div', { class: 'box' }, h('h1', null, 'Site control'), h('p', { class: 'muted small' }, 'Every change is logged and can be undone from the Audit log.'),
       h('div', { class: 'row' }, h('button', { class: 'button ' + (maint ? '' : 'button-red'), onclick: async () => { if (await act(null, 'maintenance', { value: maint ? '' : 'on', reason: maint ? 'maintenance off' : 'maintenance on' })) siteTab(body); } }, maint ? 'Maintenance is ON: turn off' : 'Turn maintenance on'),
         h('span', { class: 'muted small' }, 'Pauses new games. Analysis and training keep working.'))),
-    sec('Play', h('p', null, 'Time controls: ', ...[15, 30, 60, 120].map(t => h('label', { class: 'chk' }, tcs[t], ' ' + TC[t] + ' '))), row('Rated games', rated),
+    sec('Play', h('p', null, 'Time controls: ', ...Object.keys(TCS).map(t => h('label', { class: 'chk' }, tcs[t], ' ' + TC[t] + ' '))), row('Rated games', rated),
       h('h3', null, 'Bots'), h('p', { class: 'muted small' }, 'Rating sets the strength; the name is what players see.'), botsBox, h('button', { class: 'button small button-empty', type: 'button', onclick: () => botsBox.append(botRow({ r: 1500, name: '' })) }, 'Add bot')),
     sec('Accounts', row('New sign-ups open', signups), row('Sign in with Lichess', lichess), row('Minimum password length', minPw), row('Starting rating', startR, 'for new players'), row('Reserved usernames', reserved)),
     sec('Ratings', row('Half rating gain after', farmH, 'games vs the same bot per day'), row('No rating gain after', farmZ, 'games vs the same bot per day'), row('Rated vs bots within', range, 'rating points'),
