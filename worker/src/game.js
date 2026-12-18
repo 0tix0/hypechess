@@ -12,6 +12,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { Chess } from 'chess.js';
 import { thinkMs } from '../../site/js/shared/botcore.js';
 import { rate } from '../../site/js/shared/glicko2.js';
+import { freeMove } from '../../site/js/shared/freemove.js';
 import { getConfig } from './config.js';
 
 const LAG = { 15: [150, 450, 1050, 300], 30: [250, 750, 1750, 400], 60: [350, 1050, 2450, 500], 120: [450, 1350, 3150, 600], 180: [500, 1500, 3500, 700], 182: [500, 1500, 3500, 700], 300: [550, 1650, 3850, 800] };
@@ -27,7 +28,7 @@ export class GameRoom extends DurableObject {
   }
   save() { return this.ctx.storage.put('g', this.s); }
   send(msg) { for (const ws of this.ctx.getWebSockets()) { try { ws.send(JSON.stringify(msg)); } catch (e) {} } }
-  pub() { const s = this.s; return { t: 'state', id: s.id, fen: this.ch.fen(), moves: s.moves, me: s.me, base: s.base, tc: s.tcId || s.base, inc: s.inc || 0, botR: s.botR, rated: s.rated, clocks: this.clocks(), turn: this.turn(), status: s.status, seed: s.seed, knob: s.knob, botDueIn: s.botDue ? Math.max(0, s.botDue - Date.now()) : null, result: s.result, reason: s.reason, rating: s.rating || null, ply: s.moves.length }; }
+  pub() { const s = this.s; return { t: 'state', id: s.id, fen: this.ch.fen(), moves: s.moves, me: s.me, founder: !!s.founder, sandbox: !!s.sandbox, fen0: s.sandbox ? this.ch.fen() : undefined, base: s.base, tc: s.tcId || s.base, inc: s.inc || 0, botR: s.botR, rated: s.rated, clocks: this.clocks(), turn: this.turn(), status: s.status, seed: s.seed, knob: s.knob, botDueIn: s.botDue ? Math.max(0, s.botDue - Date.now()) : null, result: s.result, reason: s.reason, rating: s.rating || null, ply: s.moves.length }; }
   turn() { return this.ch.turn() === this.s.me ? 'me' : 'bot'; }
   // clocks as of now (ms), counting the running side
   clocks() {
@@ -89,10 +90,13 @@ export class GameRoom extends DurableObject {
       charge = elapsed - comp; s.quota = Math.min(max, s.quota - comp + gain);
       if (s.clk.me - charge <= 0) { s.clk.me = 0; return this.flag('me'); }
     }
-    const mv = this.apply(m.uci); if (!mv) return this.send(this.pub());
+    let mv;
+    if (m.free && s.founder) { mv = freeMove(this.ch, m.uci, s.me === 'w' ? 'b' : 'w'); if (mv) { s.moves.push(m.uci.slice(0, 4) + '!'); s.sandbox = true; } }
+    else mv = this.apply(m.uci);
+    if (!mv) return this.send(this.pub());
     s.clk.me -= charge; if (s.started && s.inc) s.clk.me += s.inc * 1000; s.thinks.push(m.pre ? -1 : Math.round(charge)); s.clocksLog.push(s.clk.me);
     s.started = true;
-    this.send({ t: 'moved', by: 'me', uci: s.moves.at(-1), ply: s.moves.length, clocks: { me: s.clk.me, bot: s.clk.bot } });
+    this.send({ t: 'moved', by: 'me', uci: s.moves.at(-1).replace('!', ''), free: !!mv.free, fen: mv.free ? this.ch.fen() : undefined, ply: s.moves.length, clocks: { me: s.clk.me, bot: s.clk.bot } });
     if (await this.checkEnd()) return;
     await this.botTurn();
   }
@@ -168,8 +172,8 @@ export class GameRoom extends DurableObject {
       }
       s.rating = rating;
       await db.batch([
-        db.prepare(`INSERT INTO games (id, user_id, pool, tc, colour, bot_r, seed, moves, clocks, thinks, result, reason, rated, r_before, r_after, created_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-          .bind(s.id, s.userId, s.pool, s.tcId || s.base, s.me, s.botR, s.seed, s.moves.join(' '), s.clocksLog.map(c => Math.round(c / 10)).join(' '), s.thinks.join(' '), result, reason, s.rated ? 1 : 0, rating ? rating.before : null, rating ? rating.after : null, s.created, s.ended),
+        db.prepare(`INSERT INTO games (id, user_id, pool, tc, colour, bot_r, seed, moves, clocks, thinks, result, reason, rated, r_before, r_after, created_at, ended_at, void) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .bind(s.id, s.userId, s.pool, s.tcId || s.base, s.me, s.botR, s.seed, s.moves.join(' '), s.clocksLog.map(c => Math.round(c / 10)).join(' '), s.thinks.join(' '), result, reason, s.rated ? 1 : 0, rating ? rating.before : null, rating ? rating.after : null, s.created, s.ended, s.sandbox ? 1 : 0),
         db.prepare('INSERT OR IGNORE INTO activity (user_id, day) VALUES (?, ?)').bind(s.userId, day(s.ended)),
       ]);
       await flags(db, s, rating, await getConfig(this.env));

@@ -1,24 +1,49 @@
-// Hypechess — puzzles from the Lichess puzzle database, rated like Lichess, picked for your mistakes (AGPL-3.0-or-later)
-// Shards: /data/pz/r<rating>.json = [[id, fen, moves, rating, themeIdx '3.15', openingIdx], ...]; index.json has the names.
-import { h, prefs, toast } from '../util.js';
+// Hypechess — puzzles (AGPL-3.0-or-later)
+// Rated puzzles with the rating at stake shown before you move, Storm (3 minutes, as many as you can),
+// Streak (rising difficulty, one mistake ends it) and a themes dashboard. Puzzles come from the Lichess
+// puzzle database (CC0): /data/pz/r<rating>.json = [[id, fen, moves, rating, themeIdx '3.15', openingIdx], ...].
+import { h, prefs, toast, go } from '../util.js';
 import { api, ME, loadMe } from '../account.js';
 import { makeBoard, col } from '../board.js';
 import { Chess, dests } from '../chesslib.js';
 import { moveSound, play } from '../sound.js';
+import { rate } from '../shared/glicko2.js';
 import { S } from '../data.js';
 
-const LEVELS = [[-600, 'Easiest'], [-300, 'Easier'], [0, 'Normal'], [300, 'Harder'], [600, 'Hardest']];
-// what our game analysis calls a mistake → the Lichess puzzle themes that train it
+// ---------- data ----------
 const TAG_THEMES = {
   fork: ['fork'], missedMate: ['mateIn1', 'mateIn2'], missedLongMate: ['mateIn3', 'mateIn4'], walkedIntoMate: ['defensiveMove', 'backRankMate'],
   movedIntoCapture: ['hangingPiece', 'trappedPiece'], leftHanging: ['hangingPiece'], missedCapture: ['hangingPiece', 'capturingDefender'], ignoredThreat: ['defensiveMove', 'pin', 'skewer'],
 };
-const NICE = t => t.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase()).replace(/In(\d)/, ' in $1').replace(/ +/g, ' ').trim();
-let IDX = null; const SHARDS = new Map(); let cg = null, onKey = null;
-export function cleanup() { if (onKey) removeEventListener('keydown', onKey); onKey = null; cg = null; }
+// themes worth practising on their own (the rest are lengths, phases or sources)
+const FOCUS = ['fork', 'pin', 'skewer', 'hangingPiece', 'mateIn1', 'mateIn2', 'mateIn3', 'backRankMate', 'discoveredAttack', 'doubleCheck', 'deflection', 'attraction',
+  'sacrifice', 'trappedPiece', 'capturingDefender', 'defensiveMove', 'quietMove', 'intermezzo', 'promotion', 'advancedPawn', 'kingsideAttack', 'exposedKing', 'zugzwang',
+  'endgame', 'rookEndgame', 'pawnEndgame', 'opening', 'middlegame', 'smotheredMate', 'xRayAttack', 'clearance', 'interference'];
+const SKIP_INFO = /^(short|long|veryLong|oneMove|master|masterVsMaster|superGM|crushing|advantage|equality|mate)$/;
+export const NICE = t => t.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase()).replace(/In (\d)/, ' in $1').replace(/ +/g, ' ').trim();
+const LEVELS = [[-600, 'Easiest'], [-300, 'Easier'], [0, 'Normal'], [300, 'Harder'], [600, 'Hardest']];
 
+let IDX = null; const SHARDS = new Map();
 const getIndex = () => IDX || (IDX = fetch('/data/pz/index.json').then(r => r.json()));
-async function shard(k) { if (!SHARDS.has(k)) SHARDS.set(k, fetch(`/data/pz/r${k}.json`).then(r => r.ok ? r.json() : []).catch(() => [])); return SHARDS.get(k); }
+function shard(k) { if (!SHARDS.has(k)) SHARDS.set(k, fetch(`/data/pz/r${k}.json`).then(r => r.ok ? r.json() : []).catch(() => [])); return SHARDS.get(k); }
+const unpack = (p, I) => ({ id: p[0], fen: p[1], moves: p[2].split(' '), rating: p[3], themes: p[4].split('.').map(i => I.themes[+i]).filter(Boolean), opening: p[5] >= 0 ? I.openings[p[5]] : null });
+
+// a puzzle near a target rating; filter: a theme name, 'you' (your weak spots, 70%), or null (anything)
+async function pickPuzzle(I, target, { seen, theme = null, spots = null } = {}) {
+  const base = Math.floor(Math.max(600, Math.min(2850, target)) / 50) * 50;
+  for (const spread of [1, 3, 6]) {
+    const keys = []; for (let k = base - 50 * spread; k <= base + 50 * spread; k += 50) if (I.buckets[k]) keys.push(k);
+    let rows = (await Promise.all(keys.map(shard))).flat().filter(p => !seen.has(p[0]));
+    if (theme) { const ti = String(I.themes.indexOf(theme)); rows = rows.filter(p => p[4].split('.').includes(ti)); }
+    else if (spots && (spots.themes.length || spots.openings.length) && Math.random() < 0.7) {
+      const tis = new Set(spots.themes.map(t => String(I.themes.indexOf(t))));
+      const mine = rows.filter(p => p[4].split('.').some(i => tis.has(i)) || (p[5] >= 0 && spots.openings.includes(I.openings[p[5]])));
+      if (mine.length) rows = mine;
+    }
+    if (rows.length) { rows.sort((a, b) => Math.abs(a[3] - target) - Math.abs(b[3] - target)); const near = rows.slice(0, 400); return unpack(near[Math.floor(Math.random() * near.length)], I); }
+  }
+  return null;
+}
 
 // your weak spots, from analysed chess.com games: themes behind your blunders and the openings you lose in
 async function weakSpots(I) {
@@ -40,100 +65,260 @@ async function weakSpots(I) {
   prefs.set(key, out); return out;
 }
 
-export async function render(root) {
-  cleanup(); await (ME.ready || loadMe());
-  const I = await getIndex();
-  let me = { r: 1500, rd: 500, n: 0 }, seen = new Set(prefs.get('pzSeen', []));
-  try { const j = await api('/puzzle/seen'); me = j.rating; j.ids.forEach(x => seen.add(x)); } catch (e) { /* offline: local list only */ }
-  const spots = await weakSpots(I);
-  const T = new Map(I.themes.map((t, i) => [String(i), t]));
-  let offset = prefs.get('pzLevel', 0), cur = null;
+let STATE = null; // server data for this visit: done ids, rating, history, theme stats, bests
+async function loadState(force) {
+  if (STATE && !force) return STATE;
+  STATE = { ids: new Set(prefs.get('pzSeen', [])), rating: { r: 1500, rd: 500, vol: 0.09, n: 0 }, history: [], themes: {}, best: {} };
+  try { const j = await api('/puzzle/seen'); j.ids.forEach(x => STATE.ids.add(x)); Object.assign(STATE, { rating: j.rating, history: j.history, themes: j.themes, best: j.best }); } catch (e) { /* signed out or offline */ }
+  return STATE;
+}
 
-  const boardEl = h('div', { class: 'cg-board-el' });
-  const rating = h('strong', null, me.r), delta = h('em', { class: 'pz-delta' });
-  const status = h('p', { class: 'fb' }), info = h('div', { class: 'pz-info muted small' });
-  const ctl = h('div', { class: 'row' });
-  const chip = (v, t) => h('button', { class: 'chip', 'aria-pressed': String(v === offset), onclick: e => { offset = v; prefs.set('pzLevel', v); e.target.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.target))); next(); } }, t);
-  const picked = spots.themes.length || spots.openings.length
-    ? h('p', { class: 'small' }, h('span', { class: 'muted' }, 'Picked for you: '), [...spots.themes.map(NICE), ...spots.openings.map(o => o.replace(/_/g, ' '))].join(' · '))
-    : h('p', { class: 'muted small' }, S.user ? 'Analyse more of your games and puzzles will focus on the mistakes you make.' : h('span', null, 'Add your chess.com name in ', h('a', { href: '/settings/profile' }, 'Settings'), ' and puzzles will focus on the mistakes you make.'));
-  root.replaceChildren(h('div', { class: 'play-grid puzzles' },
-    h('div', { class: 'board-col' }, h('div', { class: 'board-wrap' }, boardEl)),
-    h('div', { class: 'box side pz-side' }, h('h2', null, 'Puzzles'),
-      h('div', { class: 'pz-rating' }, rating, delta, h('span', null, me.n ? `Puzzle rating · ${me.n} solved` : 'Puzzle rating · first puzzles move it a lot')),
-      h('p', { class: 'muted small', style: 'margin-top:12px' }, 'Difficulty'), h('div', { class: 'bots' }, ...LEVELS.map(([v, t]) => chip(v, t))),
-      picked, status, info, ctl)));
-  cg = makeBoard(boardEl, { movable: { free: false, showDests: true, events: { after: (o, d) => userMove(o, d) } }, premovable: { enabled: false } });
-
-  async function pick() {
-    const want = Math.max(600, Math.min(2850, me.r + offset)), base = Math.floor(want / 50) * 50;
-    const rows = (await Promise.all([base - 50, base, base + 50].filter(k => I.buckets[k]).map(shard))).flat().filter(p => !seen.has(p[0]));
-    if (!rows.length) return null;
-    const mine = rows.filter(p => p[4].split('.').some(i => spots.themes.includes(T.get(i))) || (p[5] >= 0 && spots.openings.includes(I.openings[p[5]])));
-    const pool = mine.length && Math.random() < 0.7 ? mine : rows;
-    return pool[Math.floor(Math.random() * pool.length)];
+// ---------- the board: plays one puzzle ----------
+// opts: { strict (a wrong move ends it), replyMs, onWrong, onSolved, onStatus }
+class PuzzleBoard {
+  constructor(el) { this.cg = makeBoard(el, { movable: { free: false, showDests: true, events: { after: (o, d) => this.user(o, d) } }, premovable: { enabled: false }, drawable: { enabled: true } }); }
+  load(p, opts) {
+    clearTimeout(this.t); this.p = p; this.o = opts; this.ch = new Chess(p.fen); this.step = 0; this.done = false; this.hints = 0;
+    this.side = this.ch.turn() === 'w' ? 'b' : 'w';
+    this.cg.set({ fen: p.fen, orientation: col(this.side), lastMove: undefined, check: false, turnColor: col(this.ch.turn()), movable: { color: undefined, dests: new Map() }, drawable: { autoShapes: [] } });
+    this.t = setTimeout(() => { this.reply(); this.start = performance.now(); }, opts.firstMs ?? 420);
   }
-
-  let ch, sol, step, failed, done, startAt;
-  async function next() {
-    status.className = 'fb'; status.textContent = 'Loading…'; delta.textContent = ''; ctl.replaceChildren(); info.replaceChildren();
-    const p = await pick(); if (!p) { status.textContent = 'No new puzzles at this level. Try another difficulty.'; return; }
-    cur = { id: p[0], fen: p[1], moves: p[2].split(' '), rating: p[3], themes: p[4].split('.').map(i => T.get(i)).filter(Boolean), opening: p[5] >= 0 ? I.openings[p[5]] : null };
-    ch = new Chess(cur.fen); sol = cur.moves; step = 0; failed = false; done = false;
-    const meSide = ch.turn() === 'w' ? 'b' : 'w';
-    cg.set({ fen: cur.fen, orientation: col(meSide), lastMove: undefined, check: false, turnColor: col(ch.turn()), movable: { color: undefined, dests: new Map() }, drawable: { autoShapes: [] } });
-    status.textContent = `${meSide === 'w' ? 'White' : 'Black'} to move: find the best move.`;
-    ctl.replaceChildren(h('button', { class: 'button button-empty', onclick: () => { if (!done) { fail(); } reveal(); } }, 'View solution'), h('button', { class: 'button button-empty', onclick: () => { if (!done && !failed) fail(); next(); } }, 'Skip'));
-    setTimeout(() => { reply(); startAt = performance.now(); }, 450);
+  apply(u) {
+    const m = this.ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); if (!m) return null;
+    this.cg.set({ fen: this.ch.fen(), lastMove: [m.from, m.to], turnColor: col(this.ch.turn()), check: this.ch.inCheck() ? col(this.ch.turn()) : false, drawable: { autoShapes: [] } });
+    moveSound(m); return m;
   }
-  function applyUci(u) { const m = ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); if (!m) return null;
-    cg.set({ fen: ch.fen(), lastMove: [m.from, m.to], turnColor: col(ch.turn()), check: ch.inCheck() ? col(ch.turn()) : false }); moveSound(m); return m; }
-  function reply() { // the side that is not you plays the next move of the line, then it's your turn
-    if (step >= sol.length) return;
-    applyUci(sol[step++]);
-    if (step >= sol.length) return solved();
-    cg.set({ movable: { color: col(ch.turn()), dests: dests(ch) } });
+  reply() {
+    if (this.done || this.step >= this.p.moves.length) return;
+    this.apply(this.p.moves[this.step++]);
+    if (this.step >= this.p.moves.length) return this.finish();
+    this.cg.set({ movable: { color: col(this.ch.turn()), dests: dests(this.ch) } });
   }
-  function userMove(o, d) {
-    if (done) return;
-    const want = sol[step], prom = want && want.length === 5 && want.slice(0, 4) === o + d ? want[4] : 'q';
-    const u = o + d + (ch.get(o) && ch.get(o).type === 'p' && (d[1] === '8' || d[1] === '1') ? prom : '');
-    const test = new Chess(ch.fen()); let m = null; try { m = test.move({ from: o, to: d, promotion: u[4] || 'q' }); } catch (e) {}
+  user(o, d) {
+    if (this.done) return;
+    const want = this.p.moves[this.step], piece = this.ch.get(o);
+    const promo = piece && piece.type === 'p' && (d[1] === '8' || d[1] === '1') ? (want && want.slice(0, 4) === o + d && want[4] ? want[4] : 'q') : '';
+    const u = o + d + promo, test = new Chess(this.ch.fen()); let m = null; try { m = test.move({ from: o, to: d, promotion: promo || 'q' }); } catch (e) {}
     if (u === want || (m && test.isCheckmate())) {
-      applyUci(u); step++;
-      if (step >= sol.length || ch.isCheckmate()) return solved();
-      status.className = 'fb good'; status.textContent = 'Best move! Keep going.';
-      cg.set({ movable: { color: undefined, dests: new Map() } });
-      setTimeout(reply, 380);
+      this.apply(u); this.step++;
+      if (this.step >= this.p.moves.length || this.ch.isCheckmate()) return this.finish();
+      this.o.onStatus && this.o.onStatus('Best move! Keep going.', 'good');
+      this.cg.set({ movable: { color: undefined, dests: new Map() } });
+      this.t = setTimeout(() => this.reply(), this.o.replyMs ?? 360);
     } else {
-      play('error'); fail();
-      status.className = 'fb bad'; status.textContent = 'That\'s not it. Try again, or view the solution.';
-      cg.set({ fen: ch.fen(), movable: { color: col(ch.turn()), dests: dests(ch) } });
+      play('error');
+      this.cg.set({ fen: this.ch.fen(), movable: { color: col(this.ch.turn()), dests: dests(this.ch) } });
+      if (this.o.strict) { this.done = true; this.cg.set({ movable: { color: undefined, dests: new Map() } }); }
+      this.o.onWrong && this.o.onWrong();
     }
   }
-  async function fail() { if (failed || done) return; failed = true; await report(false); }
-  async function solved() {
-    done = true; cg.set({ movable: { color: undefined, dests: new Map() } });
-    status.className = 'fb ' + (failed ? '' : 'good'); status.textContent = failed ? 'Solved, but not on the first try.' : `Solved in ${((performance.now() - startAt) / 1000).toFixed(1)}s.`;
-    if (!failed) await report(true);
-    finish();
+  finish() { this.done = true; this.cg.set({ movable: { color: undefined, dests: new Map() } }); this.o.onSolved && this.o.onSolved((performance.now() - this.start) / 1000); }
+  hint() { // first: the piece to move; second: the move itself
+    if (this.done) return; const u = this.p.moves[this.step]; if (!u) return; this.hints++;
+    this.cg.set({ drawable: { autoShapes: this.hints === 1 ? [{ orig: u.slice(0, 2), brush: 'green' }] : [{ orig: u.slice(0, 2), dest: u.slice(2, 4), brush: 'green' }] } });
   }
-  function reveal() { // play out the rest of the line
-    done = true; cg.set({ movable: { color: undefined, dests: new Map() } });
-    const run = () => { if (step >= sol.length || !cg) return finish(); applyUci(sol[step++]); setTimeout(run, 550); };
-    status.className = 'fb'; status.textContent = 'Solution:'; run();
+  reveal(done) { // play out the rest of the line
+    clearTimeout(this.t); this.done = true; this.cg.set({ movable: { color: undefined, dests: new Map() } });
+    const run = () => { if (this.step >= this.p.moves.length) return done && done(); this.apply(this.p.moves[this.step++]); this.t = setTimeout(run, 520); };
+    run();
   }
-  function finish() {
-    info.replaceChildren(h('p', null, `Puzzle rated ${cur.rating}`), cur.themes.length ? h('p', null, cur.themes.filter(t => !/^(short|long|veryLong|oneMove|middlegame|endgame|opening|master|masterVsMaster|superGM|crushing|advantage|equality|mate)$/.test(t)).map(NICE).join(' · ')) : null,
-      h('p', null, h('a', { href: `https://lichess.org/training/${cur.id}`, target: '_blank', rel: 'noopener' }, 'Puzzle ' + cur.id + ' on Lichess')));
-    ctl.replaceChildren(h('button', { class: 'button', onclick: next }, 'Next puzzle'));
-  }
+  stop() { clearTimeout(this.t); this.done = true; }
+}
+
+let ACTIVE = []; // timers and listeners to clear when leaving
+export function cleanup() { ACTIVE.forEach(f => f()); ACTIVE = []; }
+const onKey = f => { addEventListener('keydown', f); ACTIVE.push(() => removeEventListener('keydown', f)); };
+
+// ---------- rating sparkline ----------
+function spark(hist, w = 260, hgt = 44) {
+  const pts = hist.filter(x => x[1]).map(x => x[1]); if (pts.length < 2) return h('div', { class: 'pz-spark empty' });
+  const lo = Math.min(...pts), hi = Math.max(...pts), span = Math.max(1, hi - lo);
+  const d = pts.map((v, i) => `${i ? 'L' : 'M'}${(i / (pts.length - 1) * w).toFixed(1)},${(hgt - 3 - (v - lo) / span * (hgt - 6)).toFixed(1)}`).join(' ');
+  const el = h('div', { class: 'pz-spark', title: `Last ${pts.length} puzzles: ${lo}–${hi}` });
+  el.innerHTML = `<svg viewBox="0 0 ${w} ${hgt}" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+  return el;
+}
+const stakes = (me, pr) => { const w = rate(me, { r: pr, rd: 75 }, 1), l = rate(me, { r: pr, rd: 75 }, 0); return [Math.round(w.r - me.r), Math.round(l.r - me.r)]; };
+
+// ---------- pages ----------
+export async function render(root, mode = 'rated') {
+  cleanup(); await (ME.ready || loadMe());
+  if (!ME.user) { go('/signup?next=/puzzles', true); return; }
+  const I = await getIndex(), st = await loadState();
+  if (mode === 'storm') return storm(root, I, st);
+  if (mode === 'streak') return streak(root, I, st);
+  if (mode === 'themes') return themesPage(root, I, st);
+  return rated(root, I, st);
+}
+
+function frame(root, side) {
+  const boardEl = h('div', { class: 'cg-board-el' });
+  root.replaceChildren(h('div', { class: 'play-grid puzzles' }, h('div', { class: 'board-col' }, h('div', { class: 'board-wrap' }, boardEl)), side));
+  return new PuzzleBoard(boardEl);
+}
+
+async function rated(root, I, st) {
+  const me = st.rating, spots = await weakSpots(I);
+  const qTheme = new URLSearchParams(location.search).get('theme');
+  let offset = prefs.get('pzLevel', 0), focus = qTheme && I.themes.includes(qTheme) ? qTheme : prefs.get('pzFocus', 'you'), cur = null, failed = false, autoNext = prefs.get('pzAuto', true);
+  const session = [];
+  const rating = h('strong', null, me.r), delta = h('em', { class: 'pz-delta' }), sparkBox = h('div', null, spark(st.history));
+  const stake = h('p', { class: 'pz-stakes' });
+  const status = h('p', { class: 'fb' }), info = h('div', { class: 'pz-info muted small' }), ctl = h('div', { class: 'row pz-ctl' }), strip = h('div', { class: 'pz-session' });
+  const levelChips = h('div', { class: 'bots' });
+  const drawLevels = () => levelChips.replaceChildren(...LEVELS.map(([v, t]) => h('button', { class: 'chip', 'aria-pressed': String(v === offset), title: `Puzzles around ${Math.max(600, me.r + v)}`, onclick: () => { offset = v; prefs.set('pzLevel', v); drawLevels(); next(); } },
+    t, h('span', { class: 'chip-sub' }, ' ' + Math.max(600, Math.min(2850, me.r + v))))));
+  drawLevels();
+  const focusSel = h('select', { class: 'select', 'aria-label': 'Puzzle focus' },
+    h('option', { value: 'you' }, 'Picked for you'), h('option', { value: 'mixed' }, 'Mixed'),
+    h('optgroup', { label: 'One theme' }, ...FOCUS.filter(t => I.themes.includes(t)).map(t => h('option', { value: t }, NICE(t)))));
+  focusSel.value = focus; focusSel.onchange = () => { focus = focusSel.value; prefs.set('pzFocus', focus); drawPicked(); next(); };
+  const picked = h('p', { class: 'small' });
+  const drawPicked = () => picked.replaceChildren(focus !== 'you' ? '' : spots.themes.length || spots.openings.length
+    ? h('span', null, h('span', { class: 'muted' }, 'Your weak spots: '), [...spots.themes.map(NICE), ...spots.openings.map(o => o.replace(/_/g, ' '))].join(' · '))
+    : h('span', { class: 'muted' }, 'Add your chess.com name in ', h('a', { href: '/settings/profile' }, 'Settings'), ' and analyse some games: puzzles will then aim at your mistakes.'));
+  drawPicked();
+  const auto = h('label', { class: 'chk muted small' }, h('input', { type: 'checkbox', checked: autoNext, onchange: e => { autoNext = e.target.checked; prefs.set('pzAuto', autoNext); } }), ' Next puzzle automatically after a solve');
+  const side = h('div', { class: 'box side pz-side' },
+    h('div', { class: 'pz-head' }, h('div', { class: 'pz-rating' }, rating, delta, h('span', null, me.n ? `Puzzle rating · ${me.n} done` : 'Puzzle rating · your first puzzles move it a lot')), sparkBox),
+    stake,
+    h('p', { class: 'muted small pz-lbl' }, 'Difficulty'), levelChips,
+    h('p', { class: 'muted small pz-lbl' }, 'Focus'), focusSel, picked,
+    status, ctl, info, strip, auto);
+  const board = frame(root, side);
+
   async function report(win) {
-    seen.add(cur.id); prefs.set('pzSeen', [...seen].slice(-3000));
-    try { const r = await api('/puzzle/result', { id: cur.id, rating: cur.rating, win }); if (!r.repeat) { me.r = r.r; me.n = r.n || me.n + 1; rating.textContent = r.r; delta.textContent = (r.delta >= 0 ? '+' : '') + r.delta; delta.className = 'pz-delta ' + (r.delta >= 0 ? 'good' : 'bad'); } }
-    catch (e) { toast(e.message, 'bad'); }
+    st.ids.add(cur.id); prefs.set('pzSeen', [...st.ids].slice(-3000));
+    try {
+      const r = await api('/puzzle/result', { id: cur.id, rating: cur.rating, win, themes: cur.themes.join(' ') });
+      if (!r.repeat) {
+        Object.assign(me, { r: r.r, rd: r.rd, vol: r.vol ?? me.vol, n: (me.n || 0) + 1 }); rating.textContent = r.r;
+        delta.textContent = (r.delta >= 0 ? '+' : '') + r.delta; delta.className = 'pz-delta ' + (r.delta >= 0 ? 'good' : 'bad');
+        st.history.push([Date.now(), r.r, win ? 1 : 0]); sparkBox.replaceChildren(spark(st.history)); drawLevels();
+        for (const t of cur.themes) { const o = st.themes[t] || (st.themes[t] = [0, 0]); o[0]++; if (win) o[1]++; }
+      }
+    } catch (e) { toast(e.message, 'bad'); }
   }
-  onKey = e => { if (e.key === 'Enter' && done) next(); };
-  addEventListener('keydown', onKey);
+  const addStrip = (win, p) => { session.push([p, win]); strip.replaceChildren(...session.slice(-24).map(([q, w]) => h('button', { class: 'pz-dot ' + (w ? 'good' : 'bad'), title: `${q.rating} · ${w ? 'solved' : 'missed'} · replay`, onclick: () => replay(q) }))); };
+  const showInfo = () => info.replaceChildren(
+    h('p', null, h('b', null, `Puzzle rated ${cur.rating}`), ` · `, h('a', { href: `https://lichess.org/training/${cur.id}`, target: '_blank', rel: 'noopener' }, 'on Lichess')),
+    h('p', null, cur.themes.filter(t => !SKIP_INFO.test(t)).map(NICE).join(' · ')), cur.opening ? h('p', null, cur.opening.replace(/_/g, ' ')) : null);
+  const btn = (t, f, cls = 'button button-empty') => h('button', { class: cls, onclick: f }, t);
+
+  function play1(p, isReplay = false) {
+    cur = p; failed = isReplay;
+    const [w, l] = stakes(me, p.rating);
+    stake.replaceChildren(isReplay ? h('span', { class: 'muted' }, 'Replay: this one does not change your rating.') : h('span', null, h('span', { class: 'muted' }, 'At stake: '), h('b', { class: 'good' }, `+${w}`), h('span', { class: 'muted' }, ' if you solve it, '), h('b', { class: 'bad' }, `${l}`), h('span', { class: 'muted' }, ' if you miss')));
+    status.className = 'fb'; info.replaceChildren(); delta.textContent = '';
+    board.load(p, {
+      onStatus: (t, c) => { status.className = 'fb ' + c; status.textContent = t; },
+      onWrong: async () => { status.className = 'fb bad'; status.textContent = 'Not the move. Try again, or see the solution.'; if (!failed) { failed = true; await report(false); addStrip(false, cur); } },
+      onSolved: async secs => {
+        status.className = 'fb ' + (failed ? '' : 'good'); status.textContent = failed ? 'Solved, but not on the first try.' : `Solved in ${secs.toFixed(1)}s.`;
+        if (!failed) { await report(true); addStrip(true, cur); }
+        showInfo(); ctl.replaceChildren(btn('Next puzzle', next, 'button'), btn('Retry', () => play1(cur, true)));
+        if (autoNext && !failed) { const t = setTimeout(() => { if (cur === p) next(); }, 1100); ACTIVE.push(() => clearTimeout(t)); }
+      },
+    });
+    status.textContent = `${board.side === 'w' ? 'White' : 'Black'} to move: find the best move.`;
+    ctl.replaceChildren(btn('Hint', () => { if (!failed) { failed = true; report(false); addStrip(false, cur); } board.hint(); status.className = 'fb'; status.textContent = board.hints === 1 ? 'This piece moves. (A hint counts as a miss.)' : 'Play the arrow.'; }),
+      btn('Solution', () => { if (!failed) { failed = true; report(false); addStrip(false, cur); } status.className = 'fb'; status.textContent = 'Solution:'; board.reveal(() => { showInfo(); ctl.replaceChildren(btn('Next puzzle', next, 'button'), btn('Retry', () => play1(cur, true))); }); }),
+      btn('Skip', () => { if (!failed) { report(false); addStrip(false, cur); } next(); }));
+  }
+  function replay(p) { play1(p, true); }
+  async function next() {
+    board.stop(); status.className = 'fb'; status.textContent = 'Loading…';
+    const p = await pickPuzzle(I, me.r + offset, { seen: st.ids, theme: focus !== 'you' && focus !== 'mixed' ? focus : null, spots: focus === 'you' ? spots : null });
+    if (!p) { status.textContent = 'No new puzzles here. Try another difficulty or focus.'; return; }
+    play1(p);
+  }
+  onKey(e => { if (e.target.closest && e.target.closest('input, select, textarea')) return; if (e.key === 'Enter' && board.done) next(); else if (e.key.toLowerCase() === 'h' && !board.done) ctl.querySelector('button')?.click(); });
   next();
+}
+
+// ---------- Storm: 3 minutes, rising difficulty, a wrong move costs 10 seconds ----------
+async function storm(root, I, st) {
+  const LEN = 180, best = st.best.storm || 0;
+  const clock = h('div', { class: 'pz-timer' }, '3:00'), score = h('strong', null, '0'), combo = h('span', { class: 'muted small' });
+  const status = h('p', { class: 'fb' }), ctl = h('div', { class: 'row pz-ctl' }), strip = h('div', { class: 'pz-session' });
+  const side = h('div', { class: 'box side pz-side' }, h('h2', null, 'Puzzle Storm'),
+    h('p', { class: 'muted small' }, 'Three minutes. Puzzles get harder as you go. A wrong move costs 10 seconds; every 5 in a row gives 3 back.'),
+    h('div', { class: 'pz-storm' }, clock, h('div', { class: 'pz-rating' }, score, h('span', null, `solved · best ${best}`)), combo), status, ctl, strip);
+  const board = frame(root, side);
+  let left = LEN, end = 0, raf = 0, n = 0, run = 0, mistakes = 0, top = 0, target = 700, running = false;
+  const seen = new Set(st.ids);
+  const tick = () => { const t = Math.max(0, (end - performance.now()) / 1000); clock.textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`; clock.classList.toggle('low', t < 20); if (t <= 0) return over(); raf = requestAnimationFrame(tick); };
+  ACTIVE.push(() => cancelAnimationFrame(raf));
+  async function nextP() {
+    const p = await pickPuzzle(I, target, { seen }); if (!p || !running) return; seen.add(p.id);
+    board.load(p, { strict: true, firstMs: 150, replyMs: 120,
+      onStatus: () => {},
+      onWrong: () => { mistakes++; run = 0; end -= 10000; strip.append(h('i', { class: 'pz-dot bad', title: p.rating })); status.className = 'fb bad'; status.textContent = '−10s'; combo.textContent = ''; setTimeout(nextP, 250); },
+      onSolved: () => { n++; run++; top = Math.max(top, p.rating); score.textContent = n; target += n < 10 ? 60 : 40; strip.append(h('i', { class: 'pz-dot good', title: p.rating }));
+        if (run % 5 === 0) { end += 3000; status.className = 'fb good'; status.textContent = `${run} in a row: +3s`; } else status.textContent = '';
+        combo.textContent = run >= 2 ? `${run} in a row` : ''; nextP(); },
+    });
+  }
+  function begin() { running = true; n = 0; run = 0; mistakes = 0; top = 0; target = 700; strip.replaceChildren(); score.textContent = '0'; status.textContent = ''; end = performance.now() + LEN * 1000; ctl.replaceChildren(); tick(); nextP(); }
+  async function over() {
+    if (!running) return; running = false; board.stop(); cancelAnimationFrame(raf); clock.textContent = '0:00';
+    let b = best; try { b = (await api('/puzzle/run', { mode: 'storm', score: n })).best; st.best.storm = b; } catch (e) {}
+    status.className = 'fb good'; status.textContent = `${n} solved · ${mistakes} mistake${mistakes === 1 ? '' : 's'}${top ? ` · hardest ${top}` : ''}${n >= b && n ? ' · new best!' : ''}`;
+    ctl.replaceChildren(h('button', { class: 'button', onclick: begin }, 'Play again'));
+  }
+  status.textContent = 'Ready when you are.';
+  ctl.replaceChildren(h('button', { class: 'button big', onclick: begin }, 'Start'));
+}
+
+// ---------- Streak: no clock, rising difficulty, one mistake ends it (one skip allowed) ----------
+async function streak(root, I, st) {
+  const best = st.best.streak || 0;
+  const score = h('strong', null, '0'), status = h('p', { class: 'fb' }), ctl = h('div', { class: 'row pz-ctl' }), strip = h('div', { class: 'pz-session' });
+  const side = h('div', { class: 'box side pz-side' }, h('h2', null, 'Puzzle Streak'),
+    h('p', { class: 'muted small' }, 'No clock. Each puzzle is a little harder. One wrong move ends the streak. You can skip once.'),
+    h('div', { class: 'pz-rating' }, score, h('span', null, `in a row · best ${best}`)), status, ctl, strip);
+  const board = frame(root, side);
+  let n = 0, target = 900, skip = true, live = false; const seen = new Set(st.ids);
+  async function nextP() {
+    const p = await pickPuzzle(I, target, { seen }); if (!p) return; seen.add(p.id);
+    status.className = 'fb'; status.textContent = `Puzzle ${n + 1} · about ${p.rating}`;
+    ctl.replaceChildren(skip ? h('button', { class: 'button button-empty', onclick: () => { skip = false; nextP(); } }, 'Skip (once)') : '');
+    board.load(p, { strict: true,
+      onStatus: (t, c) => { status.className = 'fb ' + c; status.textContent = t; },
+      onWrong: () => over(p),
+      onSolved: () => { n++; score.textContent = n; target += 45; strip.append(h('i', { class: 'pz-dot good', title: p.rating })); setTimeout(nextP, 500); },
+    });
+  }
+  async function over(p) {
+    live = false; strip.append(h('i', { class: 'pz-dot bad', title: p.rating }));
+    let b = best; try { b = (await api('/puzzle/run', { mode: 'streak', score: n })).best; st.best.streak = b; } catch (e) {}
+    status.className = 'fb bad'; status.textContent = `Streak over at ${n}.${n >= b && n ? ' New best!' : ''}`;
+    ctl.replaceChildren(h('button', { class: 'button', onclick: begin }, 'Start again'), h('button', { class: 'button button-empty', onclick: () => board.reveal() }, 'Show the solution'));
+  }
+  function begin() { live = true; n = 0; target = 900; skip = true; score.textContent = '0'; strip.replaceChildren(); nextP(); }
+  status.textContent = 'Ready when you are.';
+  ctl.replaceChildren(h('button', { class: 'button big', onclick: begin }, 'Start'));
+}
+
+// ---------- Themes: how you do on each theme ----------
+async function themesPage(root, I, st) {
+  const rows = Object.entries(st.themes).filter(([t]) => FOCUS.includes(t)).map(([t, [n, w]]) => ({ t, n, w, p: w / n })).sort((a, b) => b.n - a.n);
+  const weak = rows.filter(r => r.n >= 5).sort((a, b) => a.p - b.p).slice(0, 3);
+  const r = st.rating, total = Object.values(st.themes).length ? st.rating.n : 0;
+  root.replaceChildren(h('div', { class: 'page' },
+    h('div', { class: 'box' }, h('h2', null, 'Your puzzles'),
+      h('div', { class: 'kpis' },
+        h('div', { class: 'kpi' }, h('strong', null, r.r), h('span', null, 'Puzzle rating')),
+        h('div', { class: 'kpi' }, h('strong', null, total), h('span', null, 'Rated puzzles')),
+        h('div', { class: 'kpi' }, h('strong', null, total ? Math.round(100 * r.wins / total) + '%' : '—'), h('span', null, 'Solved first try')),
+        h('div', { class: 'kpi' }, h('strong', null, st.best.storm || 0), h('span', null, 'Storm best')),
+        h('div', { class: 'kpi' }, h('strong', null, st.best.streak || 0), h('span', null, 'Streak best'))),
+      spark(st.history, 600, 60)),
+    weak.length ? h('div', { class: 'box' }, h('h2', null, 'Practise these'), h('div', { class: 'row' }, ...weak.map(x => h('a', { class: 'button button-empty', href: '/puzzles?theme=' + x.t }, `${NICE(x.t)} · ${Math.round(100 * x.p)}%`)))) : null,
+    h('div', { class: 'box' }, h('h2', null, 'By theme'),
+      rows.length ? h('div', { class: 'tbl' }, h('table', { class: 'slist' },
+        h('thead', null, h('tr', null, h('th', null, 'Theme'), h('th', { class: 'num' }, 'Puzzles'), h('th', null, 'Solved first try'), h('th', null, ''))),
+        h('tbody', null, ...rows.map(x => h('tr', null, h('td', null, NICE(x.t)), h('td', { class: 'num' }, x.n),
+          h('td', null, h('div', { class: 'row', style: 'margin:0;flex-wrap:nowrap' }, h('div', { class: 'wbar' }, h('i', { style: `width:${Math.round(100 * x.p)}%;background:${x.p >= 0.7 ? 'var(--good)' : x.p >= 0.5 ? 'var(--warn)' : 'var(--bad)'}` })), h('span', { class: 'small' }, Math.round(100 * x.p) + '%'))),
+          h('td', null, h('a', { class: 'small', href: '/puzzles?theme=' + x.t }, 'Practise'))))))) : h('p', { class: 'muted' }, 'Solve some rated puzzles and your results by theme show up here.'))));
 }

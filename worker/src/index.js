@@ -1,5 +1,6 @@
 // Hypechess API Worker (AGPL-3.0-or-later)
 // Reached through the Pages site at /api/* (same origin, so session cookies are first-party).
+import * as TX from './texts.js';
 import * as PZ from './puzzle.js';
 import { json, bad, body, HttpError, now } from './lib.js';
 import { ensureSchema } from './schema.js';
@@ -44,6 +45,9 @@ export default {
       if (p === '/api/me/avatar' && m === 'POST') return await PR.setAvatar(req, env);
       if (p === '/api/puzzle/result' && m === 'POST') return await PZ.puzzleResult(req, env);
       if (p === '/api/puzzle/seen') return await PZ.puzzleSeen(req, env);
+      if (p === '/api/puzzle/run' && m === 'POST') return await PZ.puzzleRun(req, env);
+      if (p === '/api/texts') return await TX.texts(req, env);
+      if (p === '/api/admin/text' && m === 'POST') return await TX.setText(req, env);
       if (p === '/api/game/new' && m === 'POST') return await newGame(req, env);
       let x;
       if ((x = p.match(/^\/api\/game\/([A-Za-z0-9_-]{16})\/ws$/))) return await gameSocket(req, env, x[1]);
@@ -93,7 +97,7 @@ async function newGame(req, env) {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   const knob = 0; // calibration step per bot, tuned from results later
   const stub = env.GAME.get(env.GAME.idFromName(id));
-  const r = await stub.fetch('https://game/init', { method: 'POST', body: JSON.stringify({ id, userId: s.id, name: s.name, pool, base, inc, tcId: tc, botR, me, seed, knob, rated }) });
+  const r = await stub.fetch('https://game/init', { method: 'POST', body: JSON.stringify({ id, userId: s.id, name: s.name, pool, base, inc, tcId: tc, botR, me, seed, knob, rated: rated && s.role !== 'admin', founder: s.role === 'admin' }) });
   if (!r.ok) return bad('Could not start the game', 500);
   await env.DB.prepare('INSERT OR REPLACE INTO live_games (id, user_id, pool, tc, bot_r, rated, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, s.id, pool, tc, botR, rated ? 1 : 0, now()).run();
   return json({ id, rated, me, seed, knob });

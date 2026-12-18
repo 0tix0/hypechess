@@ -1,6 +1,7 @@
 // hypechess — rated game vs a bot, refereed by the server (AGPL-3.0-or-later)
 // The server owns the clocks; this page shows them, sends your moves, and computes the bot's move from
 // the game's seed (same choice the server-side replay would make).
+import { freeMove } from '../shared/freemove.js';
 import { tcOf } from '../shared/config.js';
 import { h, fx, toast, now, prefs, liveGames, go } from '../util.js';
 import { makeBoard, Clock, col, needsPromo, pickPromotion, playerBar } from '../board.js';
@@ -19,12 +20,12 @@ import { Maia } from '../brain/maia.js';
 import { loadPersona } from '../brain/persona.js';
 import { S } from '../data.js';
 
-let ws = null, alive = false, clock = null, timers = [];
+let ws = null, alive = false, clock = null, timers = [], SANS = [], freeUsed = false, free = false;
 export function cleanup() { alive = false; timers.forEach(clearTimeout); timers = []; if (ws) { try { ws.close(); } catch (e) {} ws = null; } if (clock) clock.stop(); liveGames.n = Math.max(0, liveGames.n - (counted ? 1 : 0)); counted = false; }
 let counted = false;
 
 export async function render(root, id) {
-  cleanup(); alive = true;
+  cleanup(); alive = true; free = false;
   const boardEl = h('div', { class: 'cg-board-el' });
   const u = ME.user;
   const opRow = playerBar('Bot', { bot: true });
@@ -39,12 +40,12 @@ export async function render(root, id) {
   let G = null, ch = new Chess(), turnAt = 0, over = false, strength = null, retry = 0, botBusy = -1;
   liveGames.n++; counted = true;
 
-  const drawMoves = () => { const hist = ch.history(); moves.replaceChildren(); for (let i = 0; i < hist.length; i += 2) moves.append(h('span', { class: 'mn' }, i / 2 + 1), h('span', { class: 'mv' }, hist[i]), h('span', { class: 'mv' }, hist[i + 1] || '')); moves.scrollTop = moves.scrollHeight; };
+  const drawMoves = () => { const hist = SANS; moves.replaceChildren(); for (let i = 0; i < hist.length; i += 2) moves.append(h('span', { class: 'mn' }, i / 2 + 1), h('span', { class: 'mv' }, hist[i]), h('span', { class: 'mv' }, hist[i + 1] || '')); moves.scrollTop = moves.scrollHeight; };
   const sync = (mv) => { if (G) { opRow.setMaterial(ch.fen(), G.me === 'w' ? 'b' : 'w'); meRow.setMaterial(ch.fen(), G.me); } return cg.set({ fen: ch.fen(), turnColor: col(ch.turn()), lastMove: mv ? [mv.from, mv.to] : undefined, check: ch.inCheck() ? col(ch.turn()) : false,
-    movable: { color: over ? undefined : col(G.me), dests: !over && ch.turn() === G.me ? dests(ch) : new Map() } }); };
+    movable: free && !over ? { free: true, color: 'both', dests: new Map() } : { free: false, color: over ? undefined : col(G.me), dests: !over && ch.turn() === G.me ? dests(ch) : new Map() } }); };
   const setClocks = c => { clock.stop(); clock.t = { me: c.me / 1000, op: c.bot / 1000 }; clock.draw(); };
   const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
-  const resignBtn = () => h('button', { class: 'button button-empty', onclick: () => send({ t: 'resign' }) }, ch.history().length < 2 ? 'Abort' : 'Resign');
+  const resignBtn = () => h('button', { class: 'button button-empty', onclick: () => send({ t: 'resign' }) }, SANS.length < 2 ? 'Abort' : 'Resign');
 
   // the bot's move: book early (steered into your weak openings if we know them), then the hunter.
   // dueIn = how long the server gives the bot to "think"; the hunter must finish inside it.
@@ -56,7 +57,7 @@ export async function render(root, id) {
     const t0 = now(), budget = Math.max(40, (dueIn ?? 300) - 40);
     const played = ch.history({ verbose: true }).map(m => m.from + m.to + (m.promotion || ''));
     const legal = ch.moves({ verbose: true }).map(m => m.from + m.to + (m.promotion || '')).sort();
-    const book = ply < strength.book ? await bookCandidates(played) : [];
+    const book = !freeUsed && ply < strength.book ? await bookCandidates(played) : [];
     const L = levelOf(G.botR);
     let pick = book.length && (!L || L.steer) ? steerBook(ch, book, persona) : null;
     if (!pick && book.length) { const c = choose(G.seed, { ply, low: false, legal, book, lines: [], strength: { ...strength, slip: 0 } }); if (c.why === 'book') pick = { uci: c.uci, why: 'book' }; }
@@ -66,14 +67,16 @@ export async function render(root, id) {
         user: { elo: persona ? persona.elo : myR, persona, left: clock.t.me, base: G.base } };
       pick = L ? await humanPick(o) : await hunterPick(o);
     }
-    if (!alive || ch.history().length !== ply) return;
+    if (!alive || SANS.length !== ply) return;
     hunts.push(pick.why);
     send({ t: 'bot', uci: pick.uci, ply });
   }
   function onMsg(m) {
     if (m.t === 'state') {
       G = m; over = m.status === 'over'; strength = strengthOf(m.botR, m.knob || 0);
-      ch = new Chess(); for (const u of m.moves) ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' });
+      ch = new Chess(); SANS = []; freeUsed = !!m.sandbox;
+      for (const u of m.moves) { if (u.endsWith('!')) { freeMove(ch, u, ch.turn() === 'w' ? 'b' : 'w'); SANS.push(u.slice(0, 2) + '-' + u.slice(2, 4) + '!'); } else { const x = ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); SANS.push(x ? x.san : u); } }
+      if (m.founder) setupFree(m);
       opRow.setName(botName(m.botR)); clock.t0me = m.base; title.textContent = `${tcOf(m.tc || m.base).label} · ${tcOf(m.tc || m.base).kind}`;
       sub.textContent = m.rated ? 'Rated' : 'Casual';
       cg.set({ orientation: col(m.me), premovable: { enabled: true, showDests: true, castle: true }, movable: { free: false, showDests: true, events: { after: userMove } } });
@@ -85,24 +88,41 @@ export async function render(root, id) {
     } else if (m.t === 'botTurn') {
       setClocks(m.clocks); clock.start('op'); botThink(m.ply, m.dueIn);
     } else if (m.t === 'moved') {
-      if (m.by === 'me') { setClocks(m.clocks); if (ch.history().length < m.ply) { /* missed our own move (reconnect) */ } return; }
+      if (m.by === 'me') { setClocks(m.clocks); if (SANS.length < m.ply) { /* missed our own move (reconnect) */ } return; }
       const apply = () => {
         if (!alive) return;
-        const mv = ch.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] || 'q' });
+        const mv = ch.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] || 'q' }); if (mv) SANS.push(mv.san);
         sync(mv); moveSound(mv); drawMoves(); setClocks(m.clocks); if (!over) ctl.replaceChildren(resignBtn());
         if (!over) { turnAt = now(); clock.start('me'); cg.playPremove(); status.textContent = 'Your move.'; }
       };
       if (m.showIn > 0) timers.push(setTimeout(apply, m.showIn)); else apply();
     } else if (m.t === 'end') { over = true; timers.push(setTimeout(() => showEnd(m), 30)); }
   }
+  // founder only: a switch that lets you move any piece anywhere (the game then doesn't count)
+  function setupFree(m) {
+    if (ctl.dataset.free) return; ctl.dataset.free = '1';
+    const b = h('button', { class: 'button button-empty small free-btn', title: 'Founder: move any piece anywhere. The game will not count.' });
+    const draw = () => { b.textContent = free ? 'Free moves: ON' : 'Free moves: off'; b.classList.toggle('on', free); };
+    b.onclick = () => { free = !free; draw(); sync(); }; draw();
+    title.after(h('div', { class: 'row' }, b, m.sandbox ? h('span', { class: 'muted small' }, 'Sandbox game: not counted') : null));
+  }
   async function userMove(o, d, meta) {
     if (over || ch.turn() !== G.me) return;
+    if (free) {
+      const mv = freeMove(ch, o + d, G.me === 'w' ? 'b' : 'w');
+      if (!mv) { sync(); return; }
+      SANS.push(o + '-' + d + '!'); freeUsed = true;
+      send({ t: 'move', uci: o + d, free: true, ply: SANS.length - 1, think: Math.round(now() - turnAt), pre: false });
+      clock.stop(); sync({ from: o, to: d }); moveSound(mv); drawMoves(); clock.start('op'); status.textContent = 'Bot to move.';
+      return;
+    }
     let promo = 'q';
     if (needsPromo(ch, o, d) && !(meta && meta.premove)) promo = await pickPromotion(cg.state.dom.elements.board, col(G.me), d, G.me === 'b');
     let mv = null; try { mv = ch.move({ from: o, to: d, promotion: promo }); } catch (e) {}
     if (!mv) { sync(); return; }
     const pre = !!(meta && meta.premove);
-    send({ t: 'move', uci: mv.from + mv.to + (mv.promotion || ''), ply: ch.history().length - 1, think: Math.round(now() - turnAt), pre });
+    SANS.push(mv.san);
+    send({ t: 'move', uci: mv.from + mv.to + (mv.promotion || ''), ply: SANS.length - 1, think: Math.round(now() - turnAt), pre });
     clock.stop(); sync(mv); moveSound(mv); drawMoves(); clock.start('op'); status.textContent = 'Bot to move.';
   }
   async function showEnd(m) {
@@ -117,6 +137,7 @@ export async function render(root, id) {
     if (res === 'abort') return;
     const hs = huntSummary(hunts, !!persona); if (hs) post.append(h('p', { class: 'muted small' }, hs));
     const st = await markActivity('game'); if (st.milestone) toast(`${st.milestone}-day streak!`, 'ok');
+    if (freeUsed) { post.append(h('p', { class: 'muted small' }, 'Free moves were used, so this game is not analysed or counted.')); return; }
     // quick analysis: accuracy and the one move to fix
     const hist = ch.history({ verbose: true }); if (hist.length < 6) return;
     const g = { id: 'rated:' + id, site: 'bot', c: G.me, tc: String(G.base), san: hist.map(x => x.san), clk: hist.map(() => null), s: res === 'win' ? 1 : res === 'draw' ? 0.5 : 0, how: m.reason };

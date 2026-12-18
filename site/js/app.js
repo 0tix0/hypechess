@@ -1,6 +1,7 @@
 import { flairSrc } from './config.js';
 // hypechess — app shell and router (AGPL-3.0-or-later)
 // Sections: Play (home) · Train · Analysis · Players · Profile, plus About and Settings.
+import { initTexts, editButton } from './textedit.js';
 import { h, $, prefs, toast, bus, go } from './util.js';
 import { S, loadUser, setTc, tcLabel, setUser } from './data.js';
 import { Eng } from './engine.js';
@@ -17,6 +18,9 @@ const ROUTES = {
   'play/game': ['play', v('lobby', 'game')],
   'clone': ['clone', v('clone')],
   'puzzles': ['puzzles', v('puzzles')],
+  'puzzles/storm': ['puzzles', () => import('./views/puzzles.js').then(m => root => m.render(root, 'storm'))],
+  'puzzles/streak': ['puzzles', () => import('./views/puzzles.js').then(m => root => m.render(root, 'streak'))],
+  'puzzles/themes': ['puzzles', () => import('./views/puzzles.js').then(m => root => m.render(root, 'themes'))],
   'play/rated': ['play', v('rated')],
   'play/replay': ['play', () => import('./views/convert.js').then(m => root => m.render(root, 'replay'))],
   'train': ['train', v('daily')],
@@ -80,7 +84,7 @@ function header() {
   return h('header', { id: 'top' },
     h('div', { class: 'site-title' }, h('a', { href: '/', 'aria-label': 'Hypechess home' }, h('img', { src: '/img/logo.svg', alt: '' }), h('b', { style: 'font-weight:400' }, 'Hype', h('span', null, 'chess')))),
     h('nav', { id: 'nav', 'aria-label': 'Main' }, ...NAV.map(([k, t, sec]) => h('a', { href: '/' + k, dataset: { k: sec } }, t)), adminTab),
-    h('div', { class: 'site-buttons' }, form, tc, gear, acct));
+    h('div', { class: 'site-buttons' }, form, tc, editButton(), gear, acct));
 }
 
 // shareable player links: /u/<chess.com username> opens their Analysis
@@ -169,6 +173,7 @@ async function boot() {
   // background updates refresh only pages that show data, never a game or drill in progress
   bus.on('rerender', () => { if (!/^\/(play|train)/.test(location.pathname)) route(); });
   Eng.init();
+  initTexts();
   loadMe();
   if (S.user) userReady = loadUser({}).then(() => bus.emit('user')).catch(e => toast(e.message, 'bad'));
   route(); // Play renders at once; Analysis and Train wait for the player's games

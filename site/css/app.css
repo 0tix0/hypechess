@@ -290,7 +290,7 @@ table.slist { width: 100%; border-collapse: collapse; font-variant-numeric: tabu
 .lp-p { display: flex; align-items: center; gap: 9px; color: var(--clear); font-weight: 500; }
 .lp-p .pc { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--line2); } .pc.w { background: #f3ede2; } .pc.b { background: #2a2520; }
 .lp-t { font: 600 22px/1 'Noto Sans', sans-serif; font-variant-numeric: tabular-nums; color: var(--dim); background: var(--box); border: 1px solid var(--line); padding: 6px 12px; border-radius: 6px; min-width: 84px; text-align: right; }
-.lp-t.on { color: #1c1a17; background: var(--clear); border-color: var(--clear); }
+.lp-t.on { color: #fff !important; background: var(--primary) !important; border-color: var(--primary) !important; }
 .lp-board { width: 100%; aspect-ratio: 1; border-radius: 4px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.5), 0 0 0 1px rgba(0,0,0,.4); background: url(/board/walnut.jpg) center / cover; }
 .lp-board .lp-art { max-width: none; width: 100%; box-shadow: none; border-radius: 0; }
 .lp-stage figcaption { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; font-size: 13px; color: var(--dim); }
@@ -569,3 +569,28 @@ body:not([data-section=analysis]) .who-form, body:not([data-section=analysis]) #
 .board-wrap { overflow: clip; }
 /* phones: the analysis name box crowds the header; the Analysis page has its own */
 @media (max-width: 600px) { .who-form { display: none !important; } #top select.tc { max-width: 108px; } .me-chip { max-width: 130px; overflow: hidden; } }
+/* puzzles v2 */
+.pz-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; }
+.pz-spark { width: 130px; height: 40px; color: var(--primary); flex: none; } .pz-spark svg { width: 100%; height: 100%; display: block; }
+.page .pz-spark { width: 100%; height: 60px; margin-top: 8px; }
+.pz-stakes { margin: 6px 0 2px; font-size: 13.5px; } .pz-stakes b { font-weight: 600; }
+.pz-lbl { margin: 12px 0 4px !important; }
+.chip .chip-sub { opacity: .65; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.pz-side .select { width: 100%; }
+.pz-ctl { margin: 4px 0; } .pz-ctl .button { flex: 1; }
+.pz-session { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.pz-dot { width: 18px; height: 18px; border-radius: 3px; border: 0; padding: 0; cursor: pointer; display: inline-block; }
+.pz-dot.good { background: var(--good); } .pz-dot.bad { background: var(--bad); }
+.pz-storm { display: flex; align-items: center; gap: 18px; margin: 6px 0; }
+.pz-timer { font-size: 44px; font-variant-numeric: tabular-nums; color: var(--clear); background: var(--box2); padding: 4px 14px; border-radius: var(--radius); }
+.pz-timer.low { background: var(--bad); color: #fff; }
+.free-btn.on { background: var(--warn); color: #1c1a17; border-color: var(--warn); }
+/* founder: live text editing */
+.te-toggle { height: 32px; padding: 0 10px; border: 1px solid var(--line2); border-radius: var(--radius); background: none; color: var(--font); font: 500 13px 'Noto Sans', sans-serif; cursor: pointer; }
+.te-toggle:hover { color: var(--clear); } .te-toggle.on { background: var(--warn); border-color: var(--warn); color: #1c1a17; }
+.te-bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px; background: var(--box); border: 1px solid var(--warn); box-shadow: 0 6px 24px rgba(0,0,0,.5); padding: 8px 12px; border-radius: var(--radius); color: var(--font); font-size: 13.5px; }
+body.text-editing #main *:not(.te-pop *):hover, body.text-editing #top *:not(.te-toggle):hover, body.text-editing #foot *:hover { outline: 1px dashed var(--warn); outline-offset: 2px; cursor: text; }
+.te-pop { position: fixed; z-index: 70; width: min(420px, calc(100vw - 20px)); background: var(--box); border: 1px solid var(--line2); box-shadow: 0 10px 30px rgba(0,0,0,.55); border-radius: var(--radius); padding: 12px; }
+.te-pop.te-wide { width: min(560px, calc(100vw - 20px)); }
+.te-pop textarea { width: 100%; margin: 6px 0; font: 14px 'Noto Sans', sans-serif; } .te-pop .te-css { font: 12.5px ui-monospace, Menlo, Consolas, monospace; }
+.te-pop .row { margin: 4px 0; }
