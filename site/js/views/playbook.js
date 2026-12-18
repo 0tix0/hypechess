@@ -42,7 +42,7 @@ export async function settings(root) {
   const sel = (k, def, opts, apply) => { const e = h('select', { class: 'select' }, ...opts.map(([v, t]) => h('option', { value: v }, t))); e.value = String(prefs.get(k, def)); e.onchange = () => { const v = /^-?\d+$/.test(e.value) ? +e.value : e.value === 'true' ? true : e.value === 'false' ? false : e.value; prefs.set(k, v); apply && apply(v); toast('Saved', 'ok'); }; return e; };
   const D = document.documentElement;
   const theme = sel('theme', 'dark', [['dark', 'Dark'], ['light', 'Light']], v => D.dataset.theme = v);
-  const piece = sel('piece', 'alpha', PIECES, v => D.dataset.piece = v);
+  const piece = sel('piece', 'cburnett', PIECES, v => D.dataset.piece = v);
   const board = sel('board', 'walnut', BOARDS, v => D.dataset.board = v);
   const anim = sel('anim', 80, [[0, 'Off (fastest)'], [80, 'Fast'], [200, 'Normal']]);
   const coords = sel('coords', true, [[true, 'Show'], [false, 'Hide']]);

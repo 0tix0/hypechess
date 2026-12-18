@@ -1,4 +1,4 @@
-// hypechess — low-latency sounds (WebAudio) using the Lichess sfx set by Enigmahack, AGPL-3.0+ (AGPL-3.0-or-later)
+// hypechess — low-latency sounds (WebAudio) Hypechess's own synthesised sounds (tools/make-sounds.py) (AGPL-3.0-or-later)
 import { prefs } from './util.js';
 const NAMES = { move: 'Move', capture: 'Capture', low: 'LowTime', notify: 'GenericNotify', start: 'GenericNotify', win: 'Victory', loss: 'Defeat', draw: 'Draw', error: 'Error' };
 let ctx = null; const buf = {}; let loading = null;

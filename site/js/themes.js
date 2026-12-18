@@ -1,3 +1,6 @@
 // hypechess — board and piece theme lists (AGPL-3.0-or-later)
-export const BOARDS = [["walnut", "Walnut"], ["wood4", "Wood"], ["wood", "Wood (orange)"], ["wood2", "Wood (olive)"], ["wood3", "Wood and steel"], ["maple", "Maple"], ["maple2", "Maple (light)"], ["marble", "Marble (green)"], ["blue-marble", "Blue marble"], ["blue3", "Ice"], ["blue2", "Blue slate"], ["metal", "Metal"], ["leather", "Leather"], ["olive", "Olive"], ["canvas", "Canvas"], ["grey", "Grey"], ["green-plastic", "Green plastic"], ["brown", "Brown"], ["blue", "Blue"], ["green", "Green"], ["purple", "Purple"]];
-export const PIECES = [["alpha", "Alpha"], ["cburnett", "Cburnett (Lichess)"], ["merida", "Merida"], ["pirouetti", "Pirouetti"], ["chessnut", "Chessnut"], ["fantasy", "Fantasy"]];
+export const BOARDS = [["walnut", "Walnut"], ["wood4", "Wood"], ["brown", "Classic brown"], ["green", "Tournament green"]];
+export const PIECES = [["cburnett", "Classic"], ["merida", "Merida"], ["chessnut", "Chessnut"]];
+// older choices that are no longer offered fall back to the defaults
+export const fixPiece = v => PIECES.some(p => p[0] === v) ? v : 'cburnett';
+export const fixBoard = v => BOARDS.some(b => b[0] === v) ? v : 'walnut';

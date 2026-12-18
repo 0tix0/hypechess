@@ -27,46 +27,59 @@ export const BOTS = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500]; // fa
 const poolOf = id => POOLS.find(p => p.id === String(id)) || POOLS[1];
 const meName = () => (prefs.get('me', null) || {}).user || 'You';
 
-// ---------- lobby ----------
+// ---------- home (signed in): quick play, opponents, clone, recent games ----------
+export const BOT_NOTES = {
+  Beginner: 'Hangs pieces and panics on low time.',
+  Casual: 'Knows the basics, misses tactics.',
+  Club: 'A solid club player. Plays into your weak openings.',
+  Expert: 'Sharp and quick. Sets traps for the mistakes you make.',
+  Master: 'Engine-backed hunter. Bring your best.',
+};
+const RES_MARK = { win: ['W', 'good'], loss: ['L', 'bad'], draw: ['D', ''], abort: ['–', 'muted'] };
 export async function render(root) {
   await cfgReady; const C = CFG.v;
-  const pools = POOLS.filter(p => C.play.timeControls[p.id]), bots = C.play.bots.map(b => b.r);
-  let botR = prefs.get('botR', 1200); if (!bots.includes(botR)) { botR = bots.reduce((a, b) => Math.abs(b - 1200) < Math.abs(a - 1200) ? b : a, bots[0]); prefs.set('botR', botR); }
-  const colour = prefs.get('colour', 'r');
-  const record = await kv.get('botgames', []);
-  const chip = (v, t, k, cur) => h('button', { class: 'chip', 'aria-pressed': String(v === cur), onclick: e => { prefs.set(k, v); e.target.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.target))); } }, t);
-  const poolRow = p => { if (ME.user && F.ratings) return 'Rated · ' + ratingText(ME.user.ratings[POOL[p.id]]); const l = record.filter(g => g.pool === p.id); const w = l.filter(g => g.res === 'win').length; return l.length ? `${w}/${l.length} won` : 'vs bots'; };
-  const start = async p => {
-    const R = prefs.get('botR', 1200), c = prefs.get('colour', 'r');
-    if (ME.user) { const { newRated } = await import('./rated.js'); return newRated(p.id, R, c === 'r' ? undefined : c); }
-    go(`/play/game/${p.id}/${R}`);
+  const pools = POOLS.filter(p => C.play.timeControls[p.id]), bots = C.play.bots;
+  let botR = prefs.get('botR', 1200); if (!bots.some(b => b.r === botR)) { botR = bots.reduce((a, b) => Math.abs(b.r - 1200) < Math.abs(a.r - 1200) ? b : a, bots[0]).r; prefs.set('botR', botR); }
+  const last = prefs.get('lastGame', null);
+  const start = async (poolId, R = prefs.get('botR', 1200), c = prefs.get('colour', 'r')) => {
+    prefs.set('lastGame', { pool: poolId, botR: R, colour: c });
+    if (ME.user) { const { newRated } = await import('./rated.js'); return newRated(poolId, R, c === 'r' ? undefined : c); }
+    go(`/play/game/${poolId}/${R}`);
   };
-  const tiles = h('div', { class: 'pairing' }, ...pools.map(p => h('button', { class: 'pool', onclick: () => start(p) },
-    h('span', { class: 'tc' }, p.label), h('span', { class: 'pk' }, p.pool), h('span', { class: 'rt' }, poolRow(p)))));
-  const st = await getStreak();
-  const daily = await kv.get('daily:' + today(), null);
-  const goal = prefs.get('goal', null), me = prefs.get('me', null);
-  const side = h('div', { class: 'lobby-side' },
-    h('div', { class: 'box' }, h('h2', null, 'Streak'),
-      h('div', { class: 'streak' }, h('span', { class: 'n' }, st.current), h('div', null,
-        h('div', null, st.today ? 'Done today' : 'Play 1 game to keep it going'),
-        h('div', { class: 'muted small' }, `Best ${st.best} · ${st.freezes} freeze${st.freezes === 1 ? '' : 's'}`))),
-      ),
-    h('div', { class: 'box' }, h('h2', null, 'Analysis'),
-      me ? h('p', null, h('b', null, me.user), h('span', { class: 'muted' }, ' · chess.com')) : h('p', { class: 'muted' }, 'Link your chess.com games for accuracy, blunders and time trouble.'),
-      h('a', { class: 'button button-empty', href: me ? '/u/' + encodeURIComponent(me.user) : '/analysis' }, me ? 'Open' : 'Link games')),
-    goal && me ? h('div', { class: 'box goal' }, h('h2', null, 'Goal'), h('p', null, `${goal.target} on chess.com ${goal.tc === '30' ? '30s' : goal.tc}`), h('a', { class: 'small', href: '/profile' }, 'Edit')) : null);
+  // quick play: one click starts a game against the chosen opponent
+  const tiles = h('div', { class: 'pairing' }, ...pools.map(p => h('button', { class: 'pool', onclick: () => start(p.id) },
+    h('span', { class: 'tc' }, p.label), h('span', { class: 'pk' }, p.pool))));
+  const chip = (v, t, k, cur) => h('button', { class: 'chip', 'aria-pressed': String(v === cur), onclick: e => { prefs.set(k, v); e.target.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.target))); } }, t);
+  const botCards = h('div', { class: 'bots' }, ...bots.map(b => chip(b.r, b.name, 'botR', botR)));
+  const colour = prefs.get('colour', 'r');
+  const seg = h('div', { class: 'bots' }, chip('r', 'Random', 'colour', colour), chip('w', 'White', 'colour', colour), chip('b', 'Black', 'colour', colour));
+  const lastPool = last && pools.find(p => p.id === String(last.pool)), lastBot = last && bots.find(b => b.r === last.botR);
+  const again = lastPool && lastBot ? h('button', { class: 'button', onclick: () => start(lastPool.id, lastBot.r, last.colour || 'r') }, `Play again: ${lastPool.label} vs ${lastBot.name}`) : null;
+  // clone: type a name, play their clone
+  const cname = h('input', { class: 'input', placeholder: 'chess.com username', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'chess.com username to clone' });
+  const cloneBox = h('form', { class: 'box', onsubmit: e => { e.preventDefault(); const n = cname.value.trim(); if (n) go('/clone/' + encodeURIComponent(n)); } },
+    h('h2', null, 'Clone'), h('p', { class: 'muted small' }, 'Play a bot built from any player\'s real games.'),
+    h('div', { class: 'row' }, cname, h('button', { class: 'button', type: 'submit' }, 'Clone')),
+    C.content.dailyClone ? h('p', { class: 'small' }, 'Today: ', h('a', { href: '/clone/' + encodeURIComponent(C.content.dailyClone) }, C.content.dailyClone)) : null);
+  const recent = h('div', { class: 'recent' }, h('p', { class: 'muted small' }, 'Loading…'));
+  const recentBox = h('div', { class: 'box' }, h('h2', null, 'Recent games'), recent, ME.user ? h('p', { class: 'small' }, h('a', { href: '/members/' + encodeURIComponent(ME.user.name) }, 'All games')) : null);
   root.replaceChildren(h('div', { class: 'lobby' },
     h('div', { class: 'page' },
       h('div', { class: 'box' }, h('h2', null, 'Quick pairing'), tiles,
-        h('p', { class: 'muted small', style: 'margin-top:12px' }, 'Opponent'), h('div', { class: 'bots' }, ...C.play.bots.map(b => chip(b.r, b.name, 'botR', botR))),
-        h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Colour'), h('div', { class: 'bots' }, chip('r', 'Random', 'colour', colour), chip('w', 'White', 'colour', colour), chip('b', 'Black', 'colour', colour))),
-      h('div', { class: 'grid2' },
-        C.content.dailyClone ? h('a', { class: 'box kpi', href: '/clone/' + encodeURIComponent(C.content.dailyClone) }, h('strong', null, 'Daily clone: ' + C.content.dailyClone), h('span', null, 'Today\'s challenge: beat their clone')) : null,
-        h('a', { class: 'box kpi', href: '/clone' }, h('strong', null, 'Clone'), h('span', null, 'Play a bot built from any player\'s real games')),
-        )),
-    side));
+        h('p', { class: 'muted small', style: 'margin-top:12px' }, 'Opponent'), botCards,
+        h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Colour'), seg,
+        again ? h('div', { class: 'row', style: 'margin-top:14px' }, again) : null)),
+    h('div', { class: 'lobby-side' }, cloneBox, recentBox)));
+  if (!ME.user) { recent.replaceChildren(h('p', { class: 'muted' }, 'Sign in to keep your games.')); return; }
+  try {
+    const { api } = await import('../account.js'); const p = await api('/user/' + encodeURIComponent(ME.user.name));
+    const games = (p.games || []).filter(g => g.result !== 'abort').slice(0, 6);
+    recent.replaceChildren(...(games.length ? games.map(g => { const [m, cls] = RES_MARK[g.result] || ['?', '']; const pool = POOLS.find(x => x.base === g.tc);
+      return h('a', { class: 'rg', href: '/game/' + g.id }, h('span', { class: 'rg-mark ' + cls }, m), h('span', { class: 'rg-who' }, botName(g.bot_r)), h('span', { class: 'rg-tc muted' }, pool ? pool.label : g.tc + 's'), h('span', { class: 'rg-when muted' }, ago(g.created_at))); })
+      : [h('p', { class: 'muted' }, 'No games yet. Pick a time control to start.')]));
+  } catch (e) { recent.replaceChildren(h('p', { class: 'muted' }, 'Could not load your games.')); }
 }
+function ago(ms) { const d = (Date.now() - ms) / 1000; if (d < 3600) return Math.max(1, Math.round(d / 60)) + 'm'; if (d < 86400) return Math.round(d / 3600) + 'h'; return Math.round(d / 86400) + 'd'; }
 
 // ---------- bot opponent ----------
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };

@@ -6,15 +6,12 @@ const CREDITS = [
   ['chessground', 'board', 'GPL-3.0-or-later', 'https://github.com/lichess-org/chessground'],
   ['chess.js', 'move rules', 'BSD-2-Clause', 'https://github.com/jhlywa/chess.js'],
   ['Stockfish 17.1', 'engine (via stockfish.js)', 'GPL-3.0', 'https://stockfishchess.org'],
-  ['Lichess sfx sounds (Enigmahack)', 'move, capture, start, win, loss, draw, low time', 'AGPL-3.0-or-later', 'https://github.com/lichess-org/lila/tree/master/public/sound/sfx'],
-  ['alpha pieces', 'piece set (Eric Bentzen)', 'free for personal non-commercial use', 'https://github.com/lichess-org/lila/tree/master/public/piece'],
+  
   ['Lichess board textures', 'wood, walnut, marble and other boards', 'AGPL-3.0-or-later', 'https://github.com/lichess-org/lila/tree/master/public/images/board'],
   ['cburnett, merida pieces', 'piece sets', 'GPL-2.0-or-later', 'https://github.com/lichess-org/lila/tree/master/public/piece'],
-  ['pirouetti pieces', 'piece set', 'AGPL-3.0-or-later', 'https://github.com/lichess-org/lila/tree/master/public/piece'],
   ['chessnut pieces', 'piece set', 'Apache-2.0', 'https://github.com/lichess-org/lila/tree/master/public/piece'],
-  ['fantasy pieces', 'piece set', 'MIT', 'https://github.com/lichess-org/lila/tree/master/public/piece'],
   ['Lichess chess-openings', 'opening names', 'CC0-1.0', 'https://github.com/lichess-org/chess-openings'],
-  ['Noto Sans', 'font', 'OFL-1.1', 'https://fonts.google.com/noto/specimen/Noto+Sans'],
+  ['Fraunces and IBM Plex Sans', 'fonts', 'OFL-1.1', 'https://fonts.google.com/'],
   ['chess.com Published-Data API', 'your public games', 'chess.com terms', 'https://support.chess.com/en/articles/9650547-published-data-api'],
 ];
 
@@ -23,7 +20,7 @@ export async function render(root) {
   root.replaceChildren(h('div', { class: 'box about' },
     h('h1', null, 'About ' + CFG.v.look.siteName),
     ...(extra ? extra.split(/\n{2,}/).map(t => h('p', null, t)) : []),
-    h('p', null, 'Hypechess is a free bullet chess site: play 15s, 30s, 1+0 and 2+0 against human-like bots, analyse your chess.com and Lichess games, and train on your own blunders.'),
+    h('p', null, 'Hypechess is a free fast-chess site: play bullet against human-like bots, clone any chess.com player, and analyse your own games.'),
     h('p', null, 'Made by ', h('b', null, 'Tix'), '. Discord: ', h('b', null, '@benthecreatord'), '.'),
     h('h2', null, 'How the analysis works'),
     h('ul', null,

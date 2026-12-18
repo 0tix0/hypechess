@@ -22,7 +22,7 @@ async function nameFree(db, n) { return !(await db.prepare('SELECT 1 FROM users 
 // ---- sessions ----
 export async function session(req, env) {
   const t = cookies(req)[SESSION]; if (!t || t.length > 100) return null;
-  const row = await env.DB.prepare(`SELECT u.id, u.name, u.role, u.flair, u.marked, u.closed, u.banned_until, u.ban_reason, u.last_seen, u.lichess_id, u.email, u.chesscom, u.avatar_v, u.bio, s.expires_at, s.created_at AS s_created
+  const row = await env.DB.prepare(`SELECT u.id, u.name, u.role, u.flair, u.marked, u.closed, u.banned_until, u.ban_reason, u.last_seen, u.lichess_id, u.email, u.chesscom, u.avatar_v, u.bio, u.country, s.expires_at, s.created_at AS s_created
     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ?`).bind(await sha256(t)).first();
   if (!row || row.expires_at < now() || row.closed) return null;
   row.token = t; return row;
@@ -165,7 +165,7 @@ export async function me(req, env) {
   const R = await env.DB.prepare('SELECT pool, r, rd, vol, games, last_at, peak FROM ratings WHERE user_id = ?').bind(s.id).all();
   const ratings = {}; for (const r of R.results) ratings[r.pool] = r;
   for (const p of Object.keys(POOLS)) ratings[p] ||= { pool: p, r: cfg.accounts.startRating, rd: G2.rd, vol: G2.vol, games: 0 };
-  return json({ user: { name: s.name, role: s.role, flair: s.flair, lichess: !!s.lichess_id, email: !!s.email, chesscom: s.chesscom, marked: !!s.marked, avatar: s.avatar_v || null, bio: s.bio || '', ratings }, site });
+  return json({ user: { name: s.name, role: s.role, flair: s.flair, lichess: !!s.lichess_id, email: !!s.email, chesscom: s.chesscom, marked: !!s.marked, avatar: s.avatar_v || null, bio: s.bio || '', country: s.country || null, ratings }, site });
 }
 export async function exportData(req, env) {
   const s = await requireUser(req, env);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <base href="/">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hypechess · free bullet chess: play, train, analyse</title>
+<title>Hypechess · fast chess, played properly</title>
 <meta name="description" content="Hypechess: free bullet and hyperbullet chess. Play 15s, 30s, 1+0 and 2+0 against human-like bots, analyse your chess.com and Lichess games with clock-aware accuracy, and train on your own blunders.">
 <meta name="theme-color" content="#22201d">
 <link rel="canonical" href="https://hypechess.pages.dev/">
@@ -25,21 +25,25 @@
 <body>
 <main id="main">
 <div class="landing" id="landing">
-  <section class="hero">
-    <div>
-      <h1>Bullet chess that trains you while you play.</h1>
-      <p class="lead">Play 15-second to 2-minute games against bots that learn your weaknesses and aim at them. Clone any chess.com player and play their style. Turn your own blunders into training. Free.</p>
-      <div class="row"><a class="button big" href="/signup">Sign up, it's free</a><a class="button big button-empty" href="/login">Log in</a></div>
-      <p class="stats-line">Hyperbullet 15s and 30s · Bullet 1+0 and 2+0</p>
+  <section class="lp">
+    <div class="lp-copy">
+      <p class="lp-kicker">Free · bullet and blitz</p>
+      <h1>Fast chess,<br><em>played properly.</em></h1>
+      <p class="lp-lead">Bots that play like real people, from Beginner to Master. A clone of any chess.com player. Puzzles picked for the mistakes you actually make.</p>
+      <div class="lp-cta"><a class="button big" href="/signup">Create a free account</a><a class="button big button-empty" href="/login">Log in</a></div>
+      <div class="lp-clock" id="lp-clock" aria-hidden="true"></div>
     </div>
-    <div class="board-art" role="img" aria-label="A chessboard in the middle of a game"><i style="background-image:url(/piece/cburnett/bR.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bB.svg)"></i><i style="background-image:url(/piece/cburnett/bQ.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bR.svg)"></i><i style="background-image:url(/piece/cburnett/bK.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i></i><i></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i></i><i></i><i style="background-image:url(/piece/cburnett/bN.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bN.svg)"></i><i></i><i></i><i></i><i></i><i style="background-image:url(/piece/cburnett/bB.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i></i><i></i><i></i><i></i><i></i><i style="background-image:url(/piece/cburnett/wB.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i></i><i></i><i></i><i></i><i></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/wN.svg)"></i><i></i><i></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i></i><i></i><i></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wR.svg)"></i><i style="background-image:url(/piece/cburnett/wN.svg)"></i><i style="background-image:url(/piece/cburnett/wB.svg)"></i><i style="background-image:url(/piece/cburnett/wQ.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/wR.svg)"></i><i style="background-image:url(/piece/cburnett/wK.svg)"></i><i></i></div>
+    <figure class="lp-stage">
+      <div class="lp-bar"><span class="lp-p"><i class="pc b"></i>Hikaru Nakamura</span><span class="lp-t" id="lp-tb">1:00</span></div>
+      <div class="lp-board" id="lp-board"><div class="board-art lp-art" role="img" aria-label="A chessboard in the middle of a game"><i style="background-image:url(/piece/cburnett/bR.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bB.svg)"></i><i style="background-image:url(/piece/cburnett/bQ.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bR.svg)"></i><i style="background-image:url(/piece/cburnett/bK.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i></i><i></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i></i><i></i><i style="background-image:url(/piece/cburnett/bN.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bN.svg)"></i><i></i><i></i><i></i><i></i><i style="background-image:url(/piece/cburnett/bB.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i></i><i></i><i></i><i></i><i></i><i style="background-image:url(/piece/cburnett/wB.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i></i><i></i><i></i><i></i><i></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/wN.svg)"></i><i></i><i></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i></i><i></i><i></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wR.svg)"></i><i style="background-image:url(/piece/cburnett/wN.svg)"></i><i style="background-image:url(/piece/cburnett/wB.svg)"></i><i style="background-image:url(/piece/cburnett/wQ.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/wR.svg)"></i><i style="background-image:url(/piece/cburnett/wK.svg)"></i><i></i></div></div>
+      <div class="lp-bar"><span class="lp-p"><i class="pc w"></i>Magnus Carlsen</span><span class="lp-t" id="lp-tw">1:00</span></div>
+      <figcaption><b id="lp-status">A real game, replayed at real speed</b><span>Carlsen vs Nakamura · 1+0 · chess.com, 21 July 2023</span></figcaption>
+    </figure>
   </section>
-  <section class="features">
-    <div class="feature"><h2>Bots that hunt your weak spots</h2><p>Training bots use a model of how you play to steer into openings you score badly in and set traps you are likely to miss, especially when your clock is low.</p></div>
-    <div class="feature"><h2>Clone any player</h2><p>Type a chess.com username and play a bot built from their real games: their openings, habits, mistakes and real speed, not an engine.</p></div>
-    <div class="feature"><h2>Train on your own games</h2><p>Your blunders, missed wins and failed conversions become drills, so the positions you get wrong keep coming back until you get them right.</p></div>
-    <div class="feature"><h2>Clock-aware analysis</h2><p>See accuracy, time per move and where your clock went in your chess.com and Lichess games. Bullet is won on the clock; your analysis should know that.</p></div>
-    <div class="feature"><h2>Free and open source</h2><p>No paywalls. The whole site is open source under the AGPL, and the chess thinking runs in your own browser.</p></div>
+  <section class="lp-lines">
+    <div><h2>Bots that play like people</h2><p>Five levels, from a Beginner who hangs pieces to a Master that steers into the openings you score worst in.</p></div>
+    <div><h2>Clone any player</h2><p>Type a chess.com username and face their openings, their habits and their real move times.</p></div>
+    <div><h2>Puzzles from your games</h2><p>Your mistakes, found in your own games, turned into rated puzzles at the right difficulty.</p></div>
   </section>
 </div>
 </main>

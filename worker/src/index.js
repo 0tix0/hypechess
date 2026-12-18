@@ -134,9 +134,9 @@ async function profile(req, env, name) {
   if (!u || u.closed) return bad('No such player', 404);
   const [r, g, a, t] = await Promise.all([
     env.DB.prepare('SELECT pool, r, rd, games, peak FROM ratings WHERE user_id = ?').bind(u.id).all(),
-    env.DB.prepare('SELECT id, pool, tc, colour, bot_r, result, reason, rated, r_before, r_after, created_at FROM games WHERE user_id = ? AND void = 0 ORDER BY created_at DESC LIMIT 20').bind(u.id).all(),
+    env.DB.prepare("SELECT id, pool, tc, colour, bot_r, result, reason, rated, r_before, r_after, created_at, CASE WHEN moves IS NULL OR moves = '' THEN 0 ELSE LENGTH(moves) - LENGTH(REPLACE(moves, ' ', '')) + 1 END AS plies FROM games WHERE user_id = ? AND void = 0 ORDER BY created_at DESC LIMIT 60").bind(u.id).all(),
     env.DB.prepare('SELECT COUNT(*) AS n FROM activity WHERE user_id = ?').bind(u.id).first(),
-    env.DB.prepare("SELECT COUNT(*) AS n, SUM(result = 'win') AS w, SUM(result = 'draw') AS d, SUM(result = 'loss') AS l FROM games WHERE user_id = ? AND void = 0").bind(u.id).first(),
+    env.DB.prepare("SELECT COUNT(*) AS n, SUM(result = 'win') AS w, SUM(result = 'draw') AS d, SUM(result = 'loss') AS l, SUM(result = 'win' AND reason = 'Bot flagged') AS tw FROM games WHERE user_id = ? AND void = 0").bind(u.id).first(),
   ]);
-  return json({ name: u.name, flair: u.flair, role: u.role === 'user' ? null : u.role, marked: !!u.marked, chesscom: u.chesscom, since: u.created_at, bio: u.bio || '', country: u.country, avatar: u.avatar_v || null, seen: u.last_seen || null, ratings: r.results, games: g.results, daysPlayed: a.n, record: { n: t.n || 0, w: t.w || 0, d: t.d || 0, l: t.l || 0 } });
+  return json({ name: u.name, flair: u.flair, role: u.role === 'user' ? null : u.role, marked: !!u.marked, chesscom: u.chesscom, since: u.created_at, bio: u.bio || '', country: u.country, avatar: u.avatar_v || null, seen: u.last_seen || null, ratings: r.results, games: g.results, daysPlayed: a.n, record: { n: t.n || 0, w: t.w || 0, d: t.d || 0, l: t.l || 0, timeWins: t.tw || 0 } });
 }

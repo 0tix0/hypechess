@@ -19,5 +19,5 @@
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin-top: 18px; }
 .card { display: block; padding: 16px 18px; background: var(--box2); border: 1px solid var(--line); border-radius: var(--radius); text-decoration: none; color: var(--font); transition: border-color .15s; }
 .card:hover { border-color: var(--primary); }
-.card h2 { font-size: 17px; margin: 0 0 6px; color: var(--clear); } .card p { font-size: 14px; margin: 0; line-height: 1.5; }
+.card h2 { font-size: 18px; margin: 0 0 6px; color: var(--clear); } .card p { font-size: 14px; margin: 0; line-height: 1.5; color: var(--font); }
 @media (max-width: 700px) { .prose { padding: 20px 18px; font-size: 15.5px; } .prose h1 { font-size: 25px; } }

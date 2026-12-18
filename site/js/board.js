@@ -29,6 +29,29 @@ export function pickPromotion(boardEl, color, to, flipped) {
 }
 
 // ---------- chess clock ----------
+// 1:45 above ten seconds, 0:04.7 below (tenths matter in bullet)
+export function clockText(v) { v = Math.max(0, v); if (v >= 10) { const t = Math.ceil(v - 1e-9), m = Math.floor(t / 60); return `${m}:${String(t % 60).padStart(2, '0')}`; } return `0:0${(Math.floor(v * 10) / 10).toFixed(1)}`; }
+// captured pieces and material lead for one side, chess.com style
+const START = { p: 8, n: 2, b: 2, r: 2, q: 1 }, VAL = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+export function material(fen) {
+  const board = fen.split(' ')[0], have = { w: { p: 0, n: 0, b: 0, r: 0, q: 0 }, b: { p: 0, n: 0, b: 0, r: 0, q: 0 } };
+  for (const c of board) { const l = c.toLowerCase(); if (l in START) have[c === l ? 'b' : 'w'][l]++; }
+  const took = side => { const opp = side === 'w' ? 'b' : 'w', out = []; for (const k of ['q', 'r', 'b', 'n', 'p']) for (let i = have[opp][k]; i < START[k]; i++) out.push(opp + k.toUpperCase()); return out; };
+  const score = side => Object.entries(have[side]).reduce((a, [k, n]) => a + n * VAL[k], 0);
+  return { w: took('w'), b: took('b'), lead: score('w') - score('b') };
+}
+// a player strip: picture, name, captured pieces on the left; the clock on the right
+export function playerBar(name, { avatar = null, bot = false, flair = null } = {}) {
+  const pic = bot ? null : avatar ? h('img', { class: 'avatar', src: avatar, alt: '' }) : h('span', { class: 'avatar letter' }, (name || '?')[0].toUpperCase());
+  const mat = h('span', { class: 'mat' });
+  const el = h('div', { class: 'pbar' }, h('div', { class: 'who' }, pic, h('div', { class: 'nm' }, h('b', null, name, flair ? h('img', { class: 'flair', src: flair, alt: '' }) : null), mat)), h('span', { class: 'clock', role: 'timer' }, '—'));
+  el.setMaterial = (fen, side) => {
+    const m = material(fen), set = document.documentElement.dataset.piece || 'cburnett', lead = side === 'w' ? m.lead : -m.lead;
+    mat.replaceChildren(...m[side].map(p => h('i', { class: 'cap', style: `background-image:url(/piece/${set}/${p}.svg)` })), ...(lead > 0 ? [h('em', null, '+' + lead)] : []));
+  };
+  el.setName = n => { el.querySelector('.nm b').firstChild.textContent = n; };
+  return el;
+}
 export class Clock {
   constructor(elMe, elOp) { this.el = { me: elMe, op: elOp }; this.t = { me: 0, op: 0 }; this.run = null; this.since = 0; this.raf = 0; this.onFlag = null; }
   setup(me, op) { this.stop(); this.t = { me, op }; this.t0me = me; this.warned = false; this.draw(); }
@@ -38,7 +61,8 @@ export class Clock {
   charge(s, v) { this.t[s] -= v; this.draw(); }
   loop() { this.draw(); if (!this.run) return; if (this.left(this.run) <= 0) { const s = this.run; this.stop(); this.t[s] = 0; this.draw(); this.onFlag && this.onFlag(s); return; } this.raf = requestAnimationFrame(() => this.loop()); }
   draw() { if (this.run === 'me' && !this.warned && this.left('me') < Math.min(5, this.t0me * 0.2 || 5)) { this.warned = true; play('low'); }
-    for (const s of ['me', 'op']) { const e = this.el[s]; if (!e) continue; const v = Math.max(0, this.left(s)); e.textContent = v >= 10 ? v.toFixed(0) : v.toFixed(1); e.classList.toggle('low', v < 5); e.classList.toggle('running', this.run === s); } }
+    const lowAt = Math.min(10, (this.t0me || 60) * 0.34);
+    for (const s of ['me', 'op']) { const e = this.el[s]; if (!e) continue; const v = Math.max(0, this.left(s)); e.textContent = clockText(v); e.classList.toggle('low', v < lowAt); e.classList.toggle('running', this.run === s); } }
 }
 
 // ---------- a live game on a board vs a scripted/engine opponent ----------

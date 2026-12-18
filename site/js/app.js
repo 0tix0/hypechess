@@ -8,6 +8,7 @@ import { tabs } from './views/nav.js';
 import { CFG, ready as cfgReady } from './config.js';
 import { ME, loadMe, ratingText } from './account.js';
 import { F, isHidden } from './features.js';
+import { fixPiece, fixBoard } from './themes.js';
 
 const v = (file, fn = 'render') => () => import(`./views/${file}.js`).then(m => m[fn]);
 // each route: [section, loader, ...fixed args]; the router wraps section pages with their tabs
@@ -30,8 +31,9 @@ const ROUTES = {
   'analysis/insights': ['analysis', v('dash'), true],
   'analysis/openings': ['analysis', () => import('./views/openings.js').then(m => root => m.render(root, 'tree')), true],
   'players': [null, v('players')],
-  'profile': [null, v('profile')],
-  'settings': [null, v('playbook', 'settings')],
+  'profile': [null, () => Promise.resolve(() => go(ME.user ? '/members/' + encodeURIComponent(ME.user.name) : '/login', true))],
+  'settings': [null, v('settings')],
+  'game': [null, v('gameview')],
   'playbook': [null, v('playbook')],
   'about': [null, v('about')],
   'login': [null, v('login')],
@@ -64,7 +66,6 @@ function header() {
     adminTab.hidden = !(u && (u.role === 'admin' || u.role === 'mod'));
     if (u === undefined) return acct.replaceChildren();
     const prof = document.querySelector('#nav a[data-k="profile"]'); if (prof) prof.href = u ? '/members/' + encodeURIComponent(u.name) : '/login';
-    form.style.display = tc.style.display = u ? '' : 'none';
     if (!u) return acct.replaceChildren(ME.offline ? '' : h('a', { class: 'button button-empty signin', href: '/login' }, 'Log in'), ME.offline ? '' : h('a', { class: 'button signup', href: '/signup' }, 'Sign up'));
     const r = u.ratings && (u.ratings.hyper.games >= u.ratings.bullet.games ? u.ratings.hyper : u.ratings.bullet);
     acct.replaceChildren(
@@ -93,11 +94,11 @@ async function openPlayer(main, name) {
   go('/analysis', true);
 }
 
-const CLEANUPS = ['convert', 'openings', 'clone', 'lobby', 'drills', 'daily', 'rated', 'admin'];
+const CLEANUPS = ['landing', 'gameview', 'convert', 'openings', 'clone', 'lobby', 'drills', 'daily', 'rated', 'admin'];
 let seq = 0;
 let userReady = Promise.resolve();
 // pages anyone can see; everything else asks visitors to sign up first
-const PUBLIC = new Set(['', 'members', 'players', 'about', 'login', 'signup', 'forgot', 'reset']);
+const PUBLIC = new Set(['', 'members', 'players', 'about', 'login', 'signup', 'forgot', 'reset', 'game']);
 let LANDING = null;
 export async function route() {
   const my = ++seq;
@@ -118,12 +119,14 @@ export async function route() {
   await (ME.ready || loadMe()); if (my !== seq) return;
   const top = key.split('/')[0];
   if (!ME.user && !ME.offline && !PUBLIC.has(top)) { go('/signup?next=' + encodeURIComponent('/' + path), true); return; }
-  if (!ME.user && key === '') { // visitors: the landing page (also in index.html for search engines)
+  if (!ME.user && key === '') { document.body.dataset.section = 'landing'; // visitors: the landing page (also in index.html for search engines)
     await cleanup(); document.querySelectorAll('#nav a').forEach(a => a.classList.remove('active'));
-    document.documentElement.classList.remove('signed-in'); $('#main').replaceChildren(LANDING.cloneNode(true)); document.title = 'Hypechess · free bullet chess: play, train, analyse'; window.scrollTo({ top: 0 }); return;
+    document.documentElement.classList.remove('signed-in'); $('#main').replaceChildren(LANDING.cloneNode(true)); import('./views/landing.js').then(m => { if (my === seq) m.mount($('#main')); }); document.title = 'Hypechess · fast chess, played properly'; window.scrollTo({ top: 0 }); return;
   }
   const [section, loader, needsPlayer] = ROUTES[key];
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.k === (section || key.split('/')[0])));
+  document.body.dataset.section = section || key.split('/')[0] || 'play';
+  const navKey = section || ({ members: 'profile', settings: 'profile', game: 'profile' })[key.split('/')[0]] || key.split('/')[0];
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.k === navKey));
   const main = $('#main');
   try {
     await cleanup();
@@ -141,12 +144,12 @@ async function cleanup() { await Promise.all(CLEANUPS.map(f => import(`./views/$
 
 async function boot() {
   const D = document.documentElement;
-  D.dataset.theme = prefs.get('theme', 'dark'); D.dataset.piece = prefs.get('piece', 'cburnett'); D.dataset.board = prefs.get('board', 'walnut');
+  D.dataset.theme = prefs.get('theme', 'dark'); D.dataset.piece = fixPiece(prefs.get('piece', 'cburnett')); D.dataset.board = fixBoard(prefs.get('board', 'walnut'));
   cfgReady.then(c => {
     // site-wide defaults apply to anyone who has not picked their own
-    if (prefs.get('piece', null) == null) D.dataset.piece = c.look.piece;
-    if (prefs.get('board', null) == null) D.dataset.board = c.look.board;
-    document.title = c.look.siteName + ' · bullet chess';
+    if (prefs.get('piece', null) == null) D.dataset.piece = fixPiece(c.look.piece);
+    if (prefs.get('board', null) == null) D.dataset.board = fixBoard(c.look.board);
+    if (!document.title.startsWith(c.look.siteName)) document.title = c.look.siteName + ' · fast chess';
     const ft = document.getElementById('foot-extra'); if (ft) ft.textContent = c.look.footer;
   });
   D.style.setProperty('--board-scale', prefs.get('boardSize', 100) / 100);

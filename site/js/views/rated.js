@@ -2,7 +2,7 @@
 // The server owns the clocks; this page shows them, sends your moves, and computes the bot's move from
 // the game's seed (same choice the server-side replay would make).
 import { h, fx, toast, now, prefs, liveGames, go } from '../util.js';
-import { makeBoard, Clock, col, needsPromo, pickPromotion } from '../board.js';
+import { makeBoard, Clock, col, needsPromo, pickPromotion, playerBar } from '../board.js';
 import { Chess, dests } from '../chesslib.js';
 import { Eng, analyseGame } from '../engine.js';
 import { analyse } from '../chesslib.js';
@@ -25,12 +25,13 @@ let counted = false;
 export async function render(root, id) {
   cleanup(); alive = true;
   const boardEl = h('div', { class: 'cg-board-el' });
-  const opRow = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, h('b', null, 'Bot')), h('span', { class: 'clock', role: 'timer' }, '—'));
-  const meRow = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, h('b', null, ME.user ? ME.user.name : 'You')), h('span', { class: 'clock', role: 'timer' }, '—'));
-  const title = h('h2', null, 'Rated game'), sub = h('p', { class: 'muted small' });
+  const u = ME.user;
+  const opRow = playerBar('Bot', { bot: true });
+  const meRow = playerBar(u ? u.name : 'You', { avatar: u && u.avatar ? `/api/avatar/${encodeURIComponent(u.name)}?v=${u.avatar}` : null });
+  const title = h('h2', null, 'Game'), sub = h('p', { class: 'muted small' });
   const moves = h('div', { class: 'moves' }); const status = h('p', { class: 'fb', 'aria-live': 'polite' }, 'Connecting…');
   const ctl = h('div', { class: 'row' }); const post = h('div', { class: 'postgame' });
-  root.replaceChildren(h('div', { class: 'play-grid' }, h('div', null, opRow, h('div', { class: 'board-wrap' }, boardEl), meRow), h('div', { class: 'box side' }, title, sub, moves, status, ctl, post)));
+  root.replaceChildren(h('div', { class: 'play-grid game' }, h('div', { class: 'board-col' }, opRow, h('div', { class: 'board-wrap' }, boardEl), meRow), h('div', { class: 'box side game-side' }, title, sub, moves, status, ctl, post)));
   const cg = makeBoard(boardEl);
   clock = new Clock(meRow.querySelector('.clock'), opRow.querySelector('.clock'));
   Eng.init();
@@ -38,8 +39,8 @@ export async function render(root, id) {
   liveGames.n++; counted = true;
 
   const drawMoves = () => { const hist = ch.history(); moves.replaceChildren(); for (let i = 0; i < hist.length; i += 2) moves.append(h('span', { class: 'mn' }, i / 2 + 1), h('span', { class: 'mv' }, hist[i]), h('span', { class: 'mv' }, hist[i + 1] || '')); moves.scrollTop = moves.scrollHeight; };
-  const sync = (mv) => cg.set({ fen: ch.fen(), turnColor: col(ch.turn()), lastMove: mv ? [mv.from, mv.to] : undefined, check: ch.inCheck() ? col(ch.turn()) : false,
-    movable: { color: over ? undefined : col(G.me), dests: !over && ch.turn() === G.me ? dests(ch) : new Map() } });
+  const sync = (mv) => { if (G) { opRow.setMaterial(ch.fen(), G.me === 'w' ? 'b' : 'w'); meRow.setMaterial(ch.fen(), G.me); } return cg.set({ fen: ch.fen(), turnColor: col(ch.turn()), lastMove: mv ? [mv.from, mv.to] : undefined, check: ch.inCheck() ? col(ch.turn()) : false,
+    movable: { color: over ? undefined : col(G.me), dests: !over && ch.turn() === G.me ? dests(ch) : new Map() } }); };
   const setClocks = c => { clock.stop(); clock.t = { me: c.me / 1000, op: c.bot / 1000 }; clock.draw(); };
   const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
   const resignBtn = () => h('button', { class: 'button button-empty', onclick: () => send({ t: 'resign' }) }, ch.history().length < 2 ? 'Abort' : 'Resign');
@@ -70,7 +71,7 @@ export async function render(root, id) {
     if (m.t === 'state') {
       G = m; over = m.status === 'over'; strength = strengthOf(m.botR, m.knob || 0);
       ch = new Chess(); for (const u of m.moves) ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' });
-      opRow.querySelector('b').textContent = botName(m.botR); title.textContent = `${{ 15: '15s', 30: '30s', 60: '1+0', 120: '2+0' }[m.base]} · ${POOL_NAME[POOL[m.base]]}`;
+      opRow.setName(botName(m.botR)); clock.t0me = m.base; title.textContent = `${{ 15: '15s', 30: '30s', 60: '1+0', 120: '2+0' }[m.base]} · ${POOL_NAME[POOL[m.base]]}`;
       sub.textContent = m.rated ? 'Rated' : 'Casual';
       cg.set({ orientation: col(m.me), premovable: { enabled: true, showDests: true, castle: true }, movable: { free: false, showDests: true, events: { after: userMove } } });
       sync(); drawMoves(); setClocks(m.clocks);
