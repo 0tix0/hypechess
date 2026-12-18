@@ -1,5 +1,6 @@
 // Hypechess API Worker (AGPL-3.0-or-later)
 // Reached through the Pages site at /api/* (same origin, so session cookies are first-party).
+import * as PZ from './puzzle.js';
 import { json, bad, body, HttpError, now } from './lib.js';
 import { ensureSchema } from './schema.js';
 import * as A from './auth.js';
@@ -41,6 +42,8 @@ export default {
       if (p === '/api/account/chesscom' && m === 'POST') return await A.setChesscom(req, env);
       if (p === '/api/me/profile' && m === 'POST') return await PR.setProfile(req, env);
       if (p === '/api/me/avatar' && m === 'POST') return await PR.setAvatar(req, env);
+      if (p === '/api/puzzle/result' && m === 'POST') return await PZ.puzzleResult(req, env);
+      if (p === '/api/puzzle/seen') return await PZ.puzzleSeen(req, env);
       if (p === '/api/game/new' && m === 'POST') return await newGame(req, env);
       let x;
       if ((x = p.match(/^\/api\/game\/([A-Za-z0-9_-]{16})\/ws$/))) return await gameSocket(req, env, x[1]);
@@ -132,11 +135,12 @@ async function leaderboard(req, env, url, ctx) {
 async function profile(req, env, name) {
   const u = await env.DB.prepare('SELECT id, name, flair, role, marked, closed, chesscom, created_at, bio, country, avatar_v, last_seen FROM users WHERE name_lc = ?').bind(name.toLowerCase()).first();
   if (!u || u.closed) return bad('No such player', 404);
-  const [r, g, a, t] = await Promise.all([
+  const [r, g, a, pz, t] = await Promise.all([
     env.DB.prepare('SELECT pool, r, rd, games, peak FROM ratings WHERE user_id = ?').bind(u.id).all(),
     env.DB.prepare("SELECT id, pool, tc, colour, bot_r, result, reason, rated, r_before, r_after, created_at, CASE WHEN moves IS NULL OR moves = '' THEN 0 ELSE LENGTH(moves) - LENGTH(REPLACE(moves, ' ', '')) + 1 END AS plies FROM games WHERE user_id = ? AND void = 0 ORDER BY created_at DESC LIMIT 60").bind(u.id).all(),
     env.DB.prepare('SELECT COUNT(*) AS n FROM activity WHERE user_id = ?').bind(u.id).first(),
+    PZ.puzzleRating(env, u.id),
     env.DB.prepare("SELECT COUNT(*) AS n, SUM(result = 'win') AS w, SUM(result = 'draw') AS d, SUM(result = 'loss') AS l, SUM(result = 'win' AND reason = 'Bot flagged') AS tw FROM games WHERE user_id = ? AND void = 0").bind(u.id).first(),
   ]);
-  return json({ name: u.name, flair: u.flair, role: u.role === 'user' ? null : u.role, marked: !!u.marked, chesscom: u.chesscom, since: u.created_at, bio: u.bio || '', country: u.country, avatar: u.avatar_v || null, seen: u.last_seen || null, ratings: r.results, games: g.results, daysPlayed: a.n, record: { n: t.n || 0, w: t.w || 0, d: t.d || 0, l: t.l || 0, timeWins: t.tw || 0 } });
+  return json({ name: u.name, flair: u.flair, role: u.role === 'user' ? null : u.role, marked: !!u.marked, chesscom: u.chesscom, since: u.created_at, bio: u.bio || '', country: u.country, avatar: u.avatar_v || null, seen: u.last_seen || null, ratings: r.results, games: g.results, daysPlayed: a.n, puzzle: pz.n ? pz : null, record: { n: t.n || 0, w: t.w || 0, d: t.d || 0, l: t.l || 0, timeWins: t.tw || 0 } });
 }

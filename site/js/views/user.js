@@ -78,7 +78,7 @@ export async function render(root, name) {
         h('p', { class: 'meta' }, h('span', null, 'Joined ' + joined), p.seen ? h('span', null, ago(p.seen)) : null,
           p.chesscom ? h('span', null, 'chess.com ', h('a', { href: 'https://www.chess.com/member/' + encodeURIComponent(p.chesscom), target: '_blank', rel: 'noopener nofollow' }, p.chesscom)) : null)),
       h('div', { class: 'member-actions' }, mine ? h('a', { class: 'button button-empty', href: '/settings/profile' }, 'Edit profile') : null, report)),
-    h('section', { class: 'box member-stats' }, stat(R.n, 'Games'), h('div', { class: 'pstat wide' }, wdl), stat(R.timeWins || 0, 'Wins on time'), stat(p.daysPlayed, 'Days played')),
+    h('section', { class: 'box member-stats' }, stat(R.n, 'Games'), h('div', { class: 'pstat wide' }, wdl), stat(R.timeWins || 0, 'Wins on time'), p.puzzle ? stat(p.puzzle.r, 'Puzzle rating') : stat(p.daysPlayed, 'Days played')),
     h('section', { class: 'box' }, h('div', { class: 'card-head' }, h('h2', null, 'Game history'), chips),
       h('div', { class: 'tbl' }, h('table', { class: 'slist ghist' }, h('thead', null, h('tr', null, h('th', null, 'Time'), h('th', null, 'Players'), h('th', null, 'Result'), h('th', { class: 'num' }, 'Moves'), h('th', { class: 'num' }, 'Date'))), list)))));
 }

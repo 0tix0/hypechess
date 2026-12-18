@@ -3,6 +3,7 @@ import { h } from '../util.js';
 export const SECTIONS = {
   play: [],
   clone: [],
+  puzzles: [],
   train: [['train/daily', 'Daily 5'], ['train/fix', 'Blunders'], ['train/recap', 'Recaptures'], ['train/won', 'Won positions'], ['train/mates', 'Mates'], ['train/speedrun', 'Openings']],
   analysis: [['analysis', 'Overview'], ['analysis/games', 'Games']],
 };

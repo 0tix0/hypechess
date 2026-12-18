@@ -16,6 +16,7 @@ const ROUTES = {
   '': ['play', v('lobby')],
   'play/game': ['play', v('lobby', 'game')],
   'clone': ['clone', v('clone')],
+  'puzzles': ['puzzles', v('puzzles')],
   'play/rated': ['play', v('rated')],
   'play/replay': ['play', () => import('./views/convert.js').then(m => root => m.render(root, 'replay'))],
   'train': ['train', v('daily')],
@@ -46,7 +47,7 @@ const ROUTES = {
 // old links keep working
 const LEGACY = { '@': 'members', dash: 'analysis/insights', games: 'analysis/games', review: 'analysis/review', 'drills/fix': 'train/fix', 'drills/recap': 'train/recap', drills: 'train/fix',
   'convert/won': 'train/won', 'convert/mates': 'train/mates', convert: 'train/won', 'openings/tree': 'analysis/openings', 'openings/drill': 'train/speedrun', openings: 'analysis/openings', start: 'analysis', play: '', 'play/clone': 'clone' };
-const NAV = [['', 'Play', 'play'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis'], ['profile', 'Profile', 'profile']];
+const NAV = [['', 'Play', 'play'], ['puzzles', 'Puzzles', 'puzzles'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis'], ['profile', 'Profile', 'profile']];
 
 function header() {
   const tc = h('select', { class: 'select tc', 'aria-label': 'Time control filter for analysis', title: 'Which games Analysis and Train use' }, ...Object.entries(tcLabel).map(([val, t]) => h('option', { value: val }, t)));
@@ -94,7 +95,7 @@ async function openPlayer(main, name) {
   go('/analysis', true);
 }
 
-const CLEANUPS = ['landing', 'gameview', 'convert', 'openings', 'clone', 'lobby', 'drills', 'daily', 'rated', 'admin'];
+const CLEANUPS = ['landing', 'gameview', 'puzzles', 'convert', 'openings', 'clone', 'lobby', 'drills', 'daily', 'rated', 'admin'];
 let seq = 0;
 let userReady = Promise.resolve();
 // pages anyone can see; everything else asks visitors to sign up first

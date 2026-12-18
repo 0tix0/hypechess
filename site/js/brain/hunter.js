@@ -14,7 +14,7 @@
 import { Eng } from '../engine.js';
 import { Chess } from '../chesslib.js';
 import { wp as wpOf } from '../util.js';
-import { Maia, historyFens, softmax, score, clockBucket, uciOf } from './maia.js';
+import { Maia, historyFens, softmax, score, clockBucket, uciOf, sample } from './maia.js';
 import { moveFeatures, styled } from './features.js';
 import { posKey } from './persona.js';
 import { rng, choose } from '../shared/botcore.js';
@@ -121,4 +121,32 @@ export function huntSummary(whys, hasPersona) {
   if (!traps && !steer) return hasPersona ? '' : 'Tip: build your profile on the Clone page and the bots will aim at your own weak spots.';
   const parts = []; if (steer) parts.push(`steered into ${steer === 1 ? 'an opening' : steer + ' opening moves'} you score badly in`); if (traps) parts.push(`set ${traps} trap${traps > 1 ? 's' : ''} aimed at how you play`);
   return 'This bot ' + parts.join(' and ') + '.' + (hasPersona ? '' : ' (Using a typical player model: build your profile on the Clone page to make it personal.)');
+}
+
+// ---------- human-level bots (Beginner .. Expert) ----------
+// Below Master the move comes from the human model (Maia-3) set to the bot's level, so a Beginner
+// really hangs pieces and misses mates the way a weak player does, instead of an engine choosing
+// among sound moves. Speed is unchanged: the server still sets the think time.
+// temp > 1 spreads the choice over more human moves (more blunders); low clock makes weak bots panic.
+export const LEVELS = {
+  800: { elo: 800, temp: 1.35, panic: 0.45, steer: false, trap: 0 },
+  1200: { elo: 1200, temp: 1.08, panic: 0.3, steer: false, trap: 0 },
+  1600: { elo: 1600, temp: 1.0, panic: 0.15, steer: true, trap: 0 },
+  2000: { elo: 2000, temp: 0.85, panic: 0.1, steer: true, trap: 0.3 },
+};
+export const levelOf = R => { const ks = Object.keys(LEVELS).map(Number); if (R >= 2400) return null; return LEVELS[ks.reduce((a, b) => Math.abs(b - R) < Math.abs(a - R) ? b : a)]; };
+
+// o: {ch, botR, seed, ply, botLeft, base, user: {elo, persona, left, base}, budgetMs}
+export async function humanPick(o) {
+  const L = levelOf(o.botR), { ch } = o, r = rng(o.seed, o.ply, 7);
+  const moves = ch.moves({ verbose: true }), ucis = moves.map(uciOf);
+  if (moves.length === 1) return { uci: ucis[0], why: 'only move' };
+  // Expert sometimes plays the hunter's trap move instead of the plain human one
+  if (L.trap && r() < L.trap) { try { const p = await hunterPick({ ...o, strength: o.strength }); if (p && p.uci) return { ...p, why: 'trap: ' + p.why }; } catch (e) { /* fall through to the human move */ } }
+  const [res] = await Maia.run([{ hist: historyFens(ch), self: L.elo, oppo: o.user.elo || 1500, moves: ucis }]);
+  const b = clockBucket(o.botLeft ?? o.base, o.base);
+  const T = L.temp * (b >= 2 ? 1 + L.panic : 1);
+  const p = softmax(res.logits, T);
+  const i = sample(p, r, L.temp > 1 ? 1 : 0.97);
+  return { uci: ucis[i], why: `human ${L.elo}` + (b >= 2 ? ' (low clock)' : '') };
 }

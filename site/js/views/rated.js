@@ -13,7 +13,7 @@ import { moveSound, play, endSound } from '../sound.js';
 import { ME, POOL_NAME, POOL, loadMe } from '../account.js';
 import { markActivity } from '../streak.js';
 import { botName } from '../config.js';
-import { hunterPick, steerBook, huntSummary } from '../brain/hunter.js';
+import { hunterPick, steerBook, huntSummary, humanPick, levelOf } from '../brain/hunter.js';
 import { Maia } from '../brain/maia.js';
 import { loadPersona } from '../brain/persona.js';
 import { S } from '../data.js';
@@ -56,12 +56,14 @@ export async function render(root, id) {
     const played = ch.history({ verbose: true }).map(m => m.from + m.to + (m.promotion || ''));
     const legal = ch.moves({ verbose: true }).map(m => m.from + m.to + (m.promotion || '')).sort();
     const book = ply < strength.book ? await bookCandidates(played) : [];
-    let pick = book.length ? steerBook(ch, book, persona) : null;
+    const L = levelOf(G.botR);
+    let pick = book.length && (!L || L.steer) ? steerBook(ch, book, persona) : null;
     if (!pick && book.length) { const c = choose(G.seed, { ply, low: false, legal, book, lines: [], strength: { ...strength, slip: 0 } }); if (c.why === 'book') pick = { uci: c.uci, why: 'book' }; }
     if (!pick) {
       const pool = POOL[G.base], myR = ME.user && ME.user.ratings && ME.user.ratings[pool] ? ME.user.ratings[pool].r : 1500;
-      pick = await hunterPick({ ch, botR: G.botR, strength, budgetMs: budget - (now() - t0), seed: G.seed, ply,
-        user: { elo: persona ? persona.elo : myR, persona, left: clock.t.me, base: G.base } });
+      const o = { ch, botR: G.botR, strength, budgetMs: budget - (now() - t0), seed: G.seed, ply, botLeft: clock.left('op'), base: G.base,
+        user: { elo: persona ? persona.elo : myR, persona, left: clock.t.me, base: G.base } };
+      pick = L ? await humanPick(o) : await hunterPick(o);
     }
     if (!alive || ch.history().length !== ply) return;
     hunts.push(pick.why);

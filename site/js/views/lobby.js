@@ -69,7 +69,7 @@ export async function render(root) {
         h('p', { class: 'muted small', style: 'margin-top:12px' }, 'Opponent'), botCards,
         h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Colour'), seg,
         again ? h('div', { class: 'row', style: 'margin-top:14px' }, again) : null)),
-    h('div', { class: 'lobby-side' }, cloneBox, recentBox)));
+    h('div', { class: 'lobby-side' }, h('div', { class: 'box' }, h('h2', null, 'Puzzles'), h('p', { class: 'muted small' }, 'Rated puzzles picked for the mistakes you make.'), h('a', { class: 'button', href: '/puzzles' }, 'Solve puzzles')), cloneBox, recentBox)));
   if (!ME.user) { recent.replaceChildren(h('p', { class: 'muted' }, 'Sign in to keep your games.')); return; }
   try {
     const { api } = await import('../account.js'); const p = await api('/user/' + encodeURIComponent(ME.user.name));
