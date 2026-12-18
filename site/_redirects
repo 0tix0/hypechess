@@ -21,3 +21,9 @@
 /admin         /  200
 /admin/*       /  200
 /u/*           /  200
+/puzzles       /  200
+/puzzles/*     /  200
+/clone         /  200
+/clone/*       /  200
+/settings/*    /  200
+/game/*        /  200
