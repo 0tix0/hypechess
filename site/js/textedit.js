@@ -8,12 +8,14 @@ import { ME, api } from './account.js';
 
 const MAP = new Map();             // original (trimmed) → replacement
 const ORIG = new WeakMap();        // text node → its original text
+// numbers, times and scores change by themselves (ratings, clocks), so they are never editable
+const DATA = /^[\d\s:.,+\-−%/·?()]+$/;
 const SKIP = 'script, style, textarea, input, select, cg-container, cg-board, svg, .te-pop, .te-bar, [contenteditable=true], .no-edit, .moves, .pgnline';
 let styleEl = null, editing = false, observer = null;
 
 function swapNode(n) {
   const p = n.parentElement; if (!p || p.closest(SKIP)) return;
-  const t = n.nodeValue.trim(); if (!t || t.length > 800) return;
+  const t = n.nodeValue.trim(); if (!t || t.length > 800 || DATA.test(t)) return;
   // the page itself may change a text later (a clock, a name): then that new text is the original
   let o = ORIG.get(n);
   if (o == null || (t !== o && t !== MAP.get(o))) { o = t; ORIG.set(n, o); }
@@ -64,6 +66,7 @@ export function editButton() {
     const field = e.target.closest('input[placeholder], textarea[placeholder]');
     if (field) { const o = field.dataset.ph0 || field.getAttribute('placeholder'); field.dataset.ph0 = o; return pop(field, 'ph:' + o, field.getAttribute('placeholder'), o); }
     const node = textAt(e.clientX, e.clientY, e.target); if (!node) return toast('No editable text there', 'bad');
+    if (DATA.test(node.nodeValue.trim())) return toast('Numbers and times update by themselves, so they can\'t be edited', 'bad');
     const o = ORIG.get(node) ?? node.nodeValue.trim(); ORIG.set(node, o);
     pop(node.parentElement, o, node.nodeValue.trim(), o);
   }, true);
