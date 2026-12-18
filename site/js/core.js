@@ -78,11 +78,11 @@ export function coreStats(G, pairs, evals, openings) {
 export function fixes(C) {
   if (!C) return [];
   const f = [];
-  if (C.blunders != null) f.push({ w: C.blunders / 1.2, t: `${C.blunders.toFixed(1)} blunders a game`, a: 'Train your own blunders', go: '#/train/fix' });
-  if (C.flagLoss != null) f.push({ w: (C.flagLoss - 25) / 10, t: `${Math.round(C.flagLoss)}% of your losses are on time`, a: 'Play faster in won positions', go: '#/train/won' });
-  if (C.conversion != null) f.push({ w: (80 - C.conversion) / 10, t: `You win ${Math.round(C.conversion)}% of winning positions`, a: 'Practise converting', go: '#/train/won' });
-  if (C.openingTime != null && C.oppOpeningTime != null) f.push({ w: (C.openingTime - C.oppOpeningTime) / 0.8, t: `First 10 moves: ${C.openingTime.toFixed(1)}s (opponents ${C.oppOpeningTime.toFixed(1)}s)`, a: 'Speed up your openings', go: '#/train/speedrun' });
-  if (C.tilt != null) f.push({ w: -C.tilt / 4, t: `Right after a loss you score ${C.tilt > 0 ? '+' : ''}${Math.round(C.tilt)} points vs usual`, a: C.tilt < -5 ? 'Take a short break after losses' : 'You handle losses well', go: '#/analysis/insights' });
-  if (C.premoveAcc != null) f.push({ w: (92 - C.premoveAcc) / 3, t: `${Math.round(100 - C.premoveAcc)}% of your premoves are mistakes`, a: 'Check the last move before premoving', go: '#/train/recap' });
+  if (C.blunders != null) f.push({ w: C.blunders / 1.2, t: `${C.blunders.toFixed(1)} blunders a game`, a: 'Train your own blunders', go: '/train/fix' });
+  if (C.flagLoss != null) f.push({ w: (C.flagLoss - 25) / 10, t: `${Math.round(C.flagLoss)}% of your losses are on time`, a: 'Play faster in won positions', go: '/train/won' });
+  if (C.conversion != null) f.push({ w: (80 - C.conversion) / 10, t: `You win ${Math.round(C.conversion)}% of winning positions`, a: 'Practise converting', go: '/train/won' });
+  if (C.openingTime != null && C.oppOpeningTime != null) f.push({ w: (C.openingTime - C.oppOpeningTime) / 0.8, t: `First 10 moves: ${C.openingTime.toFixed(1)}s (opponents ${C.oppOpeningTime.toFixed(1)}s)`, a: 'Speed up your openings', go: '/train/speedrun' });
+  if (C.tilt != null) f.push({ w: -C.tilt / 4, t: `Right after a loss you score ${C.tilt > 0 ? '+' : ''}${Math.round(C.tilt)} points vs usual`, a: C.tilt < -5 ? 'Take a short break after losses' : 'You handle losses well', go: '/analysis/insights' });
+  if (C.premoveAcc != null) f.push({ w: (92 - C.premoveAcc) / 3, t: `${Math.round(100 - C.premoveAcc)}% of your premoves are mistakes`, a: 'Check the last move before premoving', go: '/train/recap' });
   return f.filter(x => x.w > 0).sort((a, b) => b.w - a.w).slice(0, 3);
 }

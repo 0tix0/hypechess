@@ -1,5 +1,5 @@
 // hypechess — reflex drills built from your own analysed games (AGPL-3.0-or-later)
-import { h, fx, now, shuffle, kv, toast, link, rnd, prefs, wp } from '../util.js';
+import { h, fx, now, shuffle, kv, toast, link, rnd, prefs, wp, go } from '../util.js';
 import { S, key } from '../data.js';
 import { pairs, empty, progressLine } from '../ctx.js';
 import { Chess, hanging, destSafe, dests, TAG } from '../chesslib.js';
@@ -49,7 +49,7 @@ export async function render(root, mode = 'fix') {
   cg = makeBoard(boardEl, { viewOnly: false, movable: { color: undefined } });
   const info = MODES.find(x => x[0] === mode);
   const n = { fix: B.fix.length, recap: B.recap.length }[mode];
-  if (!n) { side.replaceChildren(h('h2', null, info[1]), h('p', null, 'Not enough engine-analysed games yet. Open Overview: the newest games analyse automatically (about 3 seconds each). 30+ analysed games gives a good set.'), h('a', { class: 'button', href: '#/' }, 'Analyse games')); return; }
+  if (!n) { side.replaceChildren(h('h2', null, info[1]), h('p', null, 'Not enough engine-analysed games yet. Open Overview: the newest games analyse automatically (about 3 seconds each). 30+ analysed games gives a good set.'), h('a', { class: 'button', href: '/' }, 'Analyse games')); return; }
   side.replaceChildren(h('h2', null, info[1]), h('p', null, info[2]), h('p', { class: 'muted small' }, `${n} positions from your own games.`));
   ({ fix: runFix, recap: runRecap })[mode](side, B);
 }
@@ -104,7 +104,7 @@ function runScan(side, B) {
     } });
 }
 let onSpace = null;
-addEventListener('keydown', e => { if (e.code === 'Space' && onSpace && location.hash.startsWith('#/drills/scan')) { e.preventDefault(); onSpace(); } });
+addEventListener('keydown', e => { if (e.code === 'Space' && onSpace && location.pathname.startsWith('/drills/scan')) { e.preventDefault(); onSpace(); } });
 
 // ---- safe squares ----
 function runSafe(side, B) {
@@ -142,7 +142,7 @@ function runRecap(side, B) {
     } });
 }
 let onKey = null;
-addEventListener('keydown', e => { if (onKey && location.hash.startsWith('#/train/recap')) onKey(e.key.toLowerCase()); });
+addEventListener('keydown', e => { if (onKey && location.pathname.startsWith('/train/recap')) onKey(e.key.toLowerCase()); });
 
 // ---- punish deck (Leitner spaced repetition) ----
 const GAP = [0, 10 * 60e3, 24 * 3600e3, 3 * 24 * 3600e3, 7 * 24 * 3600e3, 21 * 24 * 3600e3];
@@ -180,12 +180,12 @@ async function runDeck(side, B) {
   next();
 }
 let onSpaceDeck = null;
-addEventListener('keydown', e => { if (e.code === 'Space' && onSpaceDeck && location.hash.startsWith('#/drills/deck')) { e.preventDefault(); onSpaceDeck(); } });
+addEventListener('keydown', e => { if (e.code === 'Space' && onSpaceDeck && location.pathname.startsWith('/drills/deck')) { e.preventDefault(); onSpaceDeck(); } });
 
 // ---- fix your blunders: play a real move, the engine judges it, Leitner spaced repetition ----
 const toWp = r => { const t = r && r.top; if (!t) return null; return t.mate != null ? (t.mate > 0 ? 1 : 0) : wp(t.cp); };
 let onSpaceFix = null;
-addEventListener('keydown', e => { if (e.code === 'Space' && onSpaceFix && location.hash.startsWith('#/train/fix')) { e.preventDefault(); onSpaceFix(); } });
+addEventListener('keydown', e => { if (e.code === 'Space' && onSpaceFix && location.pathname.startsWith('/train/fix')) { e.preventDefault(); onSpaceFix(); } });
 async function runFix(side, B) {
   Eng.init();
   const sk = 'fix:' + key(); const st = await kv.get(sk, {});

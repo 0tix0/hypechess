@@ -1,6 +1,6 @@
 import { CFG } from '../config.js';
 // hypechess — forgot password and set a new one (AGPL-3.0-or-later)
-import { h, toast } from '../util.js';
+import { h, toast, go } from '../util.js';
 import { forgotPassword, resetPassword } from '../account.js';
 
 export function forgot(root) {
@@ -15,7 +15,7 @@ export function forgot(root) {
   };
   root.replaceChildren(h('div', { class: 'box auth' }, h('h1', null, 'Forgot password'),
     h('p', { class: 'muted small' }, 'We email a link to the address on your account. No email on your account? Sign in with Lichess or ask on Discord @benthecreatord.'),
-    form, h('p', { class: 'small' }, h('a', { href: '#/login' }, 'Back to sign in'))));
+    form, h('p', { class: 'small' }, h('a', { href: '/login' }, 'Back to sign in'))));
   who.focus();
 }
 export function render(root, token) {
@@ -29,7 +29,7 @@ export function render(root, token) {
     const MIN = CFG.v.accounts.minPassword; if (pw.value.length < MIN) { msg.textContent = `Use at least ${MIN} characters.`; return; }
     if (pw.value !== pw2.value) { msg.textContent = 'Passwords do not match.'; return; }
     go.disabled = true; go.textContent = 'Saving…';
-    try { await resetPassword(token || '', pw.value); toast('Password changed. You are signed in.', 'ok'); history.replaceState(null, '', '#/'); location.hash = '#/'; }
+    try { await resetPassword(token || '', pw.value); toast('Password changed. You are signed in.', 'ok'); go('/', true); }
     catch (err) { msg.textContent = err.message; go.disabled = false; go.textContent = 'Set new password'; }
   };
   root.replaceChildren(h('div', { class: 'box auth' }, h('h1', null, 'New password'), form));

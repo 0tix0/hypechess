@@ -1,0 +1,23 @@
+# hypechess app pages: serve the single-page app for these addresses (status 200 = rewrite, the URL stays)
+/play          /index.html  200
+/play/*        /index.html  200
+/train         /index.html  200
+/train/*       /index.html  200
+/analysis      /index.html  200
+/analysis/*    /index.html  200
+/members       /index.html  200
+/members/*     /index.html  200
+/players       /index.html  200
+/profile       /index.html  200
+/settings      /index.html  200
+/playbook      /index.html  200
+/about         /index.html  200
+/login         /index.html  200
+/login/*       /index.html  200
+/signup        /index.html  200
+/forgot        /index.html  200
+/reset         /index.html  200
+/reset/*       /index.html  200
+/admin         /index.html  200
+/admin/*       /index.html  200
+/u/*           /index.html  200

@@ -1,0 +1,23 @@
+/* hypechess — static pages (Learn, Privacy, Terms) (AGPL-3.0-or-later) */
+.static-main { width: 100%; max-width: 1280px; margin: 0 auto; padding: 18px 12px; flex: 1; }
+.prose { max-width: 760px; margin: 0 auto; background: var(--box); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px 34px 30px; font-size: 16px; line-height: 1.7; color: var(--font); }
+.prose.wide { max-width: 1040px; }
+.prose h1 { font-size: 30px; line-height: 1.25; color: var(--clear); margin: 4px 0 10px; font-weight: 600; }
+.prose h2 { font-size: 21px; color: var(--clear); margin: 30px 0 8px; font-weight: 600; }
+.prose h3 { font-size: 17px; color: var(--clear); margin: 22px 0 6px; }
+.prose p, .prose ul, .prose ol, .prose table { margin: 0 0 14px; }
+.prose ul, .prose ol { padding-left: 24px; } .prose li { margin: 4px 0; }
+.prose a { color: var(--link); } .prose strong { color: var(--clear); font-weight: 600; }
+.prose .lead { font-size: 18px; color: var(--clear); opacity: .9; }
+.prose .crumbs { font-size: 13px; color: var(--dim); margin: 0; } .prose .crumbs a { color: var(--dim); }
+.prose table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.prose th, .prose td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.prose th { color: var(--clear); font-weight: 600; background: var(--box2); }
+.prose .cta { margin: 34px 0 10px; padding: 20px 22px; background: var(--box2); border-left: 4px solid var(--primary); border-radius: var(--radius); }
+.prose .cta h2 { margin-top: 0; }
+.prose .next { margin-top: 18px; font-size: 15px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin-top: 18px; }
+.card { display: block; padding: 16px 18px; background: var(--box2); border: 1px solid var(--line); border-radius: var(--radius); text-decoration: none; color: var(--font); transition: border-color .15s; }
+.card:hover { border-color: var(--primary); }
+.card h2 { font-size: 17px; margin: 0 0 6px; color: var(--clear); } .card p { font-size: 14px; margin: 0; line-height: 1.5; }
+@media (max-width: 700px) { .prose { padding: 20px 18px; font-size: 15.5px; } .prose h1 { font-size: 25px; } }

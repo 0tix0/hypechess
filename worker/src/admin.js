@@ -103,6 +103,7 @@ async function doAction(env, me, b, cfg) {
       await db.prepare('UPDATE users SET email = ?, email_lc = ? WHERE id = ?').bind(e || null, e ? e.toLowerCase() : null, u.id).run(); break; }
     case 'setchesscom': { const n = String(b.value || '').trim(); if (n && !/^[A-Za-z0-9_-]{3,25}$/.test(n)) return 'Bad chess.com username';
       await db.prepare('UPDATE users SET chesscom = ? WHERE id = ?').bind(n || null, u.id).run(); break; }
+    case 'clearprofile': before = null; await db.batch([db.prepare('UPDATE users SET bio = NULL, avatar_v = NULL WHERE id = ?').bind(u.id), db.prepare('DELETE FROM avatars WHERE user_id = ?').bind(u.id)]); break;
     case 'signout': await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id).run(); before = null; break;
     case 'delete': { if (!b.bulk && String(b.value || '').toLowerCase() !== u.name.toLowerCase()) return 'Type the username to confirm.';
       await db.batch(['sessions', 'ratings', 'activity', 'notes', 'auth_events', 'live_games'].map(t => db.prepare(`DELETE FROM ${t} WHERE ${t === 'notes' ? 'target_id' : 'user_id'} = ?`).bind(u.id)).concat([

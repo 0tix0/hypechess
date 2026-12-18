@@ -4,6 +4,7 @@ import { json, bad, body, HttpError, now } from './lib.js';
 import { ensureSchema } from './schema.js';
 import * as A from './auth.js';
 import * as M from './admin.js';
+import * as PR from './profile.js';
 import { getConfig, saveConfig } from './config.js';
 import { publicView } from '../../site/js/shared/config.js';
 import { G2 } from '../../site/js/shared/glicko2.js';
@@ -38,12 +39,15 @@ export default {
       if (p === '/api/account/export') return await A.exportData(req, env);
       if (p === '/api/account/delete' && m === 'POST') return await A.deleteAccount(req, env);
       if (p === '/api/account/chesscom' && m === 'POST') return await A.setChesscom(req, env);
+      if (p === '/api/me/profile' && m === 'POST') return await PR.setProfile(req, env);
+      if (p === '/api/me/avatar' && m === 'POST') return await PR.setAvatar(req, env);
       if (p === '/api/game/new' && m === 'POST') return await newGame(req, env);
       let x;
       if ((x = p.match(/^\/api\/game\/([A-Za-z0-9_-]{16})\/ws$/))) return await gameSocket(req, env, x[1]);
       if ((x = p.match(/^\/api\/game\/([A-Za-z0-9_-]{16})$/))) return await gameInfo(req, env, x[1]);
       if (p === '/api/leaderboard') return await leaderboard(req, env, url, ctx);
       if ((x = p.match(/^\/api\/user\/([A-Za-z0-9_-]{3,30})$/))) return await profile(req, env, x[1]);
+      if ((x = p.match(/^\/api\/avatar\/([A-Za-z0-9_-]{3,30})$/))) return await PR.serveAvatar(req, env, x[1]);
       if (p === '/api/report' && m === 'POST') { const s = await A.requireUser(req, env); return await M.report(req, env, s); }
       if (p === '/api/admin/overview') return await M.overview(req, env);
       if (p === '/api/admin/reports') return await M.reports(req, env, url);
@@ -126,12 +130,12 @@ async function leaderboard(req, env, url, ctx) {
   return res;
 }
 async function profile(req, env, name) {
-  const u = await env.DB.prepare('SELECT id, name, flair, role, marked, closed, chesscom, created_at FROM users WHERE name_lc = ?').bind(name.toLowerCase()).first();
+  const u = await env.DB.prepare('SELECT id, name, flair, role, marked, closed, chesscom, created_at, bio, country, avatar_v, last_seen FROM users WHERE name_lc = ?').bind(name.toLowerCase()).first();
   if (!u || u.closed) return bad('No such player', 404);
   const [r, g, a] = await Promise.all([
     env.DB.prepare('SELECT pool, r, rd, games, peak FROM ratings WHERE user_id = ?').bind(u.id).all(),
     env.DB.prepare('SELECT id, pool, tc, colour, bot_r, result, reason, rated, r_before, r_after, created_at FROM games WHERE user_id = ? AND void = 0 ORDER BY created_at DESC LIMIT 20').bind(u.id).all(),
     env.DB.prepare('SELECT COUNT(*) AS n FROM activity WHERE user_id = ?').bind(u.id).first(),
   ]);
-  return json({ name: u.name, flair: u.flair, role: u.role === 'user' ? null : u.role, marked: !!u.marked, chesscom: u.chesscom, since: u.created_at, ratings: r.results, games: g.results, daysPlayed: a.n });
+  return json({ name: u.name, flair: u.flair, role: u.role === 'user' ? null : u.role, marked: !!u.marked, chesscom: u.chesscom, since: u.created_at, bio: u.bio || '', country: u.country, avatar: u.avatar_v || null, seen: u.last_seen || null, ratings: r.results, games: g.results, daysPlayed: a.n });
 }

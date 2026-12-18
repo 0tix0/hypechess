@@ -1,7 +1,7 @@
 // hypechess — Daily 5: five positions from your own games, every day (AGPL-3.0-or-later)
 // Picks the cards that are due first (shared schedule with Train · Blunders), checks every move with
 // Stockfish (any good move counts), and keeps the streak alive when finished.
-import { h, fx, kv, now, toast, wp } from '../util.js';
+import { h, fx, kv, now, toast, wp, go } from '../util.js';
 import { S, key } from '../data.js';
 import { Chess, dests } from '../chesslib.js';
 import { makeBoard, col } from '../board.js';
@@ -31,7 +31,7 @@ export async function render(root) {
   if (!state.cards.length) {
     root.replaceChildren(h('div', { class: 'box empty' }, h('h2', null, 'No positions yet'),
       h('p', null, 'The Daily 5 is built from your own mistakes. Play a game vs a bot, or link your chess.com games.'),
-      h('div', { class: 'row', style: 'justify-content:center' }, h('a', { class: 'button', href: '#/' }, 'Play'), h('a', { class: 'button button-empty', href: '#/analysis' }, 'Link games'))));
+      h('div', { class: 'row', style: 'justify-content:center' }, h('a', { class: 'button', href: '/' }, 'Play'), h('a', { class: 'button button-empty', href: '/analysis' }, 'Link games'))));
     return;
   }
   Eng.init();
@@ -53,7 +53,7 @@ export async function render(root) {
     title.textContent = 'Daily 5 done'; t.textContent = ''; ctx.textContent = '';
     fb.className = 'fb good'; fb.textContent = `${ok}/${state.cards.length} solved · streak ${st.current}`;
     if (st.milestone) toast(`${st.milestone}-day streak!`, 'ok');
-    ctl.replaceChildren(h('a', { class: 'button', href: '#/' }, 'Play'), h('a', { class: 'button button-empty', href: '#/train/fix' }, 'More blunders'));
+    ctl.replaceChildren(h('a', { class: 'button', href: '/' }, 'Play'), h('a', { class: 'button button-empty', href: '/train/fix' }, 'More blunders'));
     drawDots();
   };
   const show = () => {

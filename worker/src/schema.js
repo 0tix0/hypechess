@@ -1,5 +1,5 @@
 // hypechess — database schema, applied by the Worker itself (idempotent) (AGPL-3.0-or-later)
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 const SQL = [
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)`,
   `CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, name_lc TEXT NOT NULL UNIQUE,
@@ -33,6 +33,10 @@ const V2 = [
   `ALTER TABLE mod_actions ADD COLUMN undone INTEGER NOT NULL DEFAULT 0`,
   `CREATE TABLE IF NOT EXISTS live_games (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, pool TEXT NOT NULL, tc INTEGER NOT NULL, bot_r INTEGER NOT NULL, rated INTEGER NOT NULL, started_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS flairs (id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL)`,
+  `ALTER TABLE users ADD COLUMN bio TEXT`,
+  `ALTER TABLE users ADD COLUMN country TEXT`,
+  `ALTER TABLE users ADD COLUMN avatar_v INTEGER`,
+  `CREATE TABLE IF NOT EXISTS avatars (user_id INTEGER PRIMARY KEY, mime TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS reset_tokens (hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)`,
 ];
 let ready = null;

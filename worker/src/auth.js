@@ -22,7 +22,7 @@ async function nameFree(db, n) { return !(await db.prepare('SELECT 1 FROM users 
 // ---- sessions ----
 export async function session(req, env) {
   const t = cookies(req)[SESSION]; if (!t || t.length > 100) return null;
-  const row = await env.DB.prepare(`SELECT u.id, u.name, u.role, u.flair, u.marked, u.closed, u.banned_until, u.ban_reason, u.last_seen, u.lichess_id, u.email, u.chesscom, s.expires_at, s.created_at AS s_created
+  const row = await env.DB.prepare(`SELECT u.id, u.name, u.role, u.flair, u.marked, u.closed, u.banned_until, u.ban_reason, u.last_seen, u.lichess_id, u.email, u.chesscom, u.avatar_v, u.bio, s.expires_at, s.created_at AS s_created
     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ?`).bind(await sha256(t)).first();
   if (!row || row.expires_at < now() || row.closed) return null;
   row.token = t; return row;
@@ -116,7 +116,7 @@ export async function changePassword(req, env) {
 
 // ---- Sign in with Lichess (OAuth2 + PKCE, no client secret, no scopes) ----
 export async function lichessStart(req, env) {
-  if (!(await getConfig(env)).accounts.lichessLogin) return new Response(null, { status: 302, headers: { location: env.ORIGIN + '/#/login?e=lichessoff' } });
+  if (!(await getConfig(env)).accounts.lichessLogin) return new Response(null, { status: 302, headers: { location: env.ORIGIN + '/login?e=lichessoff' } });
   const verifier = randomB64(32), state = randomB64(16);
   const challenge = b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   const k = await keys(env), payload = `${state}.${verifier}.${now()}`;
@@ -126,26 +126,26 @@ export async function lichessStart(req, env) {
   return new Response(null, { status: 302, headers: { location: u.toString(), 'set-cookie': `${OAUTH}=${encodeURIComponent(signed)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600` } });
 }
 export async function lichessCallback(req, env, url) {
-  const back = (hash, extra = {}) => new Response(null, { status: 302, headers: { location: env.ORIGIN + '/#/' + hash, 'set-cookie': `${OAUTH}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`, ...extra } });
+  const back = (hash, extra = {}) => new Response(null, { status: 302, headers: { location: env.ORIGIN + '/' + hash, 'set-cookie': `${OAUTH}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`, ...extra } });
   const raw = cookies(req)[OAUTH] || ''; const [state, verifier, t, sig] = raw.split('.');
   const k = await keys(env);
-  if (!state || !sig || !safeEqual(sig, await hmac(k.session, `oauth:${state}.${verifier}.${t}`)) || now() - +t > 600e3 || url.searchParams.get('state') !== state) return back('profile?e=oauth');
-  const code = url.searchParams.get('code'); if (!code) return back('profile?e=cancelled');
+  if (!state || !sig || !safeEqual(sig, await hmac(k.session, `oauth:${state}.${verifier}.${t}`)) || now() - +t > 600e3 || url.searchParams.get('state') !== state) return back('login?e=oauth');
+  const code = url.searchParams.get('code'); if (!code) return back('login?e=cancelled');
   const tok = await fetch('https://lichess.org/api/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: env.ORIGIN + '/api/auth/lichess/callback', client_id: 'hypechess' }) });
-  if (!tok.ok) return back('profile?e=lichess');
+  if (!tok.ok) return back('login?e=lichess');
   const { access_token } = await tok.json();
   const acc = await (await fetch('https://lichess.org/api/account', { headers: { authorization: 'Bearer ' + access_token } })).json();
   await fetch('https://lichess.org/api/token', { method: 'DELETE', headers: { authorization: 'Bearer ' + access_token } }).catch(() => {}); // we never need it again
-  if (!acc || !acc.id) return back('profile?e=lichess');
+  if (!acc || !acc.id) return back('login?e=lichess');
   const cur = await session(req, env);
   let u = await env.DB.prepare('SELECT id, closed FROM users WHERE lichess_id = ?').bind(acc.id).first();
-  if (u && u.closed) return back('profile?e=closed');
+  if (u && u.closed) return back('login?e=closed');
   if (!u && cur) { await env.DB.prepare('UPDATE users SET lichess_id = ? WHERE id = ?').bind(acc.id, cur.id).run(); return back('profile?linked=1'); }
   if (!u) {
     let name = acc.username;
     const cfg = await getConfig(env);
-    if (!cfg.accounts.signups) return back('profile?e=closedsignups');
+    if (!cfg.accounts.signups) return back('login?e=closedsignups');
     if (validName(name, env, cfg) || !(await nameFree(env.DB, name))) { for (let i = 2; i < 99; i++) { const c = (acc.username.slice(0, 16) + '_' + i); if (!validName(c, env, cfg) && await nameFree(env.DB, c)) { name = c; break; } } }
     await limit(env, 'signup:' + ipPrefix(req), cfg.safety.signupsPerIp, 86400);
     u = { id: await createUser(env, { name, lichessId: acc.id }) };
@@ -165,7 +165,7 @@ export async function me(req, env) {
   const R = await env.DB.prepare('SELECT pool, r, rd, vol, games, last_at, peak FROM ratings WHERE user_id = ?').bind(s.id).all();
   const ratings = {}; for (const r of R.results) ratings[r.pool] = r;
   for (const p of Object.keys(POOLS)) ratings[p] ||= { pool: p, r: cfg.accounts.startRating, rd: G2.rd, vol: G2.vol, games: 0 };
-  return json({ user: { name: s.name, role: s.role, flair: s.flair, lichess: !!s.lichess_id, email: !!s.email, chesscom: s.chesscom, marked: !!s.marked, ratings }, site });
+  return json({ user: { name: s.name, role: s.role, flair: s.flair, lichess: !!s.lichess_id, email: !!s.email, chesscom: s.chesscom, marked: !!s.marked, avatar: s.avatar_v || null, bio: s.bio || '', ratings }, site });
 }
 export async function exportData(req, env) {
   const s = await requireUser(req, env);
@@ -179,7 +179,8 @@ export async function deleteAccount(req, env) {
   if (String(b.confirm || '').toLowerCase() !== s.name.toLowerCase()) return bad('Type your username to confirm.');
   const anon = 'deleted-' + randomB64(4).toLowerCase().replace(/[^a-z0-9]/g, 'x');
   await env.DB.batch([
-    env.DB.prepare(`UPDATE users SET name = ?, name_lc = ?, email = NULL, email_lc = NULL, pw = NULL, salt_c = NULL, lichess_id = NULL, chesscom = NULL, flair = NULL, closed = 1 WHERE id = ?`).bind(anon, anon, s.id),
+    env.DB.prepare(`UPDATE users SET name = ?, name_lc = ?, email = NULL, email_lc = NULL, pw = NULL, salt_c = NULL, lichess_id = NULL, chesscom = NULL, flair = NULL, bio = NULL, country = NULL, avatar_v = NULL, closed = 1 WHERE id = ?`).bind(anon, anon, s.id),
+    env.DB.prepare('DELETE FROM avatars WHERE user_id = ?').bind(s.id),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(s.id),
     env.DB.prepare('DELETE FROM auth_events WHERE user_id = ?').bind(s.id),
   ]);
@@ -217,7 +218,7 @@ export async function forgot(req, env) {
     env.DB.prepare('DELETE FROM reset_tokens WHERE user_id = ? OR expires_at < ?').bind(u.id, now()),
     env.DB.prepare('INSERT INTO reset_tokens (hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(t), u.id, now() + 30 * 60e3),
   ]);
-  const link = `${env.ORIGIN}/#/reset/${t}`;
+  const link = `${env.ORIGIN}/reset/${t}`;
   await sendMail(env, u.email, 'Reset your hypechess password',
     `Hi ${u.name},\n\nReset your hypechess password here (valid for 30 minutes):\n${link}\n\nIf you did not ask for this, ignore this email.\n\nhypechess`,
     `<p>Hi ${u.name},</p><p><a href="${link}">Reset your hypechess password</a> (valid for 30 minutes).</p><p>If you did not ask for this, ignore this email.</p><p>hypechess</p>`,

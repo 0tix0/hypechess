@@ -1,7 +1,7 @@
 // hypechess — admin dashboard (admins and mods) (AGPL-3.0-or-later)
 // Queue · Users (bulk actions) · Player · Games (live and replay) · Site control · Flairs · Health · Audit log (undo)
 import { flairSrc } from '../config.js';
-import { h, fx, toast } from '../util.js';
+import { h, fx, toast, go } from '../util.js';
 import { api, ME, loadMe } from '../account.js';
 import { makeBoard, col } from '../board.js';
 import { Chess } from '../chesslib.js';
@@ -19,7 +19,7 @@ export async function render(root, tab = '', arg) {
   if (!ME.user || (ME.user.role !== 'admin' && ME.user.role !== 'mod')) { root.replaceChildren(h('div', { class: 'box empty' }, h('h2', null, 'Moderators only'))); return; }
   const isAdmin = ME.user.role === 'admin';
   const navTab = tab === 'game' ? 'games' : tab;
-  const nav = h('div', { class: 'tabs' }, ...TABS.filter(([k]) => isAdmin || !['site', 'flairs'].includes(k)).map(([k, t]) => h('a', { href: '#/admin' + (k ? '/' + k : ''), class: k === navTab ? 'active' : '' }, t)));
+  const nav = h('div', { class: 'tabs' }, ...TABS.filter(([k]) => isAdmin || !['site', 'flairs'].includes(k)).map(([k, t]) => h('a', { href: '/admin' + (k ? '/' + k : ''), class: k === navTab ? 'active' : '' }, t)));
   const body = h('div', { class: 'page admin' }, h('div', { class: 'box loading' }, h('p', null, 'Loading…')));
   root.replaceChildren(h('div', { class: 'page' }, nav, body));
   try {
@@ -44,10 +44,10 @@ async function queue(body) {
       reports.length ? h('div', { class: 'tbl' }, h('table', { class: 'slist' },
         h('thead', null, h('tr', null, ...['Score', 'Player', 'Why', 'Source', 'When', ''].map(x => h('th', null, x)))),
         h('tbody', null, ...reports.map(r => h('tr', null,
-          h('td', { class: 'num' }, fx(r.score, 1)), h('td', null, h('a', { href: '#/admin/player/' + encodeURIComponent(r.name) }, r.name), r.marked ? h('span', { class: 'bad' }, ' marked') : ''),
-          h('td', null, `${r.kind}: ${r.detail || ''} `, r.game_id ? h('a', { href: '#/admin/game/' + r.game_id }, 'game') : ''), h('td', null, r.source), h('td', null, when(r.created_at)),
+          h('td', { class: 'num' }, fx(r.score, 1)), h('td', null, h('a', { href: '/admin/player/' + encodeURIComponent(r.name) }, r.name), r.marked ? h('span', { class: 'bad' }, ' marked') : ''),
+          h('td', null, `${r.kind}: ${r.detail || ''} `, r.game_id ? h('a', { href: '/admin/game/' + r.game_id }, 'game') : ''), h('td', null, r.source), h('td', null, when(r.created_at)),
           h('td', null, h('div', { class: 'adm-actions' },
-            h('a', { class: 'button small', href: '#/admin/player/' + encodeURIComponent(r.name) }, 'Review'),
+            h('a', { class: 'button small', href: '/admin/player/' + encodeURIComponent(r.name) }, 'Review'),
             h('button', { class: 'button small button-empty', onclick: async () => { if (await act(null, 'dismiss', { report: r.id, reason: 'dismissed' })) queue(body); } }, 'Dismiss')))))))) :
         h('p', { class: 'muted' }, 'Nothing to review.')));
 }
@@ -77,7 +77,7 @@ async function usersTab(body, _a, isAdmin) {
     list.replaceChildren(h('table', { class: 'slist' }, h('thead', null, h('tr', null, h('th', null, all), ...['Player', 'Role', 'Status', 'Hyperbullet', 'Bullet', 'Games', 'Joined'].map(x => h('th', null, x)))),
       h('tbody', null, ...users.map(u => h('tr', null,
         h('td', null, h('input', { type: 'checkbox', dataset: { n: u.name }, onchange: e => { e.target.checked ? sel.add(u.name) : sel.delete(u.name); sync(); } })),
-        h('td', null, h('a', { href: '#/admin/player/' + encodeURIComponent(u.name) }, u.flair ? h('img', { class: 'flair', src: flairSrc(u.flair), alt: '' }) : '', ' ', u.name)), h('td', null, u.role),
+        h('td', null, h('a', { href: '/admin/player/' + encodeURIComponent(u.name) }, u.flair ? h('img', { class: 'flair', src: flairSrc(u.flair), alt: '' }) : '', ' ', u.name)), h('td', null, u.role),
         h('td', { class: u.banned_until || u.marked || u.closed ? 'bad' : '' }, [u.banned_until ? 'banned' : '', u.marked ? 'marked' : '', u.closed ? 'closed' : ''].filter(Boolean).join(', ') || 'ok'),
         h('td', { class: 'num' }, u.hyper ? Math.round(u.hyper) : '—'), h('td', { class: 'num' }, u.bullet ? Math.round(u.bullet) : '—'), h('td', { class: 'num' }, u.games), h('td', null, when(u.created_at)))))));
     sync();
@@ -89,7 +89,7 @@ async function usersTab(body, _a, isAdmin) {
 // ---------- Player ----------
 async function player(body, name, isAdmin) {
   const inp = h('input', { class: 'input', placeholder: 'Username', value: name || '' });
-  const search = h('form', { class: 'row', onsubmit: e => { e.preventDefault(); if (inp.value.trim()) location.hash = '#/admin/player/' + encodeURIComponent(inp.value.trim()); } }, inp, h('button', { class: 'button', type: 'submit' }, 'Open'));
+  const search = h('form', { class: 'row', onsubmit: e => { e.preventDefault(); if (inp.value.trim()) go('/admin/player/' + encodeURIComponent(inp.value.trim())); } }, inp, h('button', { class: 'button', type: 'submit' }, 'Open'));
   if (!name) { body.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Find a player'), search)); return; }
   const d = await api('/admin/user/' + encodeURIComponent(name)), u = d.user;
   const refresh = () => player(body, name, isAdmin);
@@ -102,41 +102,41 @@ async function player(body, name, isAdmin) {
     h('div', { class: 'box' }, search),
     h('div', { class: 'box' }, h('h1', null, u.flair ? h('img', { class: 'flair', src: flairSrc(u.flair), alt: '' }) : '', ' ', u.name, ' ', h('span', { class: 'muted small' }, `${u.role}${u.marked ? ' · marked' : ''}${u.closed ? ' · closed' : ''}${u.banned_until ? ' · banned' + (u.banned_until === -1 ? '' : ' until ' + new Date(u.banned_until).toLocaleDateString('en-GB')) : ''}`)),
       u.ban_reason ? h('p', { class: 'alert' }, 'Ban reason: ' + u.ban_reason) : null,
-      h('p', { class: 'muted small' }, `Joined ${when(u.created_at)} · ${u.lichess_id ? 'Lichess ' + u.lichess_id : 'password account'} · email ${u.email || 'none'} · chess.com ${u.chesscom || 'none'} · `, h('a', { href: '#/@/' + encodeURIComponent(u.name) }, 'public profile')),
+      h('p', { class: 'muted small' }, `Joined ${when(u.created_at)} · ${u.lichess_id ? 'Lichess ' + u.lichess_id : 'password account'} · email ${u.email || 'none'} · chess.com ${u.chesscom || 'none'} · `, h('a', { href: '/members/' + encodeURIComponent(u.name) }, 'public profile')),
       h('div', { class: 'kpis' }, ...d.ratings.map(r => k(r.pool === 'hyper' ? 'Hyperbullet' : 'Bullet', Math.round(r.r), '', `RD ${Math.round(r.rd)} · ${r.games} games`)),
         k('Move time', thinks.length ? Math.round(mean) + ' ms' : '—', '', thinks.length ? `spread ${(sd / (mean || 1)).toFixed(2)} (humans > 0.5)` : '')),
       h('h3', null, 'Moderation'),
       h('div', { class: 'adm-actions' }, A('Note', 'note'), A('Warn', 'warn'), u.marked ? A('Unmark', 'unmark') : A('Mark (fair play)', 'mark', 'button-red'),
         u.banned_until ? A('Unban', 'unban') : h('button', { class: 'button small button-red', onclick: async () => { const dd = prompt('Ban for how many days? 0 = permanent', '7'); if (dd === null) return; if (await act(u.name, 'ban', { value: +dd })) refresh(); } }, 'Ban'),
-        A('Sign out everywhere', 'signout'), A('Reset ratings', 'reset', 'button-red'),
+        A('Sign out everywhere', 'signout'), A('Remove picture and bio', 'clearprofile'), A('Reset ratings', 'reset', 'button-red'),
         isAdmin ? h('button', { class: 'button small button-red', onclick: async () => { if (!confirm('Block every network this player used?')) return; if (await act(u.name, 'ipban')) refresh(); } }, 'Ban network') : ''),
       isAdmin ? h('h3', null, 'Edit') : null,
       isAdmin ? h('div', { class: 'adm-actions' },
-        ask('Rename', 'rename', 'New username', u.name, v => { location.hash = '#/admin/player/' + encodeURIComponent(v); }),
+        ask('Rename', 'rename', 'New username', u.name, v => { go('/admin/player/' + encodeURIComponent(v)); }),
         ask('Email', 'setemail', 'Email (empty to remove)', u.email || ''), ask('chess.com', 'setchesscom', 'chess.com username (empty to remove)', u.chesscom || ''),
         h('button', { class: 'button small button-empty', onclick: async () => { const pool = prompt('Pool: hyper or bullet', 'hyper'); if (!pool) return; const v = prompt('New rating', '1500'); if (!v) return; if (await act(u.name, 'setrating', { pool, value: +v })) refresh(); } }, 'Set rating'),
         ask('Flair', 'flair', 'Flair id (founder, mod or an uploaded one; empty removes)', u.flair || ''),
         A(u.role === 'mod' ? 'Remove mod' : 'Make mod', 'role', 'button-empty', { value: u.role === 'mod' ? 'user' : 'mod' }),
         u.closed ? A('Reopen', 'reopen') : A('Close account', 'close', 'button-red'),
-        h('button', { class: 'button small button-red', onclick: async () => { const c = prompt(`Delete ${u.name} and all their games forever? Type the username to confirm.`); if (!c) return; if (await act(u.name, 'delete', { value: c })) location.hash = '#/admin/users'; } }, 'Delete forever')) : null),
+        h('button', { class: 'button small button-red', onclick: async () => { const c = prompt(`Delete ${u.name} and all their games forever? Type the username to confirm.`); if (!c) return; if (await act(u.name, 'delete', { value: c })) go('/admin/users'); } }, 'Delete forever')) : null),
     h('div', { class: 'cols' },
       h('div', null,
         h('div', { class: 'box' }, h('h2', null, 'Move times'), h('div', { class: 'hist', title: '0–100 ms … 3 s+' }, ...counts.map(c => h('i', { style: `height:${(100 * c) / mx}%` }))), h('p', { class: 'muted small' }, '0.1s bins up to 3s+. A narrow spike with high accuracy is suspicious.')),
         h('div', { class: 'box' }, h('h2', null, 'Games'), h('div', { class: 'tbl' }, h('table', { class: 'slist' }, h('tbody', null, ...d.games.map(g => h('tr', null,
-          h('td', null, h('a', { href: '#/admin/game/' + g.id }, when(g.created_at))), h('td', null, `Bot ${g.bot_r} · ${TC[g.tc] || g.tc}`),
+          h('td', null, h('a', { href: '/admin/game/' + g.id }, when(g.created_at))), h('td', null, `Bot ${g.bot_r} · ${TC[g.tc] || g.tc}`),
           h('td', { class: g.result === 'win' ? 'good' : g.result === 'loss' ? 'bad' : '' }, g.result), h('td', { class: 'num' }, g.rated ? `${Math.round(g.r_before)}→${Math.round(g.r_after)}` : 'casual'),
           h('td', null, g.void ? 'void' : h('button', { class: 'button small button-empty', onclick: async () => { if (await act(u.name, 'void', { game: g.id })) refresh(); } }, 'Void'))))))))),
       h('div', null,
         h('div', { class: 'box' }, h('h2', null, 'Reports'), d.reports.length ? d.reports.map(r => h('p', null, h('b', null, r.kind), ` ${r.detail || ''} `, h('span', { class: 'muted small' }, `${r.source} · ${when(r.created_at)} · ${r.status}`))) : h('p', { class: 'muted' }, 'None.')),
         d.bannedNetworks && d.bannedNetworks.length ? h('div', { class: 'box' }, h('h2', null, 'Blocked networks'), ...d.bannedNetworks.map(n => h('p', null, n, ' ', h('button', { class: 'button small button-empty', onclick: async () => { if (await act(null, 'unipban', { value: n })) refresh(); } }, 'Unblock')))) : null,
-        h('div', { class: 'box' }, h('h2', null, 'Same network'), d.linked.length ? h('div', { class: 'chips' }, ...d.linked.map(l => h('a', { class: 'chip', href: '#/admin/player/' + encodeURIComponent(l.name) }, l.name + (l.marked ? ' (marked)' : '')))) : h('p', { class: 'muted' }, 'No other accounts.')),
+        h('div', { class: 'box' }, h('h2', null, 'Same network'), d.linked.length ? h('div', { class: 'chips' }, ...d.linked.map(l => h('a', { class: 'chip', href: '/admin/player/' + encodeURIComponent(l.name) }, l.name + (l.marked ? ' (marked)' : '')))) : h('p', { class: 'muted' }, 'No other accounts.')),
         h('div', { class: 'box' }, h('h2', null, 'Notes and actions'), ...d.notes.map(n => h('p', null, n.text, h('span', { class: 'muted small' }, ` · ${n.by}, ${when(n.at)}`))), ...d.actions.map(a => h('p', { class: 'small' }, h('b', null, a.action), ` ${a.reason || ''} `, h('span', { class: 'muted' }, `· ${a.by}, ${when(a.at)}`)))))));
 }
 
 // ---------- Games: live list and recent games ----------
 async function gamesTab(body) {
   const live = h('div'), recent = h('div');
-  const row = (g, isLive) => h('tr', { class: 'clickable', onclick: () => { location.hash = '#/admin/game/' + g.id; } },
+  const row = (g, isLive) => h('tr', { class: 'clickable', onclick: () => { go('/admin/game/' + g.id); } },
     h('td', null, g.name), h('td', null, `Bot ${g.bot_r} · ${TC[g.tc] || g.tc}`), h('td', null, g.rated ? 'rated' : 'casual'),
     h('td', null, isLive ? 'started ' + when(g.started_at) : `${g.result}${g.reason ? ' · ' + g.reason : ''}${g.void ? ' · void' : ''}`), h('td', null, isLive ? '' : when(g.created_at)));
   const load = async () => {

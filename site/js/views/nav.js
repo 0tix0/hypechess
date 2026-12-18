@@ -6,5 +6,5 @@ export const SECTIONS = {
   analysis: [['analysis', 'Overview'], ['analysis/games', 'Games'], ['analysis/insights', 'Insights'], ['analysis/openings', 'Openings']],
 };
 export function tabs(section, active) {
-  return h('div', { class: 'tabs', role: 'tablist' }, ...SECTIONS[section].map(([k, t]) => h('a', { href: '#/' + k, class: k === active ? 'active' : '', role: 'tab', 'aria-selected': k === active ? 'true' : 'false' }, t)));
+  return h('div', { class: 'tabs', role: 'tablist' }, ...SECTIONS[section].map(([k, t]) => h('a', { href: '/' + k, class: k === active ? 'active' : '', role: 'tab', 'aria-selected': k === active ? 'true' : 'false' }, t)));
 }

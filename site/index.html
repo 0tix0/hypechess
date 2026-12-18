@@ -2,31 +2,71 @@
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
+<base href="/">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>hypechess · bullet chess</title>
+<title>hypechess · free bullet chess: play, train, analyse</title>
 <meta name="description" content="hypechess: free bullet and hyperbullet chess. Play 15s, 30s, 1+0 and 2+0 against human-like bots, analyse your chess.com and Lichess games with clock-aware accuracy, and train on your own blunders.">
 <meta name="theme-color" content="#22201d">
-<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="canonical" href="https://hypechess.pages.dev/">
+<meta property="og:title" content="hypechess · free bullet chess"><meta property="og:description" content="Play 15-second to 2-minute chess against human-like bots that target your weaknesses, clone any player, and train on your own blunders. Free."><meta property="og:type" content="website">
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.base.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.brown.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.cburnett.css">
-<link rel="stylesheet" href="css/app.css">
-<link rel="stylesheet" href="css/themes.css">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/themes.css">
   <!-- Google AdSense (site verification and ads) -->
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7909574345368664"
      crossorigin="anonymous"></script>
 </head>
 <body>
-<main id="main"><div class="box loading"><p>Loading…</p></div></main>
+<main id="main">
+<div class="landing" id="landing">
+  <section class="hero">
+    <div>
+      <h1>Bullet chess that trains you while you play.</h1>
+      <p class="lead">Play 15-second to 2-minute games against bots that learn your weaknesses and aim at them. Clone any chess.com player and play their style. Turn your own blunders into training. Free.</p>
+      <div class="row"><a class="button big" href="/signup">Sign up, it's free</a><a class="button big button-empty" href="/login">Log in</a></div>
+      <p class="stats-line">Hyperbullet 15s and 30s · Bullet 1+0 and 2+0 · Glicko-2 ratings and leaderboards</p>
+    </div>
+    <div class="board-art" role="img" aria-label="A chessboard in the middle of a game"><i style="background-image:url(/piece/cburnett/bR.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bB.svg)"></i><i style="background-image:url(/piece/cburnett/bQ.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bR.svg)"></i><i style="background-image:url(/piece/cburnett/bK.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i></i><i></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i></i><i></i><i style="background-image:url(/piece/cburnett/bN.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bN.svg)"></i><i></i><i></i><i></i><i></i><i style="background-image:url(/piece/cburnett/bB.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i></i><i></i><i></i><i></i><i></i><i style="background-image:url(/piece/cburnett/wB.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i></i><i></i><i></i><i></i><i></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/wN.svg)"></i><i></i><i></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i></i><i></i><i></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wR.svg)"></i><i style="background-image:url(/piece/cburnett/wN.svg)"></i><i style="background-image:url(/piece/cburnett/wB.svg)"></i><i style="background-image:url(/piece/cburnett/wQ.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/wR.svg)"></i><i style="background-image:url(/piece/cburnett/wK.svg)"></i><i></i></div>
+  </section>
+  <section class="features">
+    <div class="feature"><h2>Bots that hunt your weak spots</h2><p>Training bots use a model of how you play to steer into openings you score badly in and set traps you are likely to miss, especially when your clock is low.</p></div>
+    <div class="feature"><h2>Clone any player</h2><p>Type a chess.com username and play a bot built from their real games: their openings, habits, mistakes and real speed, not an engine.</p></div>
+    <div class="feature"><h2>Train on your own games</h2><p>Your blunders, missed wins and failed conversions become drills, so the positions you get wrong keep coming back until you get them right.</p></div>
+    <div class="feature"><h2>Clock-aware analysis</h2><p>See accuracy, time per move and where your clock went in your chess.com and Lichess games. Bullet is won on the clock; your analysis should know that.</p></div>
+    <div class="feature"><h2>Rated games and leaderboards</h2><p>Every rated game is refereed by our server clock. Climb the Hyperbullet and Bullet ladders and build a public profile.</p></div>
+    <div class="feature"><h2>Free and open source</h2><p>No paywalls. The whole site is open source under the AGPL, and the chess thinking runs in your own browser.</p></div>
+  </section>
+  <section class="learn-strip">
+    <h2>Learn bullet chess</h2>
+    <ul>
+      <li><a href="/learn/what-is-bullet-chess">What is bullet chess?</a></li>
+      <li><a href="/learn/premoves">How to use premoves without blundering</a></li>
+      <li><a href="/learn/flagging">Flagging: winning on time the right way</a></li>
+      <li><a href="/learn/openings-for-bullet">The best openings for bullet</a></li>
+      <li><a href="/learn/time-management">Time management in 1-minute chess</a></li>
+      <li><a href="/learn/common-blunders">The 7 most common bullet blunders</a></li>
+      <li><a href="/learn/time-scrambles">How to win time scrambles</a></li>
+      <li><a href="/learn/improve-at-bullet">A 4-week plan to improve at bullet</a></li>
+    </ul>
+    <p><a href="/learn">All guides</a></p>
+  </section>
+</div>
+</main>
 <footer id="foot">
   <span>hypechess by <b>Tix</b></span>
   <span>Discord <b>@benthecreatord</b></span>
   <span id="foot-extra"></span>
-  <a href="#/about">About</a>
+  <a href="/learn">Learn</a>
+  <a href="/about">About</a>
+  <a href="/privacy">Privacy</a>
+  <a href="/terms">Terms</a>
   <a href="https://github.com/0tix0/hypechess" target="_blank" rel="noopener">Source (AGPL-3.0)</a>
 </footer>
-<script type="module" src="js/app.js"></script>
+<script type="module" src="/js/app.js"></script>
 </body>
 </html>

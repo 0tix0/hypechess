@@ -1,7 +1,7 @@
 // hypechess — rated game vs a bot, refereed by the server (AGPL-3.0-or-later)
 // The server owns the clocks; this page shows them, sends your moves, and computes the bot's move from
 // the game's seed (same choice the server-side replay would make).
-import { h, fx, toast, now, prefs, liveGames } from '../util.js';
+import { h, fx, toast, now, prefs, liveGames, go } from '../util.js';
 import { makeBoard, Clock, col, needsPromo, pickPromotion } from '../board.js';
 import { Chess, dests } from '../chesslib.js';
 import { Eng, analyseGame } from '../engine.js';
@@ -107,7 +107,7 @@ export async function render(root, id) {
     const res = m.result, head = { win: 'You won', loss: 'You lost', draw: 'Draw', abort: 'Aborted' }[res];
     status.className = 'fb ' + (res === 'win' ? 'good' : res === 'loss' ? 'bad' : ''); status.textContent = `${head} · ${m.reason}`;
     const r = m.rating;
-    ctl.replaceChildren(h('button', { class: 'button', onclick: () => newRated(G.base, G.botR, G.me === 'w' ? 'b' : 'w') }, 'Rematch'), h('a', { class: 'button button-empty', href: '#/' }, 'New game'));
+    ctl.replaceChildren(h('button', { class: 'button', onclick: () => newRated(G.base, G.botR, G.me === 'w' ? 'b' : 'w') }, 'Rematch'), h('a', { class: 'button button-empty', href: '/' }, 'New game'));
     if (r) post.replaceChildren(h('p', { class: 'postgame' }, h('span', { class: 'res' }, `${r.after}${r.provisional ? '?' : ''} `), h('b', { class: r.delta >= 0 ? 'good' : 'bad' }, (r.delta >= 0 ? '+' : '') + r.delta)));
     play('notify'); loadMe();
     if (res === 'abort') return;
@@ -137,6 +137,6 @@ export async function render(root, id) {
 }
 export async function newRated(tc, bot, colour) {
   const { api } = await import('../account.js');
-  try { const j = await api('/game/new', { tc: +tc, bot: +bot, colour }); location.hash = '#/play/rated/' + j.id; }
+  try { const j = await api('/game/new', { tc: +tc, bot: +bot, colour }); go('/play/rated/' + j.id); }
   catch (e) { toast(e.message, 'bad'); }
 }

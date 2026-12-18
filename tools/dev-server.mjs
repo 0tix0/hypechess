@@ -8,6 +8,9 @@ const srv = http.createServer((req, res) => {
     req.pipe(p); p.on('error', e => { res.writeHead(502); res.end(String(e)); }); return;
   }
   let f = path.join(ROOT, decodeURIComponent(req.url.split('?')[0])); if (f.endsWith('/')) f += 'index.html';
+  // like Cloudflare Pages: /privacy → privacy.html, /learn → learn/index.html, app pages (no extension) → index.html
+  const tries = [f, f + '.html', path.join(f, 'index.html')]; if (!path.extname(f)) tries.push(path.join(ROOT, 'index.html'));
+  f = tries.find(x => { try { return fs.statSync(x).isFile(); } catch (e) { return false; } }) || f;
   fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); res.end(d); });
 });
 srv.on('upgrade', (req, sock, head) => {

@@ -49,12 +49,12 @@ export async function render(root) {
   const T = (label, v, sub, href, cls = '') => v == null || Number.isNaN(v) ? null : h('a', { class: 'kpi ' + cls, href }, h('strong', null, v), h('span', null, label), sub ? h('em', null, sub) : null);
   const sgn = v => (v > 0 ? '+' : '') + Math.round(v);
   const tiles = h('section', { class: 'box' }, h('h2', null, 'Summary'), h('div', { class: 'kpis' },
-    T('Rating', C.rating, C.ratingDelta != null ? `${sgn(C.ratingDelta)} in 30 days` : '', '#/analysis/insights', C.ratingDelta > 0 ? 'good' : C.ratingDelta < 0 ? 'bad' : ''),
-    T('Accuracy', C.accuracy != null ? Math.round(C.accuracy) : null, `${fint(C.analysed)} analysed games`, '#/analysis/games'),
-    T('Blunders / game', C.blunders != null ? C.blunders.toFixed(1) : null, C.mistakes != null ? `mistakes ${C.mistakes.toFixed(1)}` : '', '#/train/fix'),
-    T('Time trouble', C.timeTrouble != null ? Math.round(C.timeTrouble) + '%' : null, C.oppTimeTrouble != null ? `opponents ${Math.round(C.oppTimeTrouble)}%` : '', '#/analysis/insights'),
-    T('Flag rate', C.flagLoss != null ? Math.round(C.flagLoss) + '%' : null, 'of losses on time', '#/analysis/insights'),
-    T('Conversion', C.conversion != null ? Math.round(C.conversion) + '%' : null, 'wins from winning', '#/train/won')),
+    T('Rating', C.rating, C.ratingDelta != null ? `${sgn(C.ratingDelta)} in 30 days` : '', '/analysis/insights', C.ratingDelta > 0 ? 'good' : C.ratingDelta < 0 ? 'bad' : ''),
+    T('Accuracy', C.accuracy != null ? Math.round(C.accuracy) : null, `${fint(C.analysed)} analysed games`, '/analysis/games'),
+    T('Blunders / game', C.blunders != null ? C.blunders.toFixed(1) : null, C.mistakes != null ? `mistakes ${C.mistakes.toFixed(1)}` : '', '/train/fix'),
+    T('Time trouble', C.timeTrouble != null ? Math.round(C.timeTrouble) + '%' : null, C.oppTimeTrouble != null ? `opponents ${Math.round(C.oppTimeTrouble)}%` : '', '/analysis/insights'),
+    T('Flag rate', C.flagLoss != null ? Math.round(C.flagLoss) + '%' : null, 'of losses on time', '/analysis/insights'),
+    T('Conversion', C.conversion != null ? Math.round(C.conversion) + '%' : null, 'wins from winning', '/train/won')),
     C.analysed == null ? h('p', { class: 'muted small' }, 'Accuracy, blunders and conversion appear once games are analysed.') : null);
   const F = fixes(C);
   const fixBox = h('section', { class: 'box fixlist' }, h('h2', null, 'Fix these'),
@@ -67,7 +67,7 @@ export async function render(root) {
   const todayBox = h('section', { class: 'box' }, h('h2', null, 'Today'),
     today.length ? h('div', { class: 'kpis small' }, kpi('Games', today.length), kpi('Score', Math.round(scoreOf(today)) + '%'), kpi('Rating', (delta > 0 ? '+' : '') + Math.round(delta), delta >= 0 ? 'good' : 'bad'), kpi('Losses in a row', streak, streak >= 3 ? 'bad' : ''))
       : h('p', { class: 'muted' }, 'No games today yet.'),
-    streak >= 3 || delta <= -40 ? h('p', { class: 'alert' }, 'Tilt guard: ' + (streak >= 3 ? '3 losses in a row.' : '−40 today.') + ' Take a break or do the ', h('a', { href: '#/train/daily' }, 'Daily 5'), '.') : null);
+    streak >= 3 || delta <= -40 ? h('p', { class: 'alert' }, 'Tilt guard: ' + (streak >= 3 ? '3 losses in a row.' : '−40 today.') + ' Take a break or do the ', h('a', { href: '/train/daily' }, 'Daily 5'), '.') : null);
   root.replaceChildren(h('div', { class: 'page' }, head, tiles, h('div', { class: 'cols' }, h('div', null, fixBox), h('div', null, todayBox))));
 }
 function kpi(label, value, cls = '', sub = '') { return h('div', { class: 'kpi ' + cls }, h('strong', null, String(value)), h('span', null, label), sub ? h('em', null, sub) : null); }

@@ -1,5 +1,5 @@
 // hypechess — Play: quick pairing lobby and bot games (AGPL-3.0-or-later)
-import { h, fx, kv, prefs, rnd, toast, now } from '../util.js';
+import { h, fx, kv, prefs, rnd, toast, now, go } from '../util.js';
 import { makeBoard, Clock, Live } from '../board.js';
 import { Chess, START, mating } from '../chesslib.js';
 import { analyse } from '../chesslib.js';
@@ -38,7 +38,7 @@ export async function render(root) {
   const start = async p => {
     const R = prefs.get('botR', 1200), c = prefs.get('colour', 'r');
     if (ME.user) { const { newRated } = await import('./rated.js'); return newRated(p.id, R, c === 'r' ? undefined : c); }
-    location.hash = `#/play/game/${p.id}/${R}`;
+    go(`/play/game/${p.id}/${R}`);
   };
   const tiles = h('div', { class: 'pairing' }, ...pools.map(p => h('button', { class: 'pool', onclick: () => start(p) },
     h('span', { class: 'tc' }, p.label), h('span', { class: 'pk' }, p.pool), h('span', { class: 'rt' }, poolRow(p)))));
@@ -50,21 +50,21 @@ export async function render(root) {
       h('div', { class: 'streak' }, h('span', { class: 'n' }, st.current), h('div', null,
         h('div', null, st.today ? 'Done today' : 'Play 1 game or the Daily 5'),
         h('div', { class: 'muted small' }, `Best ${st.best} · ${st.freezes} freeze${st.freezes === 1 ? '' : 's'}`))),
-      h('div', { class: 'row' }, h('a', { class: 'button', href: '#/train/daily' }, daily && daily.done ? 'Daily 5 done' : 'Daily 5'))),
+      h('div', { class: 'row' }, h('a', { class: 'button', href: '/train/daily' }, daily && daily.done ? 'Daily 5 done' : 'Daily 5'))),
     h('div', { class: 'box' }, h('h2', null, 'Analysis'),
       me ? h('p', null, h('b', null, me.user), h('span', { class: 'muted' }, ' · chess.com')) : h('p', { class: 'muted' }, 'Link your chess.com games for accuracy, blunders and time trouble.'),
-      h('a', { class: 'button button-empty', href: me ? '#/u/' + encodeURIComponent(me.user) : '#/analysis' }, me ? 'Open' : 'Link games')),
-    goal && me ? h('div', { class: 'box goal' }, h('h2', null, 'Goal'), h('p', null, `${goal.target} on chess.com ${goal.tc === '30' ? '30s' : goal.tc}`), h('a', { class: 'small', href: '#/profile' }, 'Edit')) : null);
+      h('a', { class: 'button button-empty', href: me ? '/u/' + encodeURIComponent(me.user) : '/analysis' }, me ? 'Open' : 'Link games')),
+    goal && me ? h('div', { class: 'box goal' }, h('h2', null, 'Goal'), h('p', null, `${goal.target} on chess.com ${goal.tc === '30' ? '30s' : goal.tc}`), h('a', { class: 'small', href: '/profile' }, 'Edit')) : null);
   root.replaceChildren(h('div', { class: 'lobby' },
     h('div', { class: 'page' },
       h('div', { class: 'box' }, h('h2', null, 'Quick pairing'), tiles,
-        !ME.user ? h('p', { class: 'muted small', style: 'margin-top:10px' }, h('a', { href: '#/login/up' }, 'Create a free account'), ' for ratings, leaderboards and flairs. Games below are casual.') : null,
+        !ME.user ? h('p', { class: 'muted small', style: 'margin-top:10px' }, h('a', { href: '/login/up' }, 'Create a free account'), ' for ratings, leaderboards and flairs. Games below are casual.') : null,
         h('p', { class: 'muted small', style: 'margin-top:12px' }, 'Opponent'), h('div', { class: 'bots' }, ...C.play.bots.map(b => chip(b.r, b.name, 'botR', botR))),
         h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Colour'), h('div', { class: 'bots' }, chip('r', 'Random', 'colour', colour), chip('w', 'White', 'colour', colour), chip('b', 'Black', 'colour', colour))),
       h('div', { class: 'grid2' },
-        C.content.dailyClone ? h('a', { class: 'box kpi', href: '#/play/clone/' + encodeURIComponent(C.content.dailyClone) }, h('strong', null, 'Daily clone: ' + C.content.dailyClone), h('span', null, 'Today\'s challenge: beat their clone')) : null,
-        h('a', { class: 'box kpi', href: '#/play/clone' }, h('strong', null, 'Clone'), h('span', null, 'Play a bot built from any player\'s real games')),
-        h('a', { class: 'box kpi', href: '#/play/replay' }, h('strong', null, 'Replay losses'), h('span', null, 'Restart lost games from where they turned')))),
+        C.content.dailyClone ? h('a', { class: 'box kpi', href: '/play/clone/' + encodeURIComponent(C.content.dailyClone) }, h('strong', null, 'Daily clone: ' + C.content.dailyClone), h('span', null, 'Today\'s challenge: beat their clone')) : null,
+        h('a', { class: 'box kpi', href: '/play/clone' }, h('strong', null, 'Clone'), h('span', null, 'Play a bot built from any player\'s real games')),
+        h('a', { class: 'box kpi', href: '/play/replay' }, h('strong', null, 'Replay losses'), h('span', null, 'Restart lost games from where they turned')))),
     side));
 }
 
@@ -151,7 +151,7 @@ export async function game(root, poolId = '30', botR = '1200', colour) {
     if (res !== 'abort') { const hs = huntSummary(bot.whys, !!persona); if (hs) post.append(h('p', { class: 'muted small' }, hs)); }
     ctl.replaceChildren(
       h('button', { class: 'button', onclick: () => game2(me === 'w' ? 'b' : 'w') }, 'Rematch'),
-      h('a', { class: 'button button-empty', href: '#/' }, 'New game'));
+      h('a', { class: 'button button-empty', href: '/' }, 'New game'));
     if (res === 'abort') return;
     const hist = gm.ch.history({ verbose: true });
     const g = { id: 'bot:' + start, site: 'bot', c: me, tc: String(P.base), san: hist.map(m => m.san), clk: hist.map((m, i) => gm.log[i] ? +gm.log[i].left.toFixed(2) : null),
@@ -180,7 +180,7 @@ export async function game(root, poolId = '30', botR = '1200', colour) {
       op ? h('p', { class: 'muted small' }, `${op.eco} ${op.name}`) : null,
       fix ? fixBox(fix, cg, me) : h('p', { class: 'good' }, 'No blunders. Clean game.'));
   }
-  function game2(c) { location.hash = `#/play/game/${P.id}/${R}/${c}`; }
+  function game2(c) { go(`/play/game/${P.id}/${R}/${c}`); }
 }
 
 function fixBox(m, cg, me) {

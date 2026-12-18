@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Understanding accuracy and blunders in fast chess · hypechess</title>
+<meta name="description" content="What accuracy scores really measure, why bullet accuracy looks low, and how to read a game review so it shows you what actually lost the game.">
+<link rel="canonical" href="https://hypechess.pages.dev/learn/accuracy-in-fast-chess">
+<meta property="og:title" content="Understanding accuracy and blunders in fast chess"><meta property="og:description" content="What accuracy scores really measure, why bullet accuracy looks low, and how to read a game review so it shows you what actually lost the game."><meta property="og:type" content="article"><meta property="og:url" content="https://hypechess.pages.dev/learn/accuracy-in-fast-chess"><meta property="og:site_name" content="hypechess">
+<meta name="theme-color" content="#22201d">
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/static.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Understanding accuracy and blunders in fast chess", "description": "What accuracy scores really measure, why bullet accuracy looks low, and how to read a game review so it shows you what actually lost the game.", "author": {"@type": "Person", "name": "Tix"}, "publisher": {"@type": "Organization", "name": "hypechess"}, "dateModified": "2026-12-18"}</script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7909574345368664" crossorigin="anonymous"></script>
+</head>
+<body class="static">
+<header id="top">
+  <div class="site-title"><a href="/" aria-label="hypechess home"><img src="/img/logo.svg" alt=""><b style="font-weight:400">hype<span>chess</span></b></a></div>
+  <nav id="nav" aria-label="Main"><a href="/">Play</a><a href="/learn" class="active">Learn</a><a href="/players">Players</a></nav>
+  <div class="site-buttons"><a class="button button-empty signin" href="/login">Log in</a><a class="button signup" href="/signup">Sign up</a></div>
+</header>
+<main id="main" class="static-main">
+<article class="prose">
+<p class="crumbs"><a href="/learn">Learn</a> · 2 min read</p>
+<h1>Understanding accuracy and blunders in fast chess</h1>
+<p class="lead">What accuracy scores really measure, why bullet accuracy looks low, and how to read a game review so it shows you what actually lost the game.</p>
+<p>After a game, most sites show an accuracy score and a list of inaccuracies, mistakes and blunders. In bullet these numbers can look brutal. Knowing what they measure helps you use them well instead of feeling bad about them.</p>
+<h2>How accuracy is calculated</h2>
+<p>Modern accuracy scores are based on <strong>winning chances</strong>, not raw engine numbers. An engine evaluation such as +1.5 is converted into a probability of winning, roughly how often a position like that is won. Each of your moves is scored by how much winning chance it gave away compared with the best move. Accuracy then averages those losses into a number from 0 to 100.</p>
+<p>Using winning chances matters. Dropping from +8 to +6 barely changes your chances (you are still winning), while dropping from +1 to −1 changes them enormously. A good accuracy system treats the second as much more serious.</p>
+<h2>Why bullet accuracy looks low</h2>
+<p>Accuracy in 1-minute games is usually much lower than in rapid games, even for strong players. That is expected:</p>
+<ul>
+<li>You have about a second per move, so you play the first reasonable move rather than the best.</li>
+<li>Scrambles at the end of games produce many large swings.</li>
+<li>Engine evaluations do not know about the clock. A move that saves three seconds in a won position may score as an inaccuracy even though it was the practical choice.</li>
+</ul>
+<p>Compare your bullet accuracy only with your own bullet games, or with players at your rating in the same time control.</p>
+<h2>Inaccuracy, mistake, blunder</h2>
+<p>Most reviews classify moves by how much winning chance they lost: a small loss is an inaccuracy, a larger one a mistake, and a large one, such as hanging a piece, a blunder. In bullet, focus on blunders first. Inaccuracies are normal at this speed; blunders decide games.</p>
+<h2>Reading a bullet review well</h2>
+<p>A useful review answers three questions:</p>
+<ol>
+<li><strong>Where did the game turn?</strong> Find the first blunder. Often everything after it is noise.</li>
+<li><strong>How much time did that move take?</strong> An instant blunder points to a premove or panic problem. A slow blunder points to a calculation problem.</li>
+<li><strong>How much time was left?</strong> Blunders with under five seconds are a scramble problem (see <a href="/learn/time-scrambles">time scrambles</a>); blunders with plenty of time are a pattern problem.</li>
+</ol>
+<p>hypechess shows the clock next to every move in its review, so you can answer all three questions in seconds. Its training then collects your own blunders into drills, so the positions you got wrong come back until you get them right.</p>
+<h2>Don't chase the number</h2>
+<p>A high accuracy score is pleasant, but bullet is won by practical decisions. A player with 70% accuracy who never flags in winning positions will beat a player with 80% accuracy who runs out of time. Use accuracy to find your worst moves, not as a goal in itself.</p>
+<aside class="cta"><h2>Put it into practice</h2><p>Play 15-second to 2-minute games against bots that aim at your own weak spots, then train on the exact positions you lost.</p><p><a class="button big" href="/signup">Create a free account</a></p></aside>
+<p class="next">Next: <a href="/learn/what-is-bullet-chess">What is bullet chess? Time controls, rules and how games are won</a></p>
+</article>
+</main>
+<footer id="foot">
+  <span>hypechess by <b>Tix</b></span>
+  <a href="/learn">Learn</a>
+  <a href="/about">About</a>
+  <a href="/privacy">Privacy</a>
+  <a href="/terms">Terms</a>
+  <span>Contact: Discord <b>@benthecreatord</b></span>
+  <a href="https://github.com/0tix0/hypechess" target="_blank" rel="noopener">Source (AGPL-3.0)</a>
+</footer>
+</body>
+</html>
