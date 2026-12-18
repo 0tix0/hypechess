@@ -26,7 +26,7 @@ function buildTree() {
 }
 export async function render(root, mode = 'tree') {
   if (game) game.kill();
-  const tabs = h('div', { class: 'tabs' }, h('a', { href: '#/openings/tree', class: mode === 'tree' ? 'active' : '' }, 'Your opening tree'), h('a', { href: '#/openings/drill', class: mode === 'drill' ? 'active' : '' }, 'Shell speedrun'));
+  const tabs = null; // tabs come from the section shell (nav.js)
   const boardEl = h('div', { class: 'cg-board-el' });
   const side = h('div', { class: 'box side' });
   const top = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, 'Opponent'), h('span', { class: 'clock' }, '—'));
@@ -71,7 +71,7 @@ async function drill(side, cg, T, clock) {
     st.hist.length ? h('p', { class: 'muted small' }, 'Last runs: ' + st.hist.slice(-10).map(x => fx(x, 1)).join(' · ')) : '');
   edit.onchange = async () => { shells[colorSel.value] = edit.value.trim().split(/\s+/); await kv.set('shellmoves:' + key(), shells); showChips(); };
   colorSel.onchange = () => { showChips(); cg.set({ orientation: col(colorSel.value) }); };
-  side.replaceChildren(h('h2', null, 'Shell speedrun'), h('p', null, 'Play your setup to move 10 on a 30-second clock. The opponent plays what your real opponents played most in each position. Pass: 26s+ at move 10 and no material dropped.'),
+  side.replaceChildren(h('h2', null, 'Opening speed'), h('p', null, 'Play your setup to move 10 on a 30-second clock. The opponent plays what your real opponents played most in each position. Pass: 26s+ at move 10 and no material dropped.'),
     h('div', { class: 'row' }, colorSel, go), chips, h('label', { class: 'muted small' }, 'Your shell (edit to change): ', edit), fb, res);
   showChips(); showRes();
   cg.set({ fen: START, orientation: 'white', movable: { color: undefined } }); clock.setup(30, 30);

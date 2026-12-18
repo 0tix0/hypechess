@@ -95,3 +95,6 @@ export function toast(msg, kind = '') {
   setTimeout(() => t.classList.add('out'), 2600);
   setTimeout(() => t.remove(), 3200);
 }
+
+// number of live games on screen; background engine work pauses while one is running
+export const liveGames = { n: 0 };

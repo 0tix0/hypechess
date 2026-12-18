@@ -1,0 +1,178 @@
+// hypechess — Play: quick pairing lobby and bot games (AGPL-3.0-or-later)
+import { h, fx, kv, prefs, rnd, toast, now } from '../util.js';
+import { makeBoard, Clock, Live } from '../board.js';
+import { Chess, START, mating } from '../chesslib.js';
+import { analyse } from '../chesslib.js';
+import { Eng, analyseGame } from '../engine.js';
+import { gameAccuracy, practical, clockModel, oneFix, label } from '../accuracy.js';
+import { bookMove, openingName } from '../openingbook.js';
+import { strength } from './clone.js';
+import { S, key } from '../data.js';
+import { getStreak, markActivity, today } from '../streak.js';
+import { play as sound } from '../sound.js';
+
+export const POOLS = [
+  { id: '15', base: 15, label: '15s', pool: 'Hyperbullet' },
+  { id: '30', base: 30, label: '30s', pool: 'Hyperbullet' },
+  { id: '60', base: 60, label: '1+0', pool: 'Bullet' },
+  { id: '120', base: 120, label: '2+0', pool: 'Bullet' },
+];
+export const BOTS = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500];
+const poolOf = id => POOLS.find(p => p.id === String(id)) || POOLS[1];
+const meName = () => (prefs.get('me', null) || {}).user || 'You';
+
+// ---------- lobby ----------
+export async function render(root) {
+  const botR = prefs.get('botR', 1200), colour = prefs.get('colour', 'r');
+  const record = await kv.get('botgames', []);
+  const chip = (v, t, k, cur) => h('button', { class: 'chip', 'aria-pressed': String(v === cur), onclick: e => { prefs.set(k, v); e.target.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.target))); } }, t);
+  const poolRow = p => { const l = record.filter(g => g.pool === p.id); const w = l.filter(g => g.res === 'win').length; return l.length ? `${w}/${l.length} won` : 'vs bots'; };
+  const tiles = h('div', { class: 'pairing' }, ...POOLS.map(p => h('button', { class: 'pool', onclick: () => location.hash = `#/play/game/${p.id}/${prefs.get('botR', 1200)}` },
+    h('span', { class: 'tc' }, p.label), h('span', { class: 'pk' }, p.pool), h('span', { class: 'rt' }, poolRow(p)))));
+  const st = await getStreak();
+  const daily = await kv.get('daily:' + today(), null);
+  const goal = prefs.get('goal', null), me = prefs.get('me', null);
+  const side = h('div', { class: 'lobby-side' },
+    h('div', { class: 'box' }, h('h2', null, 'Streak'),
+      h('div', { class: 'streak' }, h('span', { class: 'n' }, st.current), h('div', null,
+        h('div', null, st.today ? 'Done today' : 'Play 1 game or the Daily 5'),
+        h('div', { class: 'muted small' }, `Best ${st.best} · ${st.freezes} freeze${st.freezes === 1 ? '' : 's'}`))),
+      h('div', { class: 'row' }, h('a', { class: 'button', href: '#/train/daily' }, daily && daily.done ? 'Daily 5 done' : 'Daily 5'))),
+    h('div', { class: 'box' }, h('h2', null, 'Analysis'),
+      me ? h('p', null, h('b', null, me.user), h('span', { class: 'muted' }, ' · chess.com')) : h('p', { class: 'muted' }, 'Link your chess.com games for accuracy, blunders and time trouble.'),
+      h('a', { class: 'button button-empty', href: me ? '#/u/' + encodeURIComponent(me.user) : '#/analysis' }, me ? 'Open' : 'Link games')),
+    goal && me ? h('div', { class: 'box goal' }, h('h2', null, 'Goal'), h('p', null, `${goal.target} on chess.com ${goal.tc === '30' ? '30s' : goal.tc}`), h('a', { class: 'small', href: '#/profile' }, 'Edit')) : null);
+  root.replaceChildren(h('div', { class: 'lobby' },
+    h('div', { class: 'page' },
+      h('div', { class: 'box' }, h('h2', null, 'Quick pairing'), tiles,
+        h('p', { class: 'muted small', style: 'margin-top:12px' }, 'Opponent'), h('div', { class: 'bots' }, ...BOTS.map(r => chip(r, 'Bot ' + r, 'botR', botR))),
+        h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Colour'), h('div', { class: 'bots' }, chip('r', 'Random', 'colour', colour), chip('w', 'White', 'colour', colour), chip('b', 'Black', 'colour', colour))),
+      h('div', { class: 'grid2' },
+        h('a', { class: 'box kpi', href: '#/play/clone' }, h('strong', null, 'Clone'), h('span', null, 'Play a bot built from any player\'s real games')),
+        h('a', { class: 'box kpi', href: '#/play/replay' }, h('strong', null, 'Replay losses'), h('span', null, 'Restart lost games from where they turned')))),
+    side));
+}
+
+// ---------- bot opponent ----------
+const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+function makeBot(R, base) {
+  const [skill, slip, mt] = strength(R);
+  return {
+    async pick(ch, clockLeft) {
+      const moves = ch.moves({ verbose: true }); if (moves.length === 1) return moves[0];
+      const played = ch.history({ verbose: true }).map(m => m.from + m.to + (m.promotion || ''));
+      if (Math.random() < 0.85) { const b = await bookMove(played, R >= 1800 ? 12 : 8); if (b) return { from: b.slice(0, 2), to: b.slice(2, 4), promotion: b[4] || 'q' }; }
+      const low = clockLeft < base * 0.15;
+      if (Math.random() < slip * (low ? 2 : 1)) return rnd(moves);
+      const r = await Eng.go(ch.fen(), { movetime: low ? Math.min(mt, 15) : mt }, 1, skill);
+      return r.best ? { from: r.best.slice(0, 2), to: r.best.slice(2, 4), promotion: r.best[4] || 'q' } : rnd(moves);
+    },
+    // think time: log-normal around a share of the base time; fast on book moves, recaptures and when low
+    delay(ch, clockLeft) {
+      const hist = ch.history({ verbose: true }), last = hist[hist.length - 1], ply = hist.length;
+      let mu = base * (ply < 14 ? 0.008 : 0.02) * (1.15 - R / 5000);
+      if (ch.moves().length <= 2) mu *= 0.3;
+      if (last && last.captured && ch.moves({ verbose: true }).some(m => m.to === last.to)) mu *= 0.45;
+      if (clockLeft < base * 0.15) mu = Math.min(mu, 0.22);
+      return Math.max(60, Math.min(clockLeft * 1000 * 0.3, mu * Math.exp(0.55 * gauss()) * 1000));
+    },
+  };
+}
+
+// ---------- game page ----------
+let live = null, abortTimer = 0;
+export function cleanup() { if (live) live.kill(); live = null; clearTimeout(abortTimer); }
+
+export async function game(root, poolId = '30', botR = '1200', colour) {
+  cleanup();
+  const P = poolOf(poolId), R = Math.max(400, Math.min(3000, +botR || 1200));
+  const me = colour === 'w' || colour === 'b' ? colour : (prefs.get('colour', 'r') === 'r' ? rnd(['w', 'b']) : prefs.get('colour', 'r'));
+  const boardEl = h('div', { class: 'cg-board-el' });
+  const opRow = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, h('b', null, 'Bot ' + R)), h('span', { class: 'clock', role: 'timer' }, '—'));
+  const meRow = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, h('b', null, meName())), h('span', { class: 'clock', role: 'timer' }, '—'));
+  const moves = h('div', { class: 'moves', 'aria-label': 'Moves' });
+  const status = h('p', { class: 'fb', 'aria-live': 'polite' });
+  const ctl = h('div', { class: 'row' });
+  const post = h('div', { class: 'postgame' });
+  const side = h('div', { class: 'box side' }, h('h2', null, `${P.label} · ${P.pool}`), h('p', { class: 'muted small' }, `vs Bot ${R} · casual`), moves, status, ctl, post);
+  root.replaceChildren(h('div', { class: 'play-grid' }, h('div', null, opRow, h('div', { class: 'board-wrap' }, boardEl), meRow), side));
+  const cg = makeBoard(boardEl);
+  const clock = new Clock(meRow.querySelector('.clock'), opRow.querySelector('.clock'));
+  Eng.init();
+  const bot = makeBot(R, P.base);
+  const drawMoves = gm => {
+    const hist = gm.ch.history(); moves.replaceChildren();
+    for (let i = 0; i < hist.length; i += 2) moves.append(h('span', { class: 'mn' }, i / 2 + 1), h('span', { class: 'mv' }, hist[i]), h('span', { class: 'mv' }, hist[i + 1] || ''));
+    moves.scrollTop = moves.scrollHeight;
+  };
+  const start = Date.now();
+  live = new Live({ cg, clock, fen: START, me, myTime: P.base, opTime: P.base,
+    pick: ch => bot.pick(ch, clock.left('op')), delay: ch => bot.delay(ch, clock.left('op')),
+    onMove: gm => { drawMoves(gm); ctl.replaceChildren(resignBtn()); },
+    onEnd: (res, why, gm, kind) => finished(res, why, gm, kind) });
+  const resignBtn = () => {
+    const mine = live.log.filter(l => l.by === 'me').length;
+    return mine < 1 ? h('button', { class: 'button button-empty', onclick: () => live.finish('abort', 'Game aborted.') }, 'Abort')
+      : h('button', { class: 'button button-empty', onclick: () => live.finish('loss', 'You resigned.', 'resign') }, 'Resign');
+  };
+  ctl.replaceChildren(resignBtn());
+  status.textContent = me === 'w' ? 'Your move.' : 'Bot to move.';
+  live.begin();
+  // abort if the player never makes a first move
+  abortTimer = setTimeout(() => { if (live && !live.over && !live.log.some(l => l.by === 'me')) live.finish('abort', 'Aborted: no first move in 15 seconds.'); }, 15000 + (me === 'b' ? 3000 : 0));
+
+  async function finished(res, why, gm, kind) {
+    clearTimeout(abortTimer);
+    const head = { win: 'You won', loss: 'You lost', draw: 'Draw', abort: 'Aborted' }[res];
+    status.className = 'fb ' + (res === 'win' ? 'good' : res === 'loss' ? 'bad' : '');
+    status.textContent = res === 'abort' ? why : `${head}. ${why}`;
+    ctl.replaceChildren(
+      h('button', { class: 'button', onclick: () => game2(me === 'w' ? 'b' : 'w') }, 'Rematch'),
+      h('a', { class: 'button button-empty', href: '#/' }, 'New game'));
+    if (res === 'abort') return;
+    const hist = gm.ch.history({ verbose: true });
+    const g = { id: 'bot:' + start, site: 'bot', c: me, tc: String(P.base), san: hist.map(m => m.san), clk: hist.map((m, i) => gm.log[i] ? +gm.log[i].left.toFixed(2) : null),
+      s: res === 'win' ? 1 : res === 'draw' ? 0.5 : 0, how: kind === 'resign' ? 'resigned' : /flag/i.test(why) ? 'timeout' : /mate/i.test(why) ? 'checkmated' : 'other', opp: 'Bot ' + R, end: Math.floor(Date.now() / 1000) };
+    const st = await markActivity('game');
+    if (st.milestone) toast(`${st.milestone}-day streak!`, 'ok');
+    const rec = { t: start, pool: P.id, botR: R, res, moves: hist.length, c: me };
+    const list = await kv.get('botgames', []); list.push(rec); await kv.set('botgames', list.slice(-500));
+    post.replaceChildren(h('p', { class: 'muted small' }, 'Analysing…'));
+    if (hist.length < 6) { post.replaceChildren(); return; }
+    // quick engine pass: Accuracy, clock-adjusted accuracy and the one move to fix
+    const e = await analyseGame(g, 30000);
+    if (gm !== live) return;
+    const a = analyse(g, e);
+    const acc = gameAccuracy(e.ev, true);
+    const model = clockModel(S.games && S.games.length ? S.games : []);
+    const prac = practical(g, a, model);
+    rec.acc = me === 'w' ? acc.w : acc.b; rec.accClock = prac; await kv.set('botgames', (await kv.get('botgames', [])).map(x => x.t === rec.t ? rec : x));
+    const fix = oneFix(a);
+    const op = await openingName(a.fens);
+    const counts = {}; for (const m of a.moves) { const [k] = label(m); counts[k] = (counts[k] || 0) + 1; }
+    post.replaceChildren(
+      h('div', { class: 'acc-row' },
+        h('span', null, 'Accuracy'), h('b', null, fx(rec.acc, 0)), h('span', { class: 'muted small' }, `Bot ${fx(me === 'w' ? acc.b : acc.w, 0)}`),
+        h('span', null, 'Clock-adjusted'), h('b', null, fx(prac, 0)), h('span'),
+        h('span', null, 'Blunders · Mistakes'), h('b', null, `${counts.blunder || 0} · ${counts.mistake || 0}`), h('span')),
+      op ? h('p', { class: 'muted small' }, `${op.eco} ${op.name}`) : null,
+      fix ? fixBox(fix, cg, me) : h('p', { class: 'good' }, 'No blunders. Clean game.'));
+  }
+  function game2(c) { location.hash = `#/play/game/${P.id}/${R}/${c}`; }
+}
+
+function fixBox(m, cg, me) {
+  const ch = new Chess(m.fen); let bestSan = m.best;
+  try { bestSan = ch.move({ from: m.best.slice(0, 2), to: m.best.slice(2, 4), promotion: m.best[4] || 'q' }).san; } catch (e) {}
+  const show = () => cg.set({ fen: m.fen, lastMove: undefined, orientation: me === 'w' ? 'white' : 'black', drawable: { autoShapes: [
+    { orig: m.uci.slice(0, 2), dest: m.uci.slice(2, 4), brush: 'red' }, { orig: m.best.slice(0, 2), dest: m.best.slice(2, 4), brush: 'green' }] } });
+  return h('div', { class: 'fixbox' },
+    h('p', null, h('b', null, 'Fix: '), `move ${m.n}, ${m.san} → ${bestSan}`, m.myClk != null ? h('span', { class: 'muted' }, ` (${fx(m.myClk, 1)}s left)`) : null),
+    h('div', { class: 'row' },
+      h('button', { class: 'button small', onclick: show }, 'Show'),
+      h('button', { class: 'button small button-empty', onclick: async () => {
+        const k = 'custom:bot';
+        const list = await kv.get(k, []); list.push({ id: 'bot:' + m.fen, fen: m.fen, best: m.best, played: m.uci, san: m.san, before: m.before, clk: m.myClk, tags: m.tags || [] });
+        await kv.set(k, list.slice(-200)); toast('Added to Train · Blunders', 'ok'); sound('notify');
+      } }, 'Practise it')));
+}

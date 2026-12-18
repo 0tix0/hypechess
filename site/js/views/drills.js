@@ -14,7 +14,7 @@ const MODES = [
 const KIND = { all: 'All blunders', hung: 'Hung a piece', missed: 'Missed a win (free piece, mate)', threat: 'Ignored their threat' };
 const kindOf = t => t.includes('missedMate') || t.includes('missedCapture') ? 'missed' : t.includes('ignoredThreat') || t.includes('walkedIntoMate') || t.includes('fork') ? 'threat' : t.includes('movedIntoCapture') || t.includes('leftHanging') ? 'hung' : 'other';
 let cg = null, timerRaf = 0;
-async function bank() {
+export async function bank() {
   const P = await pairs();
   const scan = [], safeB = [], recap = [], deck = [], fix = [];
   for (const [g, a] of P) for (const m of a.moves) {
@@ -33,13 +33,13 @@ async function bank() {
     }
     if (m.best && m.best !== m.uci && (m.tags.includes('missedMate') || (m.tags.includes('missedCapture') && m.loss >= 0.3))) deck.push({ id: g.id + ':' + m.ply, fen: m.fen, best: m.best, played: m.uci, san: m.san, gid: g.id, url: g.url, n: m.n, clk: m.myClk, before: m.before, after: m.after, mate: m.tags.includes('missedMate') });
   }
-  const custom = await kv.get('custom:' + key(), []);
+  const custom = [...await kv.get('custom:' + key(), []), ...await kv.get('custom:bot', [])];
   return { scan, safe: safeB, recap, deck: [...custom, ...deck], fix: [...custom.map(c => ({ ...c, kind: c.mate ? 'missed' : 'missed', tags: [] })), ...fix] };
 }
 export async function render(root, mode = 'fix') {
   if (!MODES.some(m => m[0] === mode)) mode = 'fix';
   cancelAnimationFrame(timerRaf);
-  const tabs = h('div', { class: 'tabs' }, ...MODES.map(([k, t]) => h('a', { href: '#/drills/' + k, class: k === mode ? 'active' : '' }, t)), h('a', { href: '#/convert/won' }, 'Convert wins'), h('a', { href: '#/convert/mates' }, 'Mate sprints'));
+  const tabs = null; // tabs come from the section shell (nav.js)
   const p = progressLine();
   root.replaceChildren(h('div', { class: 'page' }, tabs, h('div', { class: 'box' }, p)));
   const B = await bank();
@@ -142,7 +142,7 @@ function runRecap(side, B) {
     } });
 }
 let onKey = null;
-addEventListener('keydown', e => { if (onKey && location.hash.startsWith('#/drills/recap')) onKey(e.key.toLowerCase()); });
+addEventListener('keydown', e => { if (onKey && location.hash.startsWith('#/train/recap')) onKey(e.key.toLowerCase()); });
 
 // ---- punish deck (Leitner spaced repetition) ----
 const GAP = [0, 10 * 60e3, 24 * 3600e3, 3 * 24 * 3600e3, 7 * 24 * 3600e3, 21 * 24 * 3600e3];
@@ -185,7 +185,7 @@ addEventListener('keydown', e => { if (e.code === 'Space' && onSpaceDeck && loca
 // ---- fix your blunders: play a real move, the engine judges it, Leitner spaced repetition ----
 const toWp = r => { const t = r && r.top; if (!t) return null; return t.mate != null ? (t.mate > 0 ? 1 : 0) : wp(t.cp); };
 let onSpaceFix = null;
-addEventListener('keydown', e => { if (e.code === 'Space' && onSpaceFix && location.hash.startsWith('#/drills')) { e.preventDefault(); onSpaceFix(); } });
+addEventListener('keydown', e => { if (e.code === 'Space' && onSpaceFix && location.hash.startsWith('#/train/fix')) { e.preventDefault(); onSpaceFix(); } });
 async function runFix(side, B) {
   Eng.init();
   const sk = 'fix:' + key(); const st = await kv.get(sk, {});

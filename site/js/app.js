@@ -1,74 +1,111 @@
 // hypechess — app shell and router (AGPL-3.0-or-later)
+// Sections: Play (home) · Train · Analysis · Players · Profile, plus About and Settings.
 import { h, $, prefs, toast, bus } from './util.js';
-import { S, loadUser, setTc, tcLabel, view, setUser } from './data.js';
+import { S, loadUser, setTc, tcLabel, setUser } from './data.js';
 import { Eng } from './engine.js';
+import { tabs } from './views/nav.js';
 
-const routes = {
-  '': () => (S.user ? import('./views/home.js') : import('./views/start.js')).then(m => m.render),
-  start: () => import('./views/start.js').then(m => m.render),
-  u: () => Promise.resolve(openPlayer),
-  play: () => Promise.resolve((root, sub, arg) => sub === 'clone' ? import('./views/clone.js').then(m => m.render(root, arg)) : import('./views/convert.js').then(m => m.render(root, sub === 'replay' ? 'replay' : 'spar'))),
-  dash: () => import('./views/dash.js').then(m => m.render),
-  games: () => import('./views/games.js').then(m => m.render),
-  review: () => import('./views/games.js').then(m => m.review),
-  drills: () => import('./views/drills.js').then(m => m.render),
-  convert: () => import('./views/convert.js').then(m => m.render),
-  openings: () => import('./views/openings.js').then(m => m.render),
-  playbook: () => import('./views/playbook.js').then(m => m.render),
-  settings: () => import('./views/playbook.js').then(m => m.settings),
+const v = (file, fn = 'render') => () => import(`./views/${file}.js`).then(m => m[fn]);
+// each route: [section, loader, ...fixed args]; the router wraps section pages with their tabs
+const ROUTES = {
+  '': ['play', v('lobby')],
+  'play/game': ['play', v('lobby', 'game')],
+  'play/clone': ['play', v('clone')],
+  'play/replay': ['play', () => import('./views/convert.js').then(m => root => m.render(root, 'replay'))],
+  'train': ['train', v('daily')],
+  'train/daily': ['train', v('daily')],
+  'train/fix': ['train', () => import('./views/drills.js').then(m => root => m.render(root, 'fix')), true],
+  'train/recap': ['train', () => import('./views/drills.js').then(m => root => m.render(root, 'recap')), true],
+  'train/won': ['train', () => import('./views/convert.js').then(m => root => m.render(root, 'won')), true],
+  'train/mates': ['train', () => import('./views/convert.js').then(m => root => m.render(root, 'mates')), true],
+  'train/speedrun': ['train', () => import('./views/openings.js').then(m => root => m.render(root, 'drill')), true],
+  'analysis': ['analysis', v('home'), true],
+  'analysis/games': ['analysis', v('games'), true],
+  'analysis/review': ['analysis', v('games', 'review'), true],
+  'analysis/insights': ['analysis', v('dash'), true],
+  'analysis/openings': ['analysis', () => import('./views/openings.js').then(m => root => m.render(root, 'tree')), true],
+  'players': [null, v('players')],
+  'profile': [null, v('profile')],
+  'settings': [null, v('playbook', 'settings')],
+  'playbook': [null, v('playbook')],
+  'about': [null, v('about')],
 };
-const NAV = [['', 'Overview'], ['dash', 'Insights'], ['games', 'Games'], ['drills/fix', 'Train'], ['play', 'Play'], ['openings/tree', 'Openings'], ['playbook', 'Playbook']];
+// old links keep working
+const LEGACY = { dash: 'analysis/insights', games: 'analysis/games', review: 'analysis/review', 'drills/fix': 'train/fix', 'drills/recap': 'train/recap', drills: 'train/fix',
+  'convert/won': 'train/won', 'convert/mates': 'train/mates', convert: 'train/won', 'openings/tree': 'analysis/openings', 'openings/drill': 'train/speedrun', openings: 'analysis/openings', start: 'analysis', play: '' };
+const NAV = [['', 'Play', 'play'], ['train', 'Train', 'train'], ['analysis', 'Analysis', 'analysis'], ['players', 'Players', 'players'], ['profile', 'Profile', 'profile']];
 
 function header() {
-  const tc = h('select', { class: 'select tc', 'aria-label': 'Time control' }, ...Object.entries(tcLabel).map(([v, t]) => h('option', { value: v }, t)));
+  const tc = h('select', { class: 'select tc', 'aria-label': 'Time control filter for analysis', title: 'Which games Analysis and Train use' }, ...Object.entries(tcLabel).map(([val, t]) => h('option', { value: val }, t)));
   tc.value = S.tc; tc.onchange = () => { setTc(tc.value); route(); };
-  // type any chess.com username from any page; recent players in the dropdown
+  // type any chess.com username from any page to analyse it
   const dl = h('datalist', { id: 'recent-players' });
-  const who = h('input', { class: 'input who-box', list: 'recent-players', placeholder: 'chess.com username', 'aria-label': 'Player', autocomplete: 'off', spellcheck: 'false' });
+  const who = h('input', { class: 'input who-box', list: 'recent-players', placeholder: 'chess.com username', 'aria-label': 'Analyse a chess.com player', autocomplete: 'off', spellcheck: 'false' });
   const fill = () => { who.value = S.user && S.site === 'cc' ? S.user : S.user ? S.user + ' (imported)' : ''; dl.replaceChildren(...prefs.get('recent', []).filter(u => u.site === 'cc').map(u => h('option', { value: u.user }))); };
   fill(); bus.on('user', fill);
-  const form = h('form', { class: 'who-form', onsubmit: e => { e.preventDefault(); const u = who.value.trim().replace(/\s*\(imported\)$/, ''); if (u && u.toLowerCase() !== S.user.toLowerCase()) location.hash = '#/u/' + encodeURIComponent(u); else who.blur(); } }, who, dl);
+  const form = h('form', { class: 'who-form', onsubmit: e => { e.preventDefault(); const u = who.value.trim().replace(/\s*\(imported\)$/, ''); if (u && u.toLowerCase() !== S.user.toLowerCase()) location.hash = '#/u/' + encodeURIComponent(u); else { who.blur(); location.hash = '#/analysis'; } } }, who, dl);
   who.onfocus = () => who.select();
   const gear = h('a', { class: 'gear', href: '#/settings', title: 'Settings', 'aria-label': 'Settings' }, '⚙');
-  return h('header', { id: 'top' }, h('div', { class: 'site-title' }, h('a', { href: '#/' }, 'hype', h('span', null, 'chess'))),
-    h('nav', { id: 'nav' }, ...NAV.map(([k, t]) => h('a', { href: '#/' + k, dataset: { k: k.split('/')[0] } }, t))),
+  return h('header', { id: 'top' },
+    h('div', { class: 'site-title' }, h('a', { href: '#/', 'aria-label': 'hypechess home' }, h('img', { src: 'img/logo.svg', alt: '' }), h('b', { style: 'font-weight:400' }, 'hype', h('span', null, 'chess')))),
+    h('nav', { id: 'nav', 'aria-label': 'Main' }, ...NAV.map(([k, t, sec]) => h('a', { href: '#/' + k, dataset: { k: sec } }, t))),
     h('div', { class: 'site-buttons' }, form, tc, gear));
 }
-// shareable player links: #/u/<chess.com username>
+
+// shareable player links: #/u/<chess.com username> opens their Analysis
 async function openPlayer(main, name) {
-  if (!name) { location.hash = '#/start'; return; }
+  if (!name) { location.hash = '#/analysis'; return; }
   if (name.toLowerCase() !== S.user.toLowerCase() || S.site !== 'cc' || !S.games.length) {
     setUser('cc', name); bus.emit('user');
     main.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Loading ' + name + '…'), h('p', { class: 'muted small', id: 'bootmsg' })));
     try { await loadUser({ sync: true, onProgress: t => { const m = $('#bootmsg'); if (m) m.textContent = t; } }); }
-    catch (e) { main.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Could not load ' + name), h('p', null, e.message), h('a', { class: 'button', href: '#/start' }, 'Try another name'))); return; }
+    catch (e) { main.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Could not load ' + name), h('p', null, e.message), h('a', { class: 'button', href: '#/analysis' }, 'Try another name'))); return; }
   }
-  history.replaceState(null, '', '#/'); route();
+  history.replaceState(null, '', '#/analysis'); route();
 }
-let busy = false;
+
+const CLEANUPS = ['convert', 'openings', 'clone', 'lobby', 'drills', 'daily'];
+let seq = 0;
+let userReady = Promise.resolve();
 export async function route() {
-  const parts = location.hash.replace(/^#\/?/, '').split('/');
-  const name = parts[0] in routes ? parts[0] : '';
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.k === name));
+  const my = ++seq;
+  let path = location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
+  if (path.startsWith('u/') || path === 'u') { await cleanup(); return openPlayer($('#main'), decodeURIComponent(path.slice(2))); }
+  // longest matching route prefix; the rest are arguments
+  let parts = path ? path.split('/') : [], key = null, args = [];
+  for (let n = parts.length; n >= 0; n--) {
+    const k = parts.slice(0, n).join('/');
+    if (k in ROUTES) { key = k; args = parts.slice(n); break; }
+    if (k in LEGACY) { location.replace('#/' + [LEGACY[k], ...parts.slice(n)].filter(Boolean).join('/')); return; }
+  }
+  if (key == null) { key = ''; args = []; }
+  const [section, loader, needsPlayer] = ROUTES[key];
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.k === (section || key.split('/')[0])));
   const main = $('#main');
   try {
-    (await import('./views/convert.js')).cleanup?.(); (await import('./views/openings.js')).cleanup?.(); (await import('./views/clone.js')).cleanup?.();
-    const fn = await routes[name]();
-    await fn(main, ...parts.slice(1).map(decodeURIComponent));
-  } catch (e) { console.error(e); main.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Something went wrong'), h('pre', null, String(e && e.message || e)))); }
+    await cleanup();
+    let root = main;
+    if (section) { root = h('div'); main.replaceChildren(h('div', { class: 'page' }, tabs(section, key === 'train' ? 'train/daily' : key === 'play/game' ? '' : key), root)); }
+    if (needsPlayer && S.user) { root.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Loading ' + S.user + '…'))); await userReady; if (my !== seq) return; }
+    if (needsPlayer && !S.user) { const m = await import('./views/start.js'); if (my === seq) await m.render(root); return; }
+    const fn = await loader();
+    if (my !== seq) return; // a newer navigation started while this one loaded
+    await fn(root, ...args.map(decodeURIComponent));
+    window.scrollTo({ top: 0 });
+  } catch (e) { console.error(e); main.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Something went wrong'), h('pre', null, String(e && e.message || e)), h('a', { class: 'button', href: '#/' }, 'Back to Play'))); }
 }
+async function cleanup() { await Promise.all(CLEANUPS.map(f => import(`./views/${f}.js`).then(m => m.cleanup?.()).catch(() => {}))); }
+
 async function boot() {
-  document.documentElement.dataset.theme = prefs.get('theme', 'dark');
-  document.documentElement.dataset.piece = prefs.get('piece', 'cburnett'); document.documentElement.dataset.board = prefs.get('board', 'brown');
-  document.documentElement.style.setProperty('--board-scale', prefs.get('boardSize', 100) / 100);
+  const D = document.documentElement;
+  D.dataset.theme = prefs.get('theme', 'dark'); D.dataset.piece = prefs.get('piece', 'cburnett'); D.dataset.board = prefs.get('board', 'brown');
+  D.style.setProperty('--board-scale', prefs.get('boardSize', 100) / 100);
   document.body.prepend(header());
-  const main = $('#main');
-  main.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Loading your games…'), h('p', { class: 'muted small', id: 'bootmsg' })));
-  Eng.init();
-  if (S.user) { try { await loadUser({ onProgress: t => { const m = $('#bootmsg'); if (m) m.textContent = t; } }); }
-  catch (e) { toast(e.message, 'bad'); } }
   addEventListener('hashchange', route);
-  bus.on('rerender', route);
-  route();
+  // background updates refresh only pages that show data, never a game or drill in progress
+  bus.on('rerender', () => { if (!/^#\/(play|train)/.test(location.hash)) route(); });
+  Eng.init();
+  if (S.user) userReady = loadUser({}).then(() => bus.emit('user')).catch(e => toast(e.message, 'bad'));
+  route(); // Play renders at once; Analysis and Train wait for the player's games
 }
 boot();

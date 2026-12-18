@@ -10,7 +10,7 @@ let game = null;
 const MODES = [['won', 'Convert wins'], ['mates', 'Mate sprints']];
 export async function render(root, mode = 'won') {
   if (game) game.kill();
-  const tabs = mode === 'spar' || mode === 'replay' ? h('div', { class: 'tabs' }, h('a', { href: '#/play', class: mode === 'spar' ? 'active' : '' }, 'Play a bot'), h('a', { href: '#/play/clone' }, 'Play the clone'), h('a', { href: '#/play/replay', class: mode === 'replay' ? 'active' : '' }, 'Replay your losses')) : h('div', { class: 'tabs' }, h('a', { href: '#/drills/fix' }, 'Fix your blunders'), h('a', { href: '#/drills/recap' }, 'Recapture check'), ...MODES.map(([k, t]) => h('a', { href: '#/convert/' + k, class: k === mode ? 'active' : '' }, t)));
+  const tabs = null; // tabs come from the section shell (nav.js)
   const boardEl = h('div', { class: 'cg-board-el' });
   const top = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, 'Opponent'), h('span', { class: 'clock' }, '—'));
   const bot = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, 'You'), h('span', { class: 'clock' }, '—'));

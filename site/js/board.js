@@ -1,7 +1,7 @@
 // hypechess — board, clocks and live mini-games on chessground (AGPL-3.0-or-later)
 import { Chessground } from 'https://cdn.jsdelivr.net/npm/chessground@9.2.1/dist/chessground.min.js';
 import { Chess, dests, mating } from './chesslib.js';
-import { h, now, sleep, rnd, prefs } from './util.js';
+import { h, now, sleep, rnd, prefs, liveGames } from './util.js';
 import { play, moveSound } from './sound.js';
 
 export const col = t => (t === 'w' ? 'white' : 'black');
@@ -47,7 +47,7 @@ let GEN = 0;
 export class Live {
   constructor(o) { Object.assign(this, o); this.ch = new Chess(o.fen); this.over = false; this.moves = 0; this.gen = ++GEN; this.log = []; }
   begin() {
-    const { cg } = this;
+    const { cg } = this; if (!this.counted) { this.counted = true; liveGames.n++; }
     this.clock.setup(this.myTime, this.opTime); this.clock.onFlag = s => this.flag(s);
     cg.set({ fen: this.ch.fen(), orientation: col(this.me), turnColor: col(this.ch.turn()), lastMove: undefined, check: this.ch.inCheck() ? col(this.ch.turn()) : false,
       drawable: { autoShapes: [], shapes: [] }, viewOnly: false,
@@ -67,9 +67,9 @@ export class Live {
     let mv = null; try { mv = this.ch.move({ from: o, to: d, promotion: promo }); } catch (e) {}
     if (!mv) { this.sync(); return; }
     const pre = !!(meta && meta.premove);
-    this.clock.stop(); if (pre) this.clock.charge('me', 0.1);
+    this.clock.stop(); if (pre) this.clock.charge('me', 0.02); // premoves cost 0.02s (Lichess charges ~0)
     this.moves++; this.log.push({ san: mv.san, by: 'me', pre, left: this.clock.t.me });
-    this.sync(mv); moveSound(mv);
+    this.sync(mv); moveSound(mv); this.onMove && this.onMove(this);
     this.afterMine && this.afterMine(mv, pre, this);
     if (this.over || this.checkEnd()) return;
     this.oppMove();
@@ -84,7 +84,7 @@ export class Live {
     let m = null; try { m = mv && this.ch.move(mv); } catch (e) {}
     if (!m) m = this.ch.move(rnd(this.ch.moves({ verbose: true })));
     this.log.push({ san: m.san, by: 'op', left: this.clock.t.op });
-    this.sync(m); moveSound(m);
+    this.sync(m); moveSound(m); this.onMove && this.onMove(this);
     if (this.checkEnd()) return;
     this.clock.start('me');
     this.cg.playPremove();
@@ -102,8 +102,9 @@ export class Live {
     if (c.isInsufficientMaterial() || c.isThreefoldRepetition() || c.isDraw()) { this.finish('draw', 'Draw.'); return true; }
     return false;
   }
-  finish(res, why, kind) { if (this.over) return; this.over = true; play('notify'); this.clock.stop(); this.cg.cancelPremove(); this.cg.set({ movable: { color: undefined, dests: new Map() } }); this.onEnd && this.onEnd(res, why, this, kind); }
-  kill() { this.over = true; GEN++; this.clock.stop(); }
+  finish(res, why, kind) { if (this.over) return; this.over = true; this.uncount(); play('notify'); this.clock.stop(); this.cg.cancelPremove(); this.cg.set({ movable: { color: undefined, dests: new Map() } }); this.onEnd && this.onEnd(res, why, this, kind); }
+  uncount() { if (this.counted) { this.counted = false; liveGames.n = Math.max(0, liveGames.n - 1); } }
+  kill() { this.over = true; this.uncount(); GEN++; this.clock.stop(); }
 }
 // human-ish bot delay for bullet: fast on recaptures and forced moves, slower otherwise
 export function bulletDelay(base = 300, spread = 500) {

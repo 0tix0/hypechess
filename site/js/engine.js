@@ -1,6 +1,6 @@
 // hypechess — Stockfish in a Web Worker (AGPL-3.0-or-later). Stockfish 17.1 lite (WASM), asm.js fallback.
 import { replay } from './chesslib.js';
-import { bus, tick } from './util.js';
+import { bus, tick, sleep, liveGames } from './util.js';
 
 function wasmOK() { try { return typeof WebAssembly === 'object' && new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])) instanceof WebAssembly.Module; } catch (e) { return false; } }
 
@@ -75,6 +75,7 @@ export async function analyseMany(games, nodes, onProgress, shouldStop) {
   let done = 0;
   for (const g of games) {
     if (shouldStop && shouldStop()) break;
+    while (liveGames.n > 0) await sleep(500); // never compete with a live game for the engine
     const e = await analyseGame(g, nodes);
     done++; onProgress && onProgress(done, games.length, g, e);
     await tick();

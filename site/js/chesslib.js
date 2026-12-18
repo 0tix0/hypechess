@@ -139,9 +139,9 @@ function tagMove(m, fens, me, pre) {
   return t;
 }
 export const TAG = {
-  ignoredThreat: "Ignored the threat from their last move", movedIntoCapture: 'Moved a piece onto an attacked square', leftHanging: 'Left another piece hanging',
-  missedCapture: 'Missed a free piece', fork: 'Allowed a fork', walkedIntoMate: 'Walked into a quick mate', missedMate: 'Missed a mate in 1–3', missedLongMate: 'Missed a longer mate',
-  premove: 'Was a premove', under5: 'With under 5s left', capture: 'Was a capture',
+  ignoredThreat: 'Missed their threat', movedIntoCapture: 'Moved into a capture', leftHanging: 'Left a piece hanging',
+  missedCapture: 'Missed a free piece', fork: 'Allowed a fork', walkedIntoMate: 'Walked into mate', missedMate: 'Missed mate', missedLongMate: 'Missed a long mate',
+  premove: 'Premove', under5: 'Under 5s', capture: 'Capture',
 };
 // Analyse many games in chunks (keeps the page responsive)
 export async function analyseAll(games, evals, onProgress) {

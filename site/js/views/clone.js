@@ -42,7 +42,7 @@ export function buildProfile(name, games) {
   return { name, n, rating, book, tm, coarse, mean: { open: mean(tm.open), mid: mean(tm.mid), low: mean(tm.low) }, firsts, winRate: n ? wins / n : 0, flagW, flagL, premove: moves ? pre / moves : 0 };
 }
 // engine strength matched to rating: [skill, random-move chance, movetime]
-function strength(r) {
+export function strength(r) {
   if (r < 800) return [0, 0.22, 10]; if (r < 1100) return [1, 0.14, 12]; if (r < 1400) return [2, 0.09, 15];
   if (r < 1700) return [4, 0.06, 20]; if (r < 2000) return [7, 0.035, 30]; if (r < 2300) return [11, 0.02, 40]; if (r < 2600) return [15, 0.01, 50]; return [20, 0, 60];
 }
@@ -64,7 +64,7 @@ async function loadClone(name, onP) {
 
 export async function render(root, preset) {
   if (game) game.kill();
-  const tabs = h('div', { class: 'tabs' }, h('a', { href: '#/play' }, 'Play a bot'), h('a', { href: '#/play/clone', class: 'active' }, 'Play the clone'), h('a', { href: '#/play/replay' }, 'Replay your losses'));
+  const tabs = null; // tabs come from the section shell (nav.js)
   const boardEl = h('div', { class: 'cg-board-el' });
   const topRow = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, 'Clone'), h('span', { class: 'clock' }, '—'));
   const botRow = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, 'You'), h('span', { class: 'clock' }, '—'));

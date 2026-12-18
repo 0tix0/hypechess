@@ -1,4 +1,4 @@
-// hypechess — leak statistics (AGPL-3.0-or-later)
+// hypechess — game statistics (AGPL-3.0-or-later)
 import { pct, avg, median } from './util.js';
 import { spentArr, precise, material, TAG } from './chesslib.js';
 
@@ -90,12 +90,12 @@ export function engine(pairs) {
   const causes = {};
   for (const [g, a] of pairs) {
     if (g.s !== 0) continue; let k;
-    if (g.how === 'timeout') k = a.final >= 0.676 ? 'Flagged while winning' : a.final > 0.324 ? 'Flagged in an equal position' : 'Flagged while already lost';
+    if (g.how === 'timeout') k = a.final >= 0.676 ? 'Flagged, winning' : a.final > 0.324 ? 'Flagged, equal' : 'Flagged, losing';
     else if (g.how === 'abandoned') k = 'Abandoned';
     else {
       const w = a.moves.reduce((x, m) => (!x || m.loss > x.loss ? m : x), null);
-      if (!w || w.loss < BL) k = 'Outplayed (no single blunder)';
-      else { const t = w.tags; k = t.includes('walkedIntoMate') ? 'Walked into mate' : t.includes('fork') ? 'Allowed a fork' : t.includes('movedIntoCapture') ? 'Moved onto an attacked square' : t.includes('leftHanging') ? 'Left a piece hanging' : t.includes('missedMate') ? 'Missed a mate, then lost' : t.includes('missedCapture') ? 'Missed a free piece, then lost' : 'Other tactic'; if (t.includes('premove')) k += ' (premove)'; }
+      if (!w || w.loss < BL) k = 'Outplayed';
+      else { const t = w.tags; k = t.includes('walkedIntoMate') ? 'Walked into mate' : t.includes('fork') ? 'Allowed a fork' : t.includes('movedIntoCapture') ? 'Moved into a capture' : t.includes('leftHanging') ? 'Left a piece hanging' : t.includes('missedMate') ? 'Missed mate' : t.includes('missedCapture') ? 'Missed a free piece' : 'Tactic'; if (t.includes('premove')) k += ' (premove)'; }
     }
     causes[k] = (causes[k] || 0) + 1;
   }
