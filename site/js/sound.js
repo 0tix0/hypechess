@@ -1,4 +1,4 @@
-// hypechess — low-latency sounds (WebAudio) using the Lichess standard set, AGPL-3.0+ (GPL-3.0-or-later)
+// hypechess — low-latency sounds (WebAudio) using the Lichess standard set, AGPL-3.0+ (AGPL-3.0-or-later)
 import { prefs } from './util.js';
 const NAMES = { move: 'Move', capture: 'Capture', low: 'LowTime', notify: 'GenericNotify', error: 'Error' };
 let ctx = null; const buf = {}; let loading = null;

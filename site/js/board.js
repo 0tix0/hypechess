@@ -1,4 +1,4 @@
-// hypechess — board, clocks and live mini-games on chessground (GPL-3.0-or-later)
+// hypechess — board, clocks and live mini-games on chessground (AGPL-3.0-or-later)
 import { Chessground } from 'https://cdn.jsdelivr.net/npm/chessground@9.2.1/dist/chessground.min.js';
 import { Chess, dests, mating } from './chesslib.js';
 import { h, now, sleep, rnd, prefs } from './util.js';

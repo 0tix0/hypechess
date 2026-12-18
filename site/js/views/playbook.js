@@ -1,5 +1,5 @@
 import { play } from '../sound.js';
-// hypechess — your playbook: the rules, with your own numbers beside them (GPL-3.0-or-later)
+// hypechess — your playbook: the rules, with your own numbers beside them (AGPL-3.0-or-later)
 import { h, fx, fint, kv, toast, prefs } from '../util.js';
 import { S, key, setUser, loadUser } from '../data.js';
 import { basicStats, engineStats, analysedCount } from '../ctx.js';
@@ -64,5 +64,5 @@ export async function settings(root) {
     h('h2', null, 'Moves and sound'), h('label', null, 'Piece animation', anim), h('label', null, 'Coordinates', coords), h('label', null, 'Promotion', queen), h('label', null, 'Sound volume', vol),
     h('h2', null, 'Your progress'), h('p', { class: 'muted small' }, 'Drill progress lives in this browser. Copy a backup to move it to another device.'), h('div', { class: 'row' }, exp), imp, impB,
     h('h2', null, 'Data'), wipe,
-    h('h2', null, 'About'), h('p', { class: 'muted small' }, 'hypechess is free software (GPL-3.0). Board: chessground (Lichess). Rules: chess.js. Engine: Stockfish 17.1 lite. Game data: chess.com Published-Data API and your own PGN files.'))));
+    h('h2', null, 'About'), h('p', { class: 'muted small' }, 'hypechess is free software (AGPL-3.0). Board: chessground (Lichess). Rules: chess.js. Engine: Stockfish 17.1 lite. Game data: chess.com Published-Data API and your own PGN files.'))));
 }

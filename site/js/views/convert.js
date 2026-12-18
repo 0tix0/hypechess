@@ -1,4 +1,4 @@
-// hypechess — conversion, mate sprints, stalemate traps and sparring (GPL-3.0-or-later)
+// hypechess — conversion, mate sprints, stalemate traps and sparring (AGPL-3.0-or-later)
 import { h, fx, kv, toast, link, rnd } from '../util.js';
 import { S, key } from '../data.js';
 import { pairs, progressLine } from '../ctx.js';

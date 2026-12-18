@@ -1,4 +1,4 @@
-// hypechess — Stockfish in a Web Worker (GPL-3.0-or-later). Stockfish 17.1 lite (WASM), asm.js fallback.
+// hypechess — Stockfish in a Web Worker (AGPL-3.0-or-later). Stockfish 17.1 lite (WASM), asm.js fallback.
 import { replay } from './chesslib.js';
 import { bus, tick } from './util.js';
 

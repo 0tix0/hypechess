@@ -1,4 +1,4 @@
-// hypechess — app shell and router (GPL-3.0-or-later)
+// hypechess — app shell and router (AGPL-3.0-or-later)
 import { h, $, prefs, toast, bus } from './util.js';
 import { S, loadUser, setTc, tcLabel, view, setUser } from './data.js';
 import { Eng } from './engine.js';

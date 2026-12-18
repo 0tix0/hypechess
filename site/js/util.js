@@ -1,4 +1,4 @@
-// hypechess — shared helpers (GPL-3.0-or-later)
+// hypechess — shared helpers (AGPL-3.0-or-later)
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 

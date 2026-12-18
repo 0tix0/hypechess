@@ -37,10 +37,10 @@ Use hypechess between games only. It never reads a game in progress. Running any
 
 ## Credits and license
 
-hypechess is free software under GPL-3.0-or-later (see `LICENSE`). It uses:
+hypechess is free software under AGPL-3.0-or-later (see `LICENSE`). It uses:
 
-- [chessground](https://github.com/lichess-org/chessground) (GPL-3.0) for the board;
+- [chessground](https://github.com/lichess-org/chessground) (AGPL-3.0) for the board;
 - [chess.js](https://github.com/jhlywa/chess.js) (BSD-2) for the rules;
-- [Stockfish 17.1](https://stockfishchess.org) lite WASM build via [stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0) as the engine;
+- [Stockfish 17.1](https://stockfishchess.org) lite WASM build via [stockfish.js](https://github.com/nmrugg/stockfish.js) (AGPL-3.0) as the engine;
 - the [chess.com Published-Data API](https://support.chess.com/en/articles/9650547-published-data-api) for game data;
 - the Lichess cburnett pieces and brown board (via chessground) for the look.

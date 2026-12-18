@@ -1,4 +1,4 @@
-// hypechess — home: profile, sync, today's session, weekly focus (GPL-3.0-or-later)
+// hypechess — home: profile, sync, today's session, weekly focus (AGPL-3.0-or-later)
 import { h, fx, fint, toast, dateStr, link, sleep } from '../util.js';
 import { S, view, loadUser, saveLocal, lastSync, tcLabel, importPgn, mergeGames, setUser, key } from '../data.js';
 import { basicStats, engineStats, analysedCount, progressLine } from '../ctx.js';

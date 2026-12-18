@@ -1,4 +1,4 @@
-// hypechess — your opening tree from your own games, and the shell speedrun (GPL-3.0-or-later)
+// hypechess — your opening tree from your own games, and the shell speedrun (AGPL-3.0-or-later)
 import { h, fx, fint, kv, rnd } from '../util.js';
 import { S, view, key } from '../data.js';
 import { Chess, START } from '../chesslib.js';

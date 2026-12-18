@@ -1,4 +1,4 @@
-// hypechess — game list and hyperbullet-aware game review (GPL-3.0-or-later)
+// hypechess — game list and hyperbullet-aware game review (AGPL-3.0-or-later)
 import { h, fx, fint, dateStr, link, toast, wp, kv } from '../util.js';
 import { S, view, saveLocal, key } from '../data.js';
 import { analyse, classify, TAG, replay, spentArr, precise, Chess } from '../chesslib.js';

@@ -1,4 +1,4 @@
-// hypechess — chess helpers, per-move hyperbullet analysis (GPL-3.0-or-later)
+// hypechess — chess helpers, per-move hyperbullet analysis (AGPL-3.0-or-later)
 import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js';
 import { wp, tick } from './util.js';
 export { Chess };

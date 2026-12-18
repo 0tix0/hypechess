@@ -1,4 +1,4 @@
-// hypechess — tiny SVG charts in the Lichess style (GPL-3.0-or-later)
+// hypechess — tiny SVG charts in the Lichess style (AGPL-3.0-or-later)
 import { h, s, fx } from './util.js';
 
 function tip(box) { let t = box.querySelector('.tip'); if (!t) { t = h('div', { class: 'tip' }); box.append(t); } return t; }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""hypechess data pipeline (GPL-3.0-or-later).
+"""hypechess data pipeline (AGPL-3.0-or-later).
 
 Pulls games for the users in pipeline/config.json, analyses new ones with Stockfish,
 and writes the precomputed engine data the website loads from site/data/.

@@ -1,4 +1,4 @@
-// hypechess — game data: chess.com API, PGN import, precomputed engine data (GPL-3.0-or-later)
+// hypechess — game data: chess.com API, PGN import, precomputed engine data (AGPL-3.0-or-later)
 import { kv, prefs, bus, sleep } from './util.js';
 
 const UA_NOTE = 'hypechess (github.com/0tix0/hypechess)';

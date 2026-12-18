@@ -1,4 +1,4 @@
-// hypechess — leak dashboard (GPL-3.0-or-later)
+// hypechess — leak dashboard (AGPL-3.0-or-later)
 import { h, fx, fint } from '../util.js';
 import { S, view, tcLabel } from '../data.js';
 import { basicStats, engineStats, analysedCount, progressLine, empty } from '../ctx.js';

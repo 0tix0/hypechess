@@ -1,4 +1,4 @@
-// hypechess — leak statistics (GPL-3.0-or-later)
+// hypechess — leak statistics (AGPL-3.0-or-later)
 import { pct, avg, median } from './util.js';
 import { spentArr, precise, material, TAG } from './chesslib.js';
 

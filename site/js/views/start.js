@@ -1,4 +1,4 @@
-// hypechess — start page: enter a username (GPL-3.0-or-later)
+// hypechess — start page: enter a username (AGPL-3.0-or-later)
 import { h, toast, bus, prefs } from '../util.js';
 import { setUser, loadUser } from '../data.js';
 import { pickFile } from './home.js';

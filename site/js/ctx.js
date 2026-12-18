@@ -1,4 +1,4 @@
-// hypechess — shared derived state (GPL-3.0-or-later)
+// hypechess — shared derived state (AGPL-3.0-or-later)
 import { S, view } from './data.js';
 import { analyseAll } from './chesslib.js';
 import { basic, engine } from './stats.js';

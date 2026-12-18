@@ -1,4 +1,4 @@
-// hypechess — reflex drills built from your own analysed games (GPL-3.0-or-later)
+// hypechess — reflex drills built from your own analysed games (AGPL-3.0-or-later)
 import { h, fx, now, shuffle, kv, toast, link, rnd, prefs, wp } from '../util.js';
 import { S, key } from '../data.js';
 import { pairs, empty, progressLine } from '../ctx.js';

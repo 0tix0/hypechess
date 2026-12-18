@@ -1,4 +1,4 @@
-// hypechess — Play the clone: a bot built from any player's real games (GPL-3.0-or-later)
+// hypechess — Play the clone: a bot built from any player's real games (AGPL-3.0-or-later)
 // Opening moves come from what the player actually played in each position; move speed is sampled
 // from their real clock usage (opening, middlegame, scramble); outside their book the engine plays
 // at a strength and error rate matched to their rating.
