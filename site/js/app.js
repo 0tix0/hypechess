@@ -4,6 +4,7 @@ import { h, $, prefs, toast, bus } from './util.js';
 import { S, loadUser, setTc, tcLabel, setUser } from './data.js';
 import { Eng } from './engine.js';
 import { tabs } from './views/nav.js';
+import { ME, loadMe, ratingText } from './account.js';
 
 const v = (file, fn = 'render') => () => import(`./views/${file}.js`).then(m => m[fn]);
 // each route: [section, loader, ...fixed args]; the router wraps section pages with their tabs
@@ -11,6 +12,7 @@ const ROUTES = {
   '': ['play', v('lobby')],
   'play/game': ['play', v('lobby', 'game')],
   'play/clone': ['play', v('clone')],
+  'play/rated': ['play', v('rated')],
   'play/replay': ['play', () => import('./views/convert.js').then(m => root => m.render(root, 'replay'))],
   'train': ['train', v('daily')],
   'train/daily': ['train', v('daily')],
@@ -29,6 +31,9 @@ const ROUTES = {
   'settings': [null, v('playbook', 'settings')],
   'playbook': [null, v('playbook')],
   'about': [null, v('about')],
+  'login': [null, v('login')],
+  'admin': [null, v('admin')],
+  '@': [null, v('user')],
 };
 // old links keep working
 const LEGACY = { dash: 'analysis/insights', games: 'analysis/games', review: 'analysis/review', 'drills/fix': 'train/fix', 'drills/recap': 'train/recap', drills: 'train/fix',
@@ -46,10 +51,21 @@ function header() {
   const form = h('form', { class: 'who-form', onsubmit: e => { e.preventDefault(); const u = who.value.trim().replace(/\s*\(imported\)$/, ''); if (u && u.toLowerCase() !== S.user.toLowerCase()) location.hash = '#/u/' + encodeURIComponent(u); else { who.blur(); location.hash = '#/analysis'; } } }, who, dl);
   who.onfocus = () => who.select();
   const gear = h('a', { class: 'gear', href: '#/settings', title: 'Settings', 'aria-label': 'Settings' }, '⚙');
+  const acct = h('span', { class: 'acct' });
+  const drawAcct = () => {
+    const u = ME.user;
+    if (u === undefined) return acct.replaceChildren();
+    if (!u) return acct.replaceChildren(ME.offline ? '' : h('a', { class: 'button signin', href: '#/login' }, 'Sign in'));
+    const r = u.ratings && (u.ratings.hyper.games >= u.ratings.bullet.games ? u.ratings.hyper : u.ratings.bullet);
+    acct.replaceChildren(
+      u.role === 'admin' || u.role === 'mod' ? h('a', { class: 'gear', href: '#/admin', title: 'Moderation', 'aria-label': 'Moderation' }, '⚑') : '',
+      h('a', { class: 'me-chip', href: '#/profile' }, u.flair ? h('img', { class: 'flair', src: `flair/${u.flair}.svg`, alt: '' }) : '', u.name, r ? h('span', { class: 'rt' }, ratingText(r)) : ''));
+  };
+  bus.on('me', drawAcct);
   return h('header', { id: 'top' },
     h('div', { class: 'site-title' }, h('a', { href: '#/', 'aria-label': 'hypechess home' }, h('img', { src: 'img/logo.svg', alt: '' }), h('b', { style: 'font-weight:400' }, 'hype', h('span', null, 'chess')))),
     h('nav', { id: 'nav', 'aria-label': 'Main' }, ...NAV.map(([k, t, sec]) => h('a', { href: '#/' + k, dataset: { k: sec } }, t))),
-    h('div', { class: 'site-buttons' }, form, tc, gear));
+    h('div', { class: 'site-buttons' }, form, tc, gear, acct));
 }
 
 // shareable player links: #/u/<chess.com username> opens their Analysis
@@ -64,12 +80,12 @@ async function openPlayer(main, name) {
   history.replaceState(null, '', '#/analysis'); route();
 }
 
-const CLEANUPS = ['convert', 'openings', 'clone', 'lobby', 'drills', 'daily'];
+const CLEANUPS = ['convert', 'openings', 'clone', 'lobby', 'drills', 'daily', 'rated'];
 let seq = 0;
 let userReady = Promise.resolve();
 export async function route() {
   const my = ++seq;
-  let path = location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
+  let path = location.hash.replace(/^#\/?/, '').split('?')[0].replace(/\/+$/, '');
   if (path.startsWith('u/') || path === 'u') { await cleanup(); return openPlayer($('#main'), decodeURIComponent(path.slice(2))); }
   // longest matching route prefix; the rest are arguments
   let parts = path ? path.split('/') : [], key = null, args = [];
@@ -105,6 +121,7 @@ async function boot() {
   // background updates refresh only pages that show data, never a game or drill in progress
   bus.on('rerender', () => { if (!/^#\/(play|train)/.test(location.hash)) route(); });
   Eng.init();
+  loadMe();
   if (S.user) userReady = loadUser({}).then(() => bus.emit('user')).catch(e => toast(e.message, 'bad'));
   route(); // Play renders at once; Analysis and Train wait for the player's games
 }

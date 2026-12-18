@@ -1,0 +1,115 @@
+// hypechess API Worker (AGPL-3.0-or-later)
+// Reached through the Pages site at /api/* (same origin, so session cookies are first-party).
+import { json, bad, body, HttpError, now } from './lib.js';
+import { ensureSchema } from './schema.js';
+import * as A from './auth.js';
+import * as M from './admin.js';
+import { BOT_RATINGS } from '../../site/js/shared/botcore.js';
+import { G2 } from '../../site/js/shared/glicko2.js';
+export { GameRoom } from './game.js';
+export { KeyStore, RateLimiter } from './lib.js';
+
+const POOL_OF = { 15: 'hyper', 30: 'hyper', 60: 'bullet', 120: 'bullet' };
+
+export default {
+  async fetch(req, env, ctx) {
+    const url = new URL(req.url), p = url.pathname, m = req.method;
+    try {
+      // every state-changing request must come from the site itself
+      if (m !== 'GET' && m !== 'HEAD' && req.headers.get('origin') !== env.ORIGIN) return bad('Bad origin', 403);
+      await ensureSchema(env.DB);
+      if (p === '/api/health') return json({ ok: true });
+      if (p === '/api/me') return await A.me(req, env);
+      if (p === '/api/auth/salt') return await A.salt(req, env, url);
+      if (p === '/api/auth/signup' && m === 'POST') return await A.signup(req, env);
+      if (p === '/api/auth/login' && m === 'POST') return await A.login(req, env);
+      if (p === '/api/auth/logout' && m === 'POST') return await A.logout(req, env);
+      if (p === '/api/auth/logout-all' && m === 'POST') return await A.logout(req, env, true);
+      if (p === '/api/auth/password' && m === 'POST') return await A.changePassword(req, env);
+      if (p === '/api/auth/lichess') return await A.lichessStart(req, env);
+      if (p === '/api/auth/lichess/callback') return await A.lichessCallback(req, env, url);
+      if (p === '/api/account/export') return await A.exportData(req, env);
+      if (p === '/api/account/delete' && m === 'POST') return await A.deleteAccount(req, env);
+      if (p === '/api/account/chesscom' && m === 'POST') return await A.setChesscom(req, env);
+      if (p === '/api/game/new' && m === 'POST') return await newGame(req, env);
+      let x;
+      if ((x = p.match(/^\/api\/game\/([A-Za-z0-9_-]{16})\/ws$/))) return await gameSocket(req, env, x[1]);
+      if ((x = p.match(/^\/api\/game\/([A-Za-z0-9_-]{16})$/))) return await gameInfo(req, env, x[1]);
+      if (p === '/api/leaderboard') return await leaderboard(req, env, url, ctx);
+      if ((x = p.match(/^\/api\/user\/([A-Za-z0-9_-]{3,30})$/))) return await profile(req, env, x[1]);
+      if (p === '/api/report' && m === 'POST') { const s = await A.requireUser(req, env); return await M.report(req, env, s); }
+      if (p === '/api/admin/overview') return await M.overview(req, env);
+      if (p === '/api/admin/reports') return await M.reports(req, env, url);
+      if ((x = p.match(/^\/api\/admin\/user\/([A-Za-z0-9_-]{3,30})$/))) return await M.player(req, env, x[1]);
+      if (p === '/api/admin/action' && m === 'POST') return await M.action(req, env);
+      if (p === '/api/admin/audit') return await M.auditLog(req, env);
+      return bad('Not found', 404);
+    } catch (e) {
+      if (e instanceof HttpError) return bad(e.message, e.status);
+      console.error(e); return bad('Server error', 500);
+    }
+  },
+};
+
+// start a game vs a bot; rated when signed in and the bot is within ±400 of your rating
+async function newGame(req, env) {
+  const s = await A.requireUser(req, env); const b = await body(req);
+  const base = +b.tc, botR = +b.bot;
+  if (!POOL_OF[base]) return bad('Unknown time control');
+  if (!BOT_RATINGS.includes(botR)) return bad('Unknown bot');
+  const pool = POOL_OF[base];
+  const cur = await env.DB.prepare('SELECT r, rd FROM ratings WHERE user_id = ? AND pool = ?').bind(s.id, pool).first() || { r: G2.start, rd: G2.rd };
+  const rated = b.rated !== false && !s.marked && (cur.rd > 110 || Math.abs(botR - cur.r) <= 400);
+  const me = b.colour === 'w' || b.colour === 'b' ? b.colour : (crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? 'w' : 'b');
+  const id = [...crypto.getRandomValues(new Uint8Array(16))].map(x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[x & 63]).join('');
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  const knob = 0; // calibration step per bot, tuned from results later
+  const stub = env.GAME.get(env.GAME.idFromName(id));
+  const r = await stub.fetch('https://game/init', { method: 'POST', body: JSON.stringify({ id, userId: s.id, name: s.name, pool, base, botR, me, seed, knob, rated }) });
+  if (!r.ok) return bad('Could not start the game', 500);
+  return json({ id, rated, me, seed, knob });
+}
+async function gameSocket(req, env, id) {
+  if (req.headers.get('upgrade') !== 'websocket') return bad('WebSocket only', 426);
+  const s = await A.requireUser(req, env);
+  const h = new Headers(req.headers); h.set('x-user', String(s.id));
+  return env.GAME.get(env.GAME.idFromName(id)).fetch(new Request('https://game/ws', { headers: h }));
+}
+async function gameInfo(req, env, id) {
+  const g = await env.DB.prepare('SELECT g.id, g.pool, g.tc, g.colour, g.bot_r, g.moves, g.clocks, g.result, g.reason, g.rated, g.r_before, g.r_after, g.created_at, u.name FROM games g JOIN users u ON u.id = g.user_id WHERE g.id = ?').bind(id).first();
+  if (g) return json({ game: g });
+  const r = await env.GAME.get(env.GAME.idFromName(id)).fetch('https://game/state');
+  return r.ok ? json({ live: await r.json() }) : bad('No such game', 404);
+}
+// Lichess-style eligibility: 30+ rated games, settled rating (RD < 80), played in the last 7 days, not marked
+async function leaderboard(req, env, url, ctx) {
+  const pool = url.searchParams.get('pool') === 'bullet' ? 'bullet' : 'hyper';
+  const board = url.searchParams.get('board') || 'rating';
+  const cache = caches.default, key = new Request(`${env.ORIGIN}/api/leaderboard?pool=${pool}&board=${board}`);
+  const hit = await cache.match(key); if (hit) return hit;
+  let rows;
+  if (board === 'today') {
+    const t0 = Date.parse(new Date().toISOString().slice(0, 10));
+    rows = (await env.DB.prepare(`SELECT u.name, u.flair, SUM(g.r_after - g.r_before) AS v, COUNT(*) AS n FROM games g JOIN users u ON u.id = g.user_id
+      WHERE g.pool = ? AND g.rated = 1 AND g.void = 0 AND g.created_at >= ? AND u.marked = 0 AND u.closed = 0 GROUP BY g.user_id HAVING n >= 5 ORDER BY v DESC LIMIT 50`).bind(pool, t0).all()).results;
+  } else if (board === 'streak') {
+    rows = (await env.DB.prepare(`SELECT u.name, u.flair, COUNT(*) AS v FROM activity a JOIN users u ON u.id = a.user_id WHERE a.day >= ? AND u.marked = 0 AND u.closed = 0 GROUP BY a.user_id ORDER BY v DESC LIMIT 50`)
+      .bind(new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10)).all()).results;
+  } else {
+    rows = (await env.DB.prepare(`SELECT u.name, u.flair, r.r AS v, r.games AS n FROM ratings r JOIN users u ON u.id = r.user_id
+      WHERE r.pool = ? AND r.games >= 30 AND r.rd < 80 AND r.last_at > ? AND u.marked = 0 AND u.closed = 0 ORDER BY r.r DESC LIMIT 100`).bind(pool, now() - 7 * 864e5).all()).results;
+  }
+  const res = json({ pool, board, rows }, 200, { 'cache-control': 'public, max-age=60' });
+  ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
+async function profile(req, env, name) {
+  const u = await env.DB.prepare('SELECT id, name, flair, role, marked, closed, chesscom, created_at FROM users WHERE name_lc = ?').bind(name.toLowerCase()).first();
+  if (!u || u.closed) return bad('No such player', 404);
+  const [r, g, a] = await Promise.all([
+    env.DB.prepare('SELECT pool, r, rd, games, peak FROM ratings WHERE user_id = ?').bind(u.id).all(),
+    env.DB.prepare('SELECT id, pool, tc, colour, bot_r, result, reason, rated, r_before, r_after, created_at FROM games WHERE user_id = ? AND void = 0 ORDER BY created_at DESC LIMIT 20').bind(u.id).all(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM activity WHERE user_id = ?').bind(u.id).first(),
+  ]);
+  return json({ name: u.name, flair: u.flair, role: u.role === 'user' ? null : u.role, marked: !!u.marked, chesscom: u.chesscom, since: u.created_at, ratings: r.results, games: g.results, daysPlayed: a.n });
+}

@@ -1,0 +1,8 @@
+# hypechess Pages site (static files in ./site, API proxy in ./functions)
+name = "hypechess"
+pages_build_output_dir = "site"
+compatibility_date = "2026-12-01"
+
+[[services]]
+binding = "API"
+service = "hypechess-api"

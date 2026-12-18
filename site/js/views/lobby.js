@@ -10,6 +10,7 @@ import { strength } from './clone.js';
 import { S, key } from '../data.js';
 import { getStreak, markActivity, today } from '../streak.js';
 import { play as sound } from '../sound.js';
+import { ME, POOL, ratingText } from '../account.js';
 
 export const POOLS = [
   { id: '15', base: 15, label: '15s', pool: 'Hyperbullet' },
@@ -26,8 +27,13 @@ export async function render(root) {
   const botR = prefs.get('botR', 1200), colour = prefs.get('colour', 'r');
   const record = await kv.get('botgames', []);
   const chip = (v, t, k, cur) => h('button', { class: 'chip', 'aria-pressed': String(v === cur), onclick: e => { prefs.set(k, v); e.target.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.target))); } }, t);
-  const poolRow = p => { const l = record.filter(g => g.pool === p.id); const w = l.filter(g => g.res === 'win').length; return l.length ? `${w}/${l.length} won` : 'vs bots'; };
-  const tiles = h('div', { class: 'pairing' }, ...POOLS.map(p => h('button', { class: 'pool', onclick: () => location.hash = `#/play/game/${p.id}/${prefs.get('botR', 1200)}` },
+  const poolRow = p => { if (ME.user) return 'Rated · ' + ratingText(ME.user.ratings[POOL[p.id]]); const l = record.filter(g => g.pool === p.id); const w = l.filter(g => g.res === 'win').length; return l.length ? `${w}/${l.length} won` : 'vs bots'; };
+  const start = async p => {
+    const R = prefs.get('botR', 1200), c = prefs.get('colour', 'r');
+    if (ME.user) { const { newRated } = await import('./rated.js'); return newRated(p.id, R, c === 'r' ? undefined : c); }
+    location.hash = `#/play/game/${p.id}/${R}`;
+  };
+  const tiles = h('div', { class: 'pairing' }, ...POOLS.map(p => h('button', { class: 'pool', onclick: () => start(p) },
     h('span', { class: 'tc' }, p.label), h('span', { class: 'pk' }, p.pool), h('span', { class: 'rt' }, poolRow(p)))));
   const st = await getStreak();
   const daily = await kv.get('daily:' + today(), null);
@@ -45,6 +51,7 @@ export async function render(root) {
   root.replaceChildren(h('div', { class: 'lobby' },
     h('div', { class: 'page' },
       h('div', { class: 'box' }, h('h2', null, 'Quick pairing'), tiles,
+        !ME.user ? h('p', { class: 'muted small', style: 'margin-top:10px' }, h('a', { href: '#/login/up' }, 'Create a free account'), ' for ratings, leaderboards and flairs. Games below are casual.') : null,
         h('p', { class: 'muted small', style: 'margin-top:12px' }, 'Opponent'), h('div', { class: 'bots' }, ...BOTS.map(r => chip(r, 'Bot ' + r, 'botR', botR))),
         h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Colour'), h('div', { class: 'bots' }, chip('r', 'Random', 'colour', colour), chip('w', 'White', 'colour', colour), chip('b', 'Black', 'colour', colour))),
       h('div', { class: 'grid2' },

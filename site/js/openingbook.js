@@ -23,3 +23,11 @@ export async function bookMove(played, maxPly = 10) {
   const pick = c[Math.floor(Math.random() * c.length)].split(' ');
   return pick[played.length] || null;
 }
+// every book continuation of the moves played (UCI), repeated by how many lines use it, in a fixed order
+// (the bot picks from this list with its seed, so the choice can be replayed)
+export async function bookCandidates(played) {
+  const { lines } = await loadOpenings();
+  const pre = played.join(' '), out = [];
+  for (const l of lines) { if (pre && !l.startsWith(pre + ' ')) continue; const mv = l.split(' ')[played.length]; if (mv) out.push(mv); }
+  return out;
+}

@@ -1,0 +1,34 @@
+// hypechess — database schema, applied by the Worker itself (idempotent) (AGPL-3.0-or-later)
+export const SCHEMA_VERSION = 1;
+const SQL = [
+  `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)`,
+  `CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, name_lc TEXT NOT NULL UNIQUE,
+     email TEXT, email_lc TEXT UNIQUE, pw TEXT, salt_c TEXT, lichess_id TEXT UNIQUE, chesscom TEXT, role TEXT NOT NULL DEFAULT 'user',
+     flair TEXT, marked INTEGER NOT NULL DEFAULT 0, closed INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, ua TEXT, ip TEXT)`,
+  `CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)`,
+  `CREATE TABLE IF NOT EXISTS ratings (user_id INTEGER NOT NULL, pool TEXT NOT NULL, r REAL NOT NULL, rd REAL NOT NULL, vol REAL NOT NULL,
+     games INTEGER NOT NULL DEFAULT 0, last_at INTEGER, peak REAL, PRIMARY KEY (user_id, pool))`,
+  `CREATE INDEX IF NOT EXISTS ratings_board ON ratings(pool, r DESC)`,
+  `CREATE TABLE IF NOT EXISTS games (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, pool TEXT NOT NULL, tc INTEGER NOT NULL, colour TEXT NOT NULL,
+     bot_r INTEGER NOT NULL, seed INTEGER NOT NULL, moves TEXT, clocks TEXT, thinks TEXT, result TEXT, reason TEXT, rated INTEGER NOT NULL,
+     r_before REAL, r_after REAL, created_at INTEGER NOT NULL, ended_at INTEGER, verified INTEGER NOT NULL DEFAULT 0, void INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS games_user ON games(user_id, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS games_day ON games(created_at)`,
+  `CREATE TABLE IF NOT EXISTS activity (user_id INTEGER NOT NULL, day TEXT NOT NULL, PRIMARY KEY (user_id, day))`,
+  `CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, target_id INTEGER NOT NULL, game_id TEXT, kind TEXT NOT NULL,
+     score REAL, source TEXT NOT NULL, detail TEXT, status TEXT NOT NULL DEFAULT 'open', created_at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS reports_open ON reports(status, score DESC)`,
+  `CREATE TABLE IF NOT EXISTS mod_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, actor_id INTEGER NOT NULL, target_id INTEGER, action TEXT NOT NULL,
+     reason TEXT, before TEXT, after TEXT, at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, target_id INTEGER NOT NULL, actor_id INTEGER NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS auth_events (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, kind TEXT NOT NULL, ip TEXT, at INTEGER NOT NULL)`,
+];
+let ready = null;
+export function ensureSchema(db) {
+  return ready || (ready = (async () => {
+    try { const r = await db.prepare(`SELECT v FROM meta WHERE k = 'schema'`).first(); if (r && +r.v >= SCHEMA_VERSION) return; } catch (e) {}
+    await db.batch(SQL.map(s => db.prepare(s)));
+    await db.prepare(`INSERT OR REPLACE INTO meta (k, v) VALUES ('schema', ?)`).bind(String(SCHEMA_VERSION)).run();
+  })().catch(e => { ready = null; throw e; }));
+}

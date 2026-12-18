@@ -1,0 +1,26 @@
+// hypechess API: accounts, rated games (server referee), leaderboards, moderation.
+// Deployed by Cloudflare Workers Builds from this folder on every push to main.
+{
+  "name": "hypechess-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "vars": {
+    "ORIGIN": "https://hypechess.pages.dev",
+    "OWNER_NAME": "Tix"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "hypechess", "database_id": "REPLACE_WITH_D1_ID" }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "GAME", "class_name": "GameRoom" },
+      { "name": "LIMIT", "class_name": "RateLimiter" },
+      { "name": "KEYS", "class_name": "KeyStore" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["GameRoom", "RateLimiter", "KeyStore"] }
+  ]
+}

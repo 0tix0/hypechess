@@ -31,16 +31,17 @@ export const Eng = {
     }
   },
   // limit: {nodes} | {movetime} | {depth}; returns scores from the side to move
-  go(fen, limit = { movetime: 100 }, multipv = 1, skill = 20) {
+  go(fen, limit = { movetime: 100 }, multipv = 1, skill = 20, clear = false) {
     this.init();
     return new Promise(res => {
       if (!this.w) return res({ best: null, pvs: {}, top: null });
-      this.q.push({ fen, limit, multipv, skill, res, pvs: {} }); if (!this.cur) this.next();
+      this.q.push({ fen, limit, multipv, skill, clear, res, pvs: {} }); if (!this.cur) this.next();
     });
   },
   next() {
     const j = this.q.shift(); if (!j) return; this.cur = j;
     if (j.skill !== this.skill) { this.post('setoption name Skill Level value ' + j.skill); this.skill = j.skill; }
+    if (j.clear) this.post('ucinewgame'); // fresh hash: the same position gives the same answer
     this.post('setoption name MultiPV value ' + j.multipv);
     this.post('position fen ' + j.fen);
     const L = j.limit; this.post('go ' + (L.nodes ? 'nodes ' + L.nodes : L.depth ? 'depth ' + L.depth : 'movetime ' + (L.movetime || 100)));
