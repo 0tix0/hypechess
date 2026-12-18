@@ -62,7 +62,7 @@ async function player(body, name) {
     h('div', { class: 'box' }, search),
     h('div', { class: 'box' }, h('h1', null, u.name, ' ', h('span', { class: 'muted small' }, `${u.role}${u.marked ? ' · marked' : ''}${u.closed ? ' · closed' : ''}${u.banned_until ? ' · banned' + (u.banned_until === -1 ? '' : ' until ' + new Date(u.banned_until).toLocaleDateString('en-GB')) : ''}`)),
       u.ban_reason ? h('p', { class: 'alert' }, 'Ban reason: ' + u.ban_reason) : null,
-      h('p', { class: 'muted small' }, `Joined ${when(u.created_at)} · ${u.lichess_id ? 'Lichess ' + u.lichess_id : 'password account'}${u.email ? ' · has email' : ''}${u.chesscom ? ' · chess.com ' + u.chesscom : ''} · `, h('a', { href: '#/@/' + encodeURIComponent(u.name) }, 'public profile')),
+      h('p', { class: 'muted small' }, `Joined ${when(u.created_at)} · ${u.lichess_id ? 'Lichess ' + u.lichess_id : 'password account'}${u.email ? ' · ' + u.email : ''}${u.chesscom ? ' · chess.com ' + u.chesscom : ''} · `, h('a', { href: '#/@/' + encodeURIComponent(u.name) }, 'public profile')),
       h('div', { class: 'kpis' }, ...d.ratings.map(r => k(r.pool === 'hyper' ? 'Hyperbullet' : 'Bullet', Math.round(r.r), '', `RD ${Math.round(r.rd)} · ${r.games} games`)),
         k('Move time', thinks.length ? Math.round(mean) + ' ms' : '—', '', thinks.length ? `spread ${(sd / (mean || 1)).toFixed(2)} (humans > 0.5)` : '')),
       h('div', { class: 'adm-actions' }, A('Note', 'note'), A('Warn', 'warn'), u.marked ? A('Unmark', 'unmark') : A('Mark (fair play)', 'mark', 'button-red'), A('Reset ratings', 'reset', 'button-red'),

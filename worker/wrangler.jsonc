@@ -11,7 +11,7 @@
     "OWNER_NAME": ""
   },
   "d1_databases": [
-    { "binding": "DB", "database_name": "hypechess", "database_id": "REPLACE_WITH_D1_ID" }
+    { "binding": "DB", "database_name": "hypechess", "database_id": "6f8ebd24-0e2f-4910-b0f1-ec01b4aa787c" }
   ],
   "durable_objects": {
     "bindings": [
