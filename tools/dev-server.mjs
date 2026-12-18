@@ -1,7 +1,7 @@
 // hypechess local dev server (AGPL-3.0-or-later): serves site/ on http://localhost:8810 and forwards /api to
 // the API running locally with: cd worker && npx wrangler dev --local --port 8787   (WebSockets included)
-import http from 'node:http'; import net from 'node:net'; import fs from 'node:fs'; import path from 'node:path';
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../site'), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.mp3': 'audio/mpeg', '.wasm': 'application/wasm', '.png': 'image/png', '.mjs': 'text/javascript', '.onnx': 'application/octet-stream', '.jpg': 'image/jpeg' };
+import http from 'node:http'; import net from 'node:net'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../site'), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.mp3': 'audio/mpeg', '.wasm': 'application/wasm', '.png': 'image/png', '.mjs': 'text/javascript', '.onnx': 'application/octet-stream', '.jpg': 'image/jpeg' };
 const srv = http.createServer((req, res) => {
   if (req.url.startsWith('/api/')) {
     const p = http.request({ host: '127.0.0.1', port: 8787, path: req.url, method: req.method, headers: req.headers }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
