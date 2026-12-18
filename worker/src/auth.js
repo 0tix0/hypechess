@@ -180,3 +180,63 @@ export async function setChesscom(req, env) {
   await env.DB.prepare('UPDATE users SET chesscom = ? WHERE id = ?').bind(n || null, s.id).run();
   return json({ ok: true });
 }
+
+// ---- forgot password: email a single-use link (30 minutes) through Resend ----
+async function sendMail(env, to, subject, text, html, key) {
+  if (!env.RESEND_API_KEY) throw new HttpError(503, 'Password reset emails are not set up yet. Ask on Discord @benthecreatord.');
+  const r = await fetch('https://api.resend.com/emails', { method: 'POST',
+    headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json', 'idempotency-key': key },
+    body: JSON.stringify({ from: env.MAIL_FROM || 'hypechess <onboarding@resend.dev>', to: [to], subject, text, html }) });
+  if (!r.ok) { console.error('resend', r.status, await r.text()); throw new HttpError(502, 'Could not send the email. Try again in a minute.'); }
+}
+export async function forgot(req, env) {
+  // checked first, so the answer never depends on whether the account exists
+  if (!env.RESEND_API_KEY) return bad('Password reset emails are not set up yet. Ask on Discord @benthecreatord.', 503);
+  await ipBanned(req, env);
+  await limit(env, 'forgotip:' + ipPrefix(req), 5, 3600);
+  const b = await body(req); const q = String(b.who || '').trim().toLowerCase().slice(0, 120);
+  if (!q) return bad('Enter your username or email.');
+  const u = await env.DB.prepare('SELECT id, name, email, closed, banned_until FROM users WHERE name_lc = ? OR email_lc = ?').bind(q, q).first();
+  // same answer whether or not the account exists, so this can't be used to find accounts
+  const ok = json({ ok: true, msg: 'If that account has an email, a reset link is on its way. Check spam too.' });
+  if (!u || !u.email || u.closed || isBanned(u)) return ok;
+  await limit(env, 'forgot:' + u.id, 3, 3600);
+  const t = randomB64(32);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM reset_tokens WHERE user_id = ? OR expires_at < ?').bind(u.id, now()),
+    env.DB.prepare('INSERT INTO reset_tokens (hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(t), u.id, now() + 30 * 60e3),
+  ]);
+  const link = `${env.ORIGIN}/#/reset/${t}`;
+  await sendMail(env, u.email, 'Reset your hypechess password',
+    `Hi ${u.name},\n\nReset your hypechess password here (valid for 30 minutes):\n${link}\n\nIf you did not ask for this, ignore this email.\n\nhypechess`,
+    `<p>Hi ${u.name},</p><p><a href="${link}">Reset your hypechess password</a> (valid for 30 minutes).</p><p>If you did not ask for this, ignore this email.</p><p>hypechess</p>`,
+    'reset-' + u.id + '-' + Math.floor(now() / 60e3));
+  await env.DB.prepare('INSERT INTO auth_events (user_id, kind, ip, at) VALUES (?, ?, ?, ?)').bind(u.id, 'reset_sent', ipPrefix(req), now()).run();
+  return ok;
+}
+export async function reset(req, env) {
+  await limit(env, 'resetip:' + ipPrefix(req), 10, 3600);
+  const b = await body(req);
+  if (!/^[A-Za-z0-9_-]{40,50}$/.test(b.token || '')) return bad('This reset link is not valid.');
+  if (!/^[0-9a-f]{64}$/.test(b.hash || '') || !/^[A-Za-z0-9_-]{16,32}$/.test(b.salt || '')) return bad('Bad password data.');
+  const h = await sha256(b.token);
+  const row = await env.DB.prepare('SELECT user_id, expires_at, used FROM reset_tokens WHERE hash = ?').bind(h).first();
+  if (!row || row.used || row.expires_at < now()) return bad('This reset link has expired. Ask for a new one.');
+  const pw = await hashPassword(b.hash, (await keys(env)).pepper);
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET pw = ?, salt_c = ? WHERE id = ?').bind(pw, b.salt, row.user_id),
+    env.DB.prepare('UPDATE reset_tokens SET used = 1 WHERE hash = ?').bind(h),
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(row.user_id),
+    env.DB.prepare('INSERT INTO auth_events (user_id, kind, ip, at) VALUES (?, ?, ?, ?)').bind(row.user_id, 'reset_done', ipPrefix(req), now()),
+  ]);
+  return json({ ok: true }, 200, { 'set-cookie': await startSession(req, env, row.user_id) });
+}
+// players can add or change their email from Profile (needed for resets)
+export async function setEmail(req, env) {
+  const s = await requireUser(req, env); const b = await body(req);
+  const e = String(b.email || '').trim().slice(0, 120);
+  if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return bad('That email does not look right.');
+  if (e && await env.DB.prepare('SELECT 1 FROM users WHERE email_lc = ? AND id != ?').bind(e.toLowerCase(), s.id).first()) return bad('That email is already used.');
+  await env.DB.prepare('UPDATE users SET email = ?, email_lc = ? WHERE id = ?').bind(e || null, e ? e.toLowerCase() : null, s.id).run();
+  return json({ ok: true });
+}

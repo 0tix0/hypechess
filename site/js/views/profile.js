@@ -20,6 +20,9 @@ function accountBox() {
     h('div', { class: 'row' }, u.lichess ? null : h('a', { class: 'button button-empty', href: '/api/auth/lichess' }, 'Link Lichess'),
       h('button', { class: 'button button-empty', onclick: async () => { await logout(); location.hash = '#/'; } }, 'Sign out'),
       h('button', { class: 'button button-empty', onclick: async () => { await logout(true); location.hash = '#/'; toast('Signed out everywhere', 'ok'); } }, 'Sign out everywhere')),
+    (() => { const em = h('input', { class: 'input', type: 'email', placeholder: 'you@example.com', autocomplete: 'email' });
+      return h('details', null, h('summary', null, u.email ? 'Change email' : 'Add email (for password reset)'), h('div', { class: 'row' }, em,
+        h('button', { class: 'button', onclick: async () => { try { await api('/account/email', { email: em.value.trim() }); toast('Email saved', 'ok'); loadMe(); } catch (e) { toast(e.message, 'bad'); } } }, 'Save'))); })(),
     h('details', null, h('summary', null, 'Change password'), h('div', { class: 'row' }, oldPw, newPw,
       h('button', { class: 'button', onclick: async () => { if (newPw.value.length < 8) return toast('Use 8+ characters', 'bad'); try { await changePassword(oldPw.value, newPw.value); toast('Password changed', 'ok'); oldPw.value = newPw.value = ''; } catch (e) { toast(e.message, 'bad'); } } }, 'Change'))),
     h('details', null, h('summary', null, 'Your data'), h('div', { class: 'row' },

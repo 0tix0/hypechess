@@ -32,6 +32,7 @@ export function render(root, mode = 'in') {
     h('p', { class: 'muted small or' }, 'or'),
     form,
     h('p', { class: 'small' }, up ? h('a', { href: '#/login' }, 'Already have an account? Sign in') : h('a', { href: '#/login/up' }, 'New here? Create an account')),
+    !up ? h('p', { class: 'small' }, h('a', { href: '#/forgot' }, 'Forgot password?')) : null,
     up ? h('p', { class: 'muted small' }, 'Free. Your password is hashed in your browser before it is sent. Ratings, streaks and leaderboards need an account.') : null));
   name.focus();
 }

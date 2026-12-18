@@ -32,6 +32,8 @@ const ROUTES = {
   'playbook': [null, v('playbook')],
   'about': [null, v('about')],
   'login': [null, v('login')],
+  'forgot': [null, v('reset', 'forgot')],
+  'reset': [null, v('reset')],
   'admin': [null, v('admin')],
   '@': [null, v('user')],
 };

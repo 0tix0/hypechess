@@ -26,6 +26,9 @@ export default {
       if (p === '/api/auth/logout' && m === 'POST') return await A.logout(req, env);
       if (p === '/api/auth/logout-all' && m === 'POST') return await A.logout(req, env, true);
       if (p === '/api/auth/password' && m === 'POST') return await A.changePassword(req, env);
+      if (p === '/api/auth/forgot' && m === 'POST') return await A.forgot(req, env);
+      if (p === '/api/auth/reset' && m === 'POST') return await A.reset(req, env);
+      if (p === '/api/account/email' && m === 'POST') return await A.setEmail(req, env);
       if (p === '/api/auth/lichess') return await A.lichessStart(req, env);
       if (p === '/api/auth/lichess/callback') return await A.lichessCallback(req, env, url);
       if (p === '/api/account/export') return await A.exportData(req, env);

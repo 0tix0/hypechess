@@ -47,3 +47,9 @@ export async function logout(all = false) { await api(all ? '/auth/logout-all' :
 export const POOL = { 15: 'hyper', 30: 'hyper', 60: 'bullet', 120: 'bullet' };
 export const POOL_NAME = { hyper: 'Hyperbullet', bullet: 'Bullet' };
 export function ratingText(r) { if (!r) return '1500?'; return Math.round(r.r) + (r.rd > 110 ? '?' : ''); }
+export async function forgotPassword(who) { return api('/auth/forgot', { who }); }
+export async function resetPassword(token, password) {
+  const s2 = newSalt();
+  await api('/auth/reset', { token, salt: s2, hash: await clientHash(password, s2) });
+  return loadMe();
+}
