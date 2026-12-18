@@ -70,7 +70,6 @@ export async function review(root, id) {
     const cnt = {}; for (const m of A.moves) { const [k2] = label(m); cnt[k2] = (cnt[k2] || 0) + 1; }
     accBox.replaceChildren(h('div', { class: 'acc-row' },
       h('span', null, 'Accuracy'), h('b', null, fx(ac[g.c], 0)), h('span', { class: 'muted small' }, 'opponent ' + fx(ac[g.c === 'w' ? 'b' : 'w'], 0)),
-      h('span', null, 'Clock-adjusted'), h('b', null, fx(prac, 0)), h('span'),
       h('span', null, 'Blunders · Mistakes · Inaccuracies'), h('b', null, `${cnt.blunder || 0} · ${cnt.mistake || 0} · ${cnt.inacc || 0}`), h('span')),
       op ? h('p', { class: 'muted small' }, `${op.eco} ${op.name}`) : null);
   };

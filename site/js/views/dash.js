@@ -25,7 +25,7 @@ export async function render(root) {
     h('p', { class: 'muted small' }, `${tcLabel[S.tc]} · ${fint(B.n)} games · ${fint(analysedCount())} analysed`),
     h('div', { class: 'kpis' },
       k('Score', P(C.score), `${B.W}W ${B.D}D ${B.L}L`),
-      k('Accuracy', C.accuracy != null ? Math.round(C.accuracy) : null, C.accuracyClock != null ? `clock-adjusted ${Math.round(C.accuracyClock)}` : ''),
+      k('Accuracy', C.accuracy != null ? Math.round(C.accuracy) : null, `${fint(C.analysed)} analysed games`),
       k('Blunders / game', C.blunders != null ? C.blunders.toFixed(1) : null, C.mistakes != null ? `mistakes ${C.mistakes.toFixed(1)}` : ''),
       k('Time trouble', P(C.timeTrouble), `opponents ${P(C.oppTimeTrouble) ?? '—'}`, C.timeTrouble > C.oppTimeTrouble ? 'bad' : 'good'),
       k('Flag rate', P(C.flagLoss), `wins on time ${P(C.flagWin) ?? '—'}`),

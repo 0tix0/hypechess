@@ -50,7 +50,7 @@ export async function render(root) {
   const sgn = v => (v > 0 ? '+' : '') + Math.round(v);
   const tiles = h('section', { class: 'box' }, h('h2', null, 'Summary'), h('div', { class: 'kpis' },
     T('Rating', C.rating, C.ratingDelta != null ? `${sgn(C.ratingDelta)} in 30 days` : '', '#/analysis/insights', C.ratingDelta > 0 ? 'good' : C.ratingDelta < 0 ? 'bad' : ''),
-    T('Accuracy', C.accuracy != null ? Math.round(C.accuracy) : null, C.accuracyClock != null ? `clock-adjusted ${Math.round(C.accuracyClock)}` : '', '#/analysis/games'),
+    T('Accuracy', C.accuracy != null ? Math.round(C.accuracy) : null, `${fint(C.analysed)} analysed games`, '#/analysis/games'),
     T('Blunders / game', C.blunders != null ? C.blunders.toFixed(1) : null, C.mistakes != null ? `mistakes ${C.mistakes.toFixed(1)}` : '', '#/train/fix'),
     T('Time trouble', C.timeTrouble != null ? Math.round(C.timeTrouble) + '%' : null, C.oppTimeTrouble != null ? `opponents ${Math.round(C.oppTimeTrouble)}%` : '', '#/analysis/insights'),
     T('Flag rate', C.flagLoss != null ? Math.round(C.flagLoss) + '%' : null, 'of losses on time', '#/analysis/insights'),

@@ -153,7 +153,6 @@ export async function game(root, poolId = '30', botR = '1200', colour) {
     post.replaceChildren(
       h('div', { class: 'acc-row' },
         h('span', null, 'Accuracy'), h('b', null, fx(rec.acc, 0)), h('span', { class: 'muted small' }, `Bot ${fx(me === 'w' ? acc.b : acc.w, 0)}`),
-        h('span', null, 'Clock-adjusted'), h('b', null, fx(prac, 0)), h('span'),
         h('span', null, 'Blunders · Mistakes'), h('b', null, `${counts.blunder || 0} · ${counts.mistake || 0}`), h('span')),
       op ? h('p', { class: 'muted small' }, `${op.eco} ${op.name}`) : null,
       fix ? fixBox(fix, cg, me) : h('p', { class: 'good' }, 'No blunders. Clean game.'));

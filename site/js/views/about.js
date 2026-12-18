@@ -23,7 +23,7 @@ export function render(root) {
     h('h2', null, 'How the analysis works'),
     h('ul', null,
       h('li', null, h('b', null, 'Accuracy'), ' uses the Lichess formula: each move is scored from how much winning chance it gave away, then averaged so one blunder counts.'),
-      h('li', null, h('b', null, 'Clock-adjusted accuracy'), ' adds the clock: a fast, nearly-best move can beat a slow perfect one when you are low on time.'),
+      h('li', null, h('b', null, 'With the clock'), ' (in game review) blends the board with each side\'s chance of flagging, from move-time habits in your own games. A fast, nearly-best move can be the practical best when you are low on time. It also picks the one move to fix after each game.'),
       h('li', null, h('b', null, 'Move labels'), ' (Best, Excellent, Good, Inaccuracy, Mistake, Blunder) use winning-chance bands: under 2%, 5%, 10%, 20% and above.'),
       h('li', null, 'Everything runs in your browser with Stockfish. Nothing is uploaded.')),
     h('h2', null, 'Fair play'),
