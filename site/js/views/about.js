@@ -1,3 +1,4 @@
+import { CFG, ready as cfgReady } from '../config.js';
 // hypechess — About (AGPL-3.0-or-later)
 import { h, link } from '../util.js';
 
@@ -17,9 +18,11 @@ const CREDITS = [
   ['chess.com Published-Data API', 'your public games', 'chess.com terms', 'https://support.chess.com/en/articles/9650547-published-data-api'],
 ];
 
-export function render(root) {
+export async function render(root) {
+  await cfgReady; const extra = CFG.v.content.about;
   root.replaceChildren(h('div', { class: 'box about' },
-    h('h1', null, 'About hypechess'),
+    h('h1', null, 'About ' + CFG.v.look.siteName),
+    ...(extra ? extra.split(/\n{2,}/).map(t => h('p', null, t)) : []),
     h('p', null, 'hypechess is a free bullet chess site: play 15s, 30s, 1+0 and 2+0 against human-like bots, analyse your chess.com and Lichess games, and train on your own blunders.'),
     h('p', null, 'Made by ', h('b', null, 'Tix'), '. Discord: ', h('b', null, '@benthecreatord'), '.'),
     h('h2', null, 'How the analysis works'),

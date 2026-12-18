@@ -248,3 +248,13 @@ table.slist { width: 100%; border-collapse: collapse; font-variant-numeric: tabu
 .announce { background: rgba(63,169,221,.12); border-left: 3px solid var(--link); color: var(--clear); }
 #nav a.admin-tab { color: var(--link); }
 #nav a.admin-tab[hidden] { display: none; }
+/* admin: site control */
+.site-sec label { display: grid; grid-template-columns: minmax(180px, 260px) 1fr; gap: 12px; align-items: center; margin: 8px 0; }
+.site-sec label > :last-child { max-width: 460px; }
+.site-sec label em { display: block; font-style: normal; }
+.site-sec h3 { margin-top: 16px; }
+.bot-rows .row { margin: 4px 0; } .bot-rows .input { max-width: 220px; }
+.flairs figure button { margin-top: 4px; }
+@media (max-width: 700px) { .site-sec label { grid-template-columns: 1fr; } }
+.site-sec label.chk { display: inline-flex; grid-template-columns: none; gap: 6px; margin: 0 14px 0 0; }
+.site-sec label input[type=checkbox] { justify-self: start; }

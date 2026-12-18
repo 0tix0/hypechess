@@ -1,0 +1,46 @@
+// hypechess — site settings: defaults and validation (AGPL-3.0-or-later)
+// The owner edits these live from Admin → Site control. Shared by the server (which enforces them)
+// and the browser (which shows them). Anything not set falls back to these defaults.
+export const DEFAULTS = {
+  play: {
+    timeControls: { 15: true, 30: true, 60: true, 120: true },
+    bots: [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500].map(r => ({ r, name: 'Bot ' + r })),
+    rated: true,
+  },
+  accounts: { signups: true, lichessLogin: true, minPassword: 6, startRating: 1500, reserved: [] },
+  ratings: { farmHalfAfter: 3, farmZeroAfter: 7, lbMinGames: 30, lbMaxRd: 80, lbActiveDays: 7, ratedRange: 400 },
+  look: { board: 'walnut', piece: 'alpha', siteName: 'hypechess', tagline: 'Free bullet chess. Play, analyse, improve.', footer: '' },
+  content: { scheduled: [], dailyClone: '', about: '' },
+  safety: { loginPerAccount: 5, loginPerIp: 20, signupsPerIp: 3, forgotPerIp: 5, flagTimingCv: 0.25, flagUpsetGap: 500, flagVelocity: 300 },
+};
+
+const int = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+const str = (v, max, d) => (typeof v === 'string' ? v.trim().slice(0, max) : d);
+const bool = (v, d) => (typeof v === 'boolean' ? v : d);
+const ID = /^[a-z0-9-]{1,30}$/;
+
+// merge a stored/edited config over the defaults, clamping every value to a safe range
+export function clean(c = {}) {
+  const D = DEFAULTS, p = c.play || {}, a = c.accounts || {}, r = c.ratings || {}, l = c.look || {}, t = c.content || {}, s = c.safety || {};
+  const tcs = {}; for (const k of [15, 30, 60, 120]) tcs[k] = bool(p.timeControls && p.timeControls[k], D.play.timeControls[k]);
+  if (!Object.values(tcs).some(Boolean)) tcs[30] = true; // never switch every time control off
+  let bots = Array.isArray(p.bots) ? p.bots.map(b => ({ r: int(b && b.r, 100, 3200, null), name: str(b && b.name, 30, '') })).filter(b => b.r) : D.play.bots;
+  bots = bots.map(b => ({ r: b.r, name: b.name || 'Bot ' + b.r })).filter((b, i, A) => A.findIndex(x => x.r === b.r) === i).sort((x, y) => x.r - y.r).slice(0, 30);
+  if (!bots.length) bots = D.play.bots;
+  const reserved = (Array.isArray(a.reserved) ? a.reserved : []).map(x => str(x, 20, '').toLowerCase()).filter(x => /^[a-z0-9_-]{3,20}$/.test(x)).slice(0, 500);
+  const scheduled = (Array.isArray(t.scheduled) ? t.scheduled : []).map(x => ({ text: str(x && x.text, 300, ''), from: int(x && x.from, 0, 4e12, 0), to: int(x && x.to, 0, 4e12, 0) })).filter(x => x.text && x.to > x.from).slice(0, 50);
+  return {
+    play: { timeControls: tcs, bots, rated: bool(p.rated, D.play.rated) },
+    accounts: { signups: bool(a.signups, D.accounts.signups), lichessLogin: bool(a.lichessLogin, D.accounts.lichessLogin), minPassword: int(a.minPassword, 4, 64, 6), startRating: int(a.startRating, 400, 2500, 1500), reserved },
+    ratings: { farmHalfAfter: int(r.farmHalfAfter, 1, 100, 3), farmZeroAfter: int(r.farmZeroAfter, 1, 200, 7), lbMinGames: int(r.lbMinGames, 0, 1000, 30), lbMaxRd: int(r.lbMaxRd, 45, 350, 80), lbActiveDays: int(r.lbActiveDays, 1, 365, 7), ratedRange: int(r.ratedRange, 100, 3000, 400) },
+    look: { board: ID.test(l.board || '') ? l.board : D.look.board, piece: ID.test(l.piece || '') ? l.piece : D.look.piece, siteName: str(l.siteName, 30, D.look.siteName) || D.look.siteName, tagline: str(l.tagline, 120, D.look.tagline), footer: str(l.footer, 200, '') },
+    content: { scheduled, dailyClone: /^[A-Za-z0-9_-]{0,30}$/.test(t.dailyClone || '') ? (t.dailyClone || '') : '', about: str(t.about, 5000, '') },
+    safety: { loginPerAccount: int(s.loginPerAccount, 3, 50, 5), loginPerIp: int(s.loginPerIp, 5, 500, 20), signupsPerIp: int(s.signupsPerIp, 1, 100, 3), forgotPerIp: int(s.forgotPerIp, 1, 100, 5),
+      flagTimingCv: num(s.flagTimingCv, 0.05, 0.9, 0.25), flagUpsetGap: int(s.flagUpsetGap, 100, 2000, 500), flagVelocity: int(s.flagVelocity, 100, 2000, 300) },
+  };
+}
+// the part anyone may see (no safety thresholds)
+export function publicView(c) { const { safety, ...rest } = c; return rest; }
+// the announcement showing right now, if any
+export function activeScheduled(c, t = Date.now()) { const a = (c.content.scheduled || []).find(x => x.from <= t && t < x.to); return a ? a.text : ''; }

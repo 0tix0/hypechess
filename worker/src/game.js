@@ -12,6 +12,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { Chess } from 'chess.js';
 import { thinkMs } from '../../site/js/shared/botcore.js';
 import { rate } from '../../site/js/shared/glicko2.js';
+import { getConfig } from './config.js';
 
 const LAG = { 15: [150, 450, 1050, 300], 30: [250, 750, 1750, 400], 60: [350, 1050, 2450, 500], 120: [450, 1350, 3150, 600] }; // gain, start, max, per-move cap (ms)
 const FIRST_MOVE_MS = 15000, BOT_RD = 60;
@@ -151,11 +152,12 @@ export class GameRoom extends DurableObject {
     if (result !== 'abort') {
       const score = result === 'win' ? 1 : result === 'draw' ? 0.5 : 0;
       if (s.rated) {
-        const cur = await db.prepare('SELECT r, rd, vol, games, last_at, peak FROM ratings WHERE user_id = ? AND pool = ?').bind(s.userId, s.pool).first() || { r: 1500, rd: 350, vol: 0.06, games: 0, peak: null };
+        const cfg = await getConfig(this.env);
+        const cur = await db.prepare('SELECT r, rd, vol, games, last_at, peak FROM ratings WHERE user_id = ? AND pool = ?').bind(s.userId, s.pool).first() || { r: cfg.accounts.startRating, rd: 350, vol: 0.06, games: 0, peak: null };
         let nx = rate(cur, { r: s.botR, rd: BOT_RD }, score);
         // anti-farming: gains against the same bot shrink after 3 rated games in a UTC day, stop after 7
         const same = await db.prepare('SELECT COUNT(*) AS n FROM games WHERE user_id = ? AND bot_r = ? AND rated = 1 AND created_at >= ?').bind(s.userId, s.botR, Date.parse(day(Date.now()))).first();
-        const mult = same.n >= 7 ? 0 : same.n >= 3 ? 0.5 : 1;
+        const mult = same.n >= cfg.ratings.farmZeroAfter ? 0 : same.n >= cfg.ratings.farmHalfAfter ? 0.5 : 1;
         if (nx.r > cur.r) nx.r = cur.r + (nx.r - cur.r) * mult;
         rating = { before: Math.round(cur.r), after: Math.round(nx.r), delta: Math.round(nx.r) - Math.round(cur.r), rd: Math.round(nx.rd), provisional: nx.rd > 110 };
         await db.prepare(`INSERT INTO ratings (user_id, pool, r, rd, vol, games, last_at, peak) VALUES (?, ?, ?, ?, ?, 1, ?, ?)
@@ -168,8 +170,9 @@ export class GameRoom extends DurableObject {
           .bind(s.id, s.userId, s.pool, s.base, s.me, s.botR, s.seed, s.moves.join(' '), s.clocksLog.map(c => Math.round(c / 10)).join(' '), s.thinks.join(' '), result, reason, s.rated ? 1 : 0, rating ? rating.before : null, rating ? rating.after : null, s.created, s.ended),
         db.prepare('INSERT OR IGNORE INTO activity (user_id, day) VALUES (?, ?)').bind(s.userId, day(s.ended)),
       ]);
-      await flags(db, s, rating);
+      await flags(db, s, rating, await getConfig(this.env));
     }
+    await this.env.DB.prepare('DELETE FROM live_games WHERE id = ?').bind(s.id).run().catch(() => {});
     await this.save();
     this.send({ t: 'end', result, reason, rating, clocks: { me: s.clk.me, bot: s.clk.bot } });
     for (const ws of this.ctx.getWebSockets()) { try { ws.close(1000, 'over'); } catch (e) {} }
@@ -184,17 +187,18 @@ function mating(ch, color) {
   return true;
 }
 // automatic flags for the moderator: inhuman timing, impossible jumps
-async function flags(db, s, rating) {
+async function flags(db, s, rating, cfg) {
+  const F = cfg.safety;
   const th = s.thinks.filter(x => x > 0).slice(3);
   const out = [];
   if (th.length >= 20) {
     const m = th.reduce((a, b) => a + b, 0) / th.length, sd = Math.sqrt(th.reduce((a, b) => a + (b - m) ** 2, 0) / th.length);
-    if (sd / m < 0.25 && s.result === 'win') out.push(['timing', 3 + (0.25 - sd / m) * 10, `very regular move times (CV ${(sd / m).toFixed(2)})`]);
+    if (sd / m < F.flagTimingCv && s.result === 'win') out.push(['timing', 3 + (F.flagTimingCv - sd / m) * 10, `very regular move times (CV ${(sd / m).toFixed(2)})`]);
   }
-  if (rating && rating.delta > 0 && s.result === 'win' && s.botR - rating.before >= 500) out.push(['upset', 2, `beat Bot ${s.botR} at ${rating.before}`]);
+  if (rating && rating.delta > 0 && s.result === 'win' && s.botR - rating.before >= F.flagUpsetGap) out.push(['upset', 2, `beat Bot ${s.botR} at ${rating.before}`]);
   if (rating) {
     const r = await db.prepare('SELECT MIN(r_before) AS lo FROM games WHERE user_id = ? AND pool = ? AND rated = 1 AND created_at > ?').bind(s.userId, s.pool, Date.now() - 864e5).first();
-    if (r && r.lo != null && rating.after - r.lo >= 300) out.push(['velocity', 3, `+${Math.round(rating.after - r.lo)} in 24 hours`]);
+    if (r && r.lo != null && rating.after - r.lo >= F.flagVelocity) out.push(['velocity', 3, `+${Math.round(rating.after - r.lo)} in 24 hours`]);
   }
   for (const [kind, score, detail] of out)
     await db.prepare('INSERT INTO reports (target_id, game_id, kind, score, source, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(s.userId, s.id, kind, score, 'auto', detail, Date.now()).run();

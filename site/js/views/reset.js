@@ -1,3 +1,4 @@
+import { CFG } from '../config.js';
 // hypechess — forgot password and set a new one (AGPL-3.0-or-later)
 import { h, toast } from '../util.js';
 import { forgotPassword, resetPassword } from '../account.js';
@@ -18,14 +19,14 @@ export function forgot(root) {
   who.focus();
 }
 export function render(root, token) {
-  const pw = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', placeholder: 'New password (6+ characters)', required: true, minlength: 6 });
-  const pw2 = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', placeholder: 'Repeat new password', required: true, minlength: 6 });
+  const pw = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', placeholder: `New password (${CFG.v.accounts.minPassword}+ characters)`, required: true, minlength: CFG.v.accounts.minPassword });
+  const pw2 = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', placeholder: 'Repeat new password', required: true, minlength: CFG.v.accounts.minPassword });
   const msg = h('p', { class: 'fb bad', 'aria-live': 'polite' });
   const go = h('button', { class: 'button big', type: 'submit' }, 'Set new password');
   const form = h('form', { class: 'auth-form' }, pw, pw2, msg, go);
   form.onsubmit = async e => {
     e.preventDefault(); msg.textContent = '';
-    if (pw.value.length < 6) { msg.textContent = 'Use at least 6 characters.'; return; }
+    const MIN = CFG.v.accounts.minPassword; if (pw.value.length < MIN) { msg.textContent = `Use at least ${MIN} characters.`; return; }
     if (pw.value !== pw2.value) { msg.textContent = 'Passwords do not match.'; return; }
     go.disabled = true; go.textContent = 'Saving…';
     try { await resetPassword(token || '', pw.value); toast('Password changed. You are signed in.', 'ok'); history.replaceState(null, '', '#/'); location.hash = '#/'; }

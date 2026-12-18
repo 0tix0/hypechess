@@ -1,6 +1,7 @@
 // hypechess — moderation and site health, for admins and mods only (AGPL-3.0-or-later)
 import { json, bad, body, HttpError, now } from './lib.js';
 import { requireUser, validName } from './auth.js';
+import { getConfig, saveConfig as saveCfg } from './config.js';
 import { rate } from '../../site/js/shared/glicko2.js';
 
 const DAY = 864e5;
@@ -27,9 +28,13 @@ export async function overview(req, env) {
     db.prepare(`SELECT COUNT(*) AS n FROM reports WHERE status = 'open'`).first(),
     db.prepare(`SELECT day, COUNT(*) AS n FROM activity WHERE day >= ? GROUP BY day ORDER BY day`).bind(new Date(Date.now() - 13 * DAY).toISOString().slice(0, 10)).all(),
   ]);
+  const [inGame, lastHour] = await Promise.all([
+    db.prepare('SELECT COUNT(*) AS n FROM live_games WHERE started_at > ?').bind(now() - 30 * 60e3).first(),
+    db.prepare('SELECT COUNT(*) AS n FROM users WHERE last_seen > ?').bind(now() - 3600e3).first(),
+  ]);
   // rough free-plan usage: ~4 database writes and ~5 Durable Object requests per game, ~25 API calls per active player
   const est = { d1Writes: games.n * 4 + active.n * 5, d1WritesLimit: 100000, doRequests: games.n * 5, doLimit: 100000, workerRequests: games.n * 3 + active.n * 25, workerLimit: 100000 };
-  return json({ users: users.n, newUsers: newUsers.n, gamesToday: games.n, ratedToday: rated.n, activeToday: active.n, openReports: open.n, activity: week.results, usage: est });
+  return json({ inGame: inGame.n, lastHour: lastHour.n, users: users.n, newUsers: newUsers.n, gamesToday: games.n, ratedToday: rated.n, activeToday: active.n, openReports: open.n, activity: week.results, usage: est });
 }
 export async function reports(req, env, url) {
   await requireMod(req, env);
@@ -58,6 +63,58 @@ export async function player(req, env, name) {
   return json({ user: u, ratings: ratings.results, games: games.results, notes: notes.results, actions: actions.results, reports: reps.results, linked, networks: ips, bannedNetworks: ipb });
 }
 // note · warn · mark · unmark · close · reopen · reset (ratings) · role · flair · dismiss (report) · void (game)
+const USER_COLS = 'id, name, name_lc, email, email_lc, chesscom, role, flair, marked, closed, banned_until, ban_reason';
+const UNDOABLE_USER = ['ban', 'unban', 'mark', 'unmark', 'close', 'reopen', 'rename', 'role', 'flair', 'setemail', 'setchesscom'];
+const ADMIN_ONLY = ['role', 'flair', 'close', 'reopen', 'ipban', 'rename', 'setrating', 'delete', 'setemail', 'setchesscom'];
+
+// one action on one player; returns null on success or an error message. Shared by single and bulk actions.
+async function doAction(env, me, b, cfg) {
+  const db = env.DB, reason = String(b.reason || '').slice(0, 300);
+  const u = await db.prepare(`SELECT ${USER_COLS} FROM users WHERE name_lc = ?`).bind(String(b.target || '').toLowerCase()).first();
+  if (!u) return 'No such player: ' + b.target;
+  if (u.id === me.id && ['ban', 'close', 'delete', 'role', 'mark', 'ipban'].includes(b.action)) return 'Not on your own account.';
+  if (u.role === 'admin' && me.role !== 'admin') return 'Only an admin can act on an admin.';
+  if (ADMIN_ONLY.includes(b.action) && me.role !== 'admin') return 'Admins only.';
+  let before = { user: u }, after = null;
+  switch (b.action) {
+    case 'note': await db.prepare('INSERT INTO notes (target_id, actor_id, text, at) VALUES (?, ?, ?, ?)').bind(u.id, me.id, reason || '(empty)', now()).run(); before = null; break;
+    case 'warn': before = null; break;
+    case 'mark': await db.prepare('UPDATE users SET marked = 1 WHERE id = ?').bind(u.id).run(); break;
+    case 'unmark': await db.prepare('UPDATE users SET marked = 0 WHERE id = ?').bind(u.id).run(); break;
+    case 'close': await db.batch([db.prepare('UPDATE users SET closed = 1 WHERE id = ?').bind(u.id), db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id)]); break;
+    case 'reopen': await db.prepare('UPDATE users SET closed = 0 WHERE id = ?').bind(u.id).run(); break;
+    case 'reset': before = { ratings: (await db.prepare('SELECT * FROM ratings WHERE user_id = ?').bind(u.id).all()).results }; await db.prepare('DELETE FROM ratings WHERE user_id = ?').bind(u.id).run(); break;
+    case 'setrating': { const pool = b.pool === 'bullet' ? 'bullet' : 'hyper', r = +b.value; if (!(r >= 100 && r <= 3500)) return 'Rating 100–3500';
+      before = { ratings: (await db.prepare('SELECT * FROM ratings WHERE user_id = ?').bind(u.id).all()).results };
+      await db.prepare(`INSERT INTO ratings (user_id, pool, r, rd, vol, games, last_at) VALUES (?, ?, ?, 150, 0.06, 0, ?) ON CONFLICT (user_id, pool) DO UPDATE SET r = excluded.r, rd = 150`).bind(u.id, pool, r, now()).run(); break; }
+    case 'role': if (!['user', 'mod', 'admin'].includes(b.value)) return 'Bad role'; await db.prepare('UPDATE users SET role = ? WHERE id = ?').bind(b.value, u.id).run(); break;
+    case 'flair': if (b.value && !/^[a-z0-9-]{1,30}$/.test(b.value)) return 'Bad flair'; await db.prepare('UPDATE users SET flair = ? WHERE id = ?').bind(b.value || null, u.id).run(); break;
+    case 'ban': { const days = +b.value || 0; const until = days > 0 ? now() + days * DAY : -1;
+      await db.batch([db.prepare('UPDATE users SET banned_until = ?, ban_reason = ? WHERE id = ?').bind(until, reason || null, u.id), db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id)]); break; }
+    case 'unban': await db.prepare('UPDATE users SET banned_until = NULL, ban_reason = NULL WHERE id = ?').bind(u.id).run(); break;
+    case 'ipban': { const nets = (await db.prepare('SELECT ip FROM sessions WHERE user_id = ? UNION SELECT ip FROM auth_events WHERE user_id = ?').bind(u.id, u.id).all()).results.map(r => r.ip).filter(Boolean);
+      const list = b.value ? [String(b.value)] : nets; for (const n of list) await db.prepare('INSERT OR REPLACE INTO ip_bans (prefix, reason, until, at) VALUES (?, ?, NULL, ?)').bind(n, reason || null, now()).run();
+      before = null; after = { prefixes: list }; break; }
+    case 'rename': { const n = String(b.value || '').trim(); const err = validName(n, env, cfg); if (err) return err;
+      if (await db.prepare('SELECT 1 FROM users WHERE name_lc = ? AND id != ?').bind(n.toLowerCase(), u.id).first()) return 'That username is taken.';
+      await db.prepare('UPDATE users SET name = ?, name_lc = ? WHERE id = ?').bind(n, n.toLowerCase(), u.id).run(); break; }
+    case 'setemail': { const e = String(b.value || '').trim().slice(0, 120); if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return 'That email does not look right.';
+      if (e && await db.prepare('SELECT 1 FROM users WHERE email_lc = ? AND id != ?').bind(e.toLowerCase(), u.id).first()) return 'That email is already used.';
+      await db.prepare('UPDATE users SET email = ?, email_lc = ? WHERE id = ?').bind(e || null, e ? e.toLowerCase() : null, u.id).run(); break; }
+    case 'setchesscom': { const n = String(b.value || '').trim(); if (n && !/^[A-Za-z0-9_-]{3,25}$/.test(n)) return 'Bad chess.com username';
+      await db.prepare('UPDATE users SET chesscom = ? WHERE id = ?').bind(n || null, u.id).run(); break; }
+    case 'signout': await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id).run(); before = null; break;
+    case 'delete': { if (!b.bulk && String(b.value || '').toLowerCase() !== u.name.toLowerCase()) return 'Type the username to confirm.';
+      await db.batch(['sessions', 'ratings', 'activity', 'notes', 'auth_events', 'live_games'].map(t => db.prepare(`DELETE FROM ${t} WHERE ${t === 'notes' ? 'target_id' : 'user_id'} = ?`).bind(u.id)).concat([
+        db.prepare('DELETE FROM games WHERE user_id = ?').bind(u.id), db.prepare('DELETE FROM reports WHERE target_id = ?').bind(u.id), db.prepare('DELETE FROM users WHERE id = ?').bind(u.id)]));
+      await audit(env, me.id, null, 'delete ' + u.name, reason); return null; }
+    case 'void': { const g = String(b.game || ''); await db.prepare('UPDATE games SET void = 1 WHERE id = ? AND user_id = ?').bind(g, u.id).run(); before = null; after = { game: g }; break; }
+    default: return 'Unknown action';
+  }
+  await audit(env, me.id, u.id, b.action + (b.value != null && b.value !== '' && b.action !== 'delete' ? ':' + b.value : ''), reason, before, after);
+  return null;
+}
+
 export async function action(req, env) {
   const me = await requireMod(req, env); const b = await body(req); const db = env.DB;
   const reason = String(b.reason || '').slice(0, 300);
@@ -67,51 +124,117 @@ export async function action(req, env) {
   }
   if (b.action === 'announce' || b.action === 'maintenance') {
     if (me.role !== 'admin') return bad('Admins only.', 403);
+    const old = await db.prepare('SELECT v FROM meta WHERE k = ?').bind(b.action).first();
     const v = String(b.value || '').slice(0, 300);
     if (v) await db.prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)').bind(b.action, v).run(); else await db.prepare('DELETE FROM meta WHERE k = ?').bind(b.action).run();
-    await audit(env, me.id, null, b.action + ':' + (v || 'off'), reason); return json({ ok: true });
+    await audit(env, me.id, null, b.action + ':' + (v || 'off'), reason, { meta: { k: b.action, v: old ? old.v : null } }, null); return json({ ok: true });
   }
-  if (b.action === 'unipban') { if (me.role !== 'admin') return bad('Admins only.', 403); await db.prepare('DELETE FROM ip_bans WHERE prefix = ?').bind(String(b.value || '')).run(); await audit(env, me.id, null, 'unipban ' + b.value, reason); return json({ ok: true }); }
-  const u = await db.prepare('SELECT id, name, role, flair, marked, closed, banned_until FROM users WHERE name_lc = ?').bind(String(b.target || '').toLowerCase()).first();
-  if (!u) return bad('No such player', 404);
-  if (u.id === me.id && ['ban', 'close', 'delete', 'role', 'mark'].includes(b.action)) return bad('Not on your own account.');
-  if (u.role === 'admin' && me.role !== 'admin') return bad('Only an admin can act on an admin.', 403);
-  const adminOnly = ['role', 'flair', 'close', 'reopen', 'ipban', 'rename', 'setrating', 'delete'];
-  if (adminOnly.includes(b.action) && me.role !== 'admin') return bad('Admins only.', 403);
-  switch (b.action) {
-    case 'note': await db.prepare('INSERT INTO notes (target_id, actor_id, text, at) VALUES (?, ?, ?, ?)').bind(u.id, me.id, reason || '(empty)', now()).run(); break;
-    case 'warn': break; // recorded in the audit log; shown to the player on their next visit
-    case 'mark': await db.prepare('UPDATE users SET marked = 1 WHERE id = ?').bind(u.id).run(); break;
-    case 'unmark': await db.prepare('UPDATE users SET marked = 0 WHERE id = ?').bind(u.id).run(); break;
-    case 'close': await db.batch([db.prepare('UPDATE users SET closed = 1 WHERE id = ?').bind(u.id), db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id)]); break;
-    case 'reopen': await db.prepare('UPDATE users SET closed = 0 WHERE id = ?').bind(u.id).run(); break;
-    case 'reset': { const before = (await db.prepare('SELECT * FROM ratings WHERE user_id = ?').bind(u.id).all()).results; await db.prepare('DELETE FROM ratings WHERE user_id = ?').bind(u.id).run(); await audit(env, me.id, u.id, 'reset', reason, before, null); return json({ ok: true }); }
-    case 'role': if (!['user', 'mod', 'admin'].includes(b.value)) return bad('Bad role'); await db.prepare('UPDATE users SET role = ? WHERE id = ?').bind(b.value, u.id).run(); break;
-    case 'flair': if (b.value && !/^[a-z0-9-]{1,30}$/.test(b.value)) return bad('Bad flair'); await db.prepare('UPDATE users SET flair = ? WHERE id = ?').bind(b.value || null, u.id).run(); break;
-    case 'ban': { const days = +b.value || 0; const until = days > 0 ? now() + days * DAY : -1;
-      await db.batch([db.prepare('UPDATE users SET banned_until = ?, ban_reason = ? WHERE id = ?').bind(until, reason || null, u.id), db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id)]); break; }
-    case 'unban': await db.prepare('UPDATE users SET banned_until = NULL, ban_reason = NULL WHERE id = ?').bind(u.id).run(); break;
-    case 'ipban': { const nets = (await db.prepare('SELECT ip FROM sessions WHERE user_id = ? UNION SELECT ip FROM auth_events WHERE user_id = ?').bind(u.id, u.id).all()).results.map(r => r.ip).filter(Boolean);
-      const list = b.value ? [String(b.value)] : nets; for (const n of list) await db.prepare('INSERT OR REPLACE INTO ip_bans (prefix, reason, until, at) VALUES (?, ?, NULL, ?)').bind(n, reason || null, now()).run(); break; }
-    case 'rename': { const n = String(b.value || '').trim(); const err = validName(n, env); if (err) return bad(err);
-      if (await db.prepare('SELECT 1 FROM users WHERE name_lc = ? AND id != ?').bind(n.toLowerCase(), u.id).first()) return bad('That username is taken.');
-      await db.prepare('UPDATE users SET name = ?, name_lc = ? WHERE id = ?').bind(n, n.toLowerCase(), u.id).run(); break; }
-    case 'setrating': { const pool = b.pool === 'bullet' ? 'bullet' : 'hyper', r = +b.value; if (!(r >= 100 && r <= 3500)) return bad('Rating 100–3500');
-      await db.prepare(`INSERT INTO ratings (user_id, pool, r, rd, vol, games, last_at) VALUES (?, ?, ?, 150, 0.06, 0, ?) ON CONFLICT (user_id, pool) DO UPDATE SET r = excluded.r, rd = 150`).bind(u.id, pool, r, now()).run(); break; }
-    case 'signout': await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id).run(); break;
-    case 'delete': { if (String(b.value || '').toLowerCase() !== u.name.toLowerCase()) return bad('Type the username to confirm.');
-      await db.batch(['sessions', 'ratings', 'activity', 'notes', 'auth_events'].map(t => db.prepare(`DELETE FROM ${t} WHERE ${t === 'notes' ? 'target_id' : 'user_id'} = ?`).bind(u.id)).concat([
-        db.prepare('DELETE FROM games WHERE user_id = ?').bind(u.id), db.prepare('DELETE FROM reports WHERE target_id = ?').bind(u.id), db.prepare('DELETE FROM users WHERE id = ?').bind(u.id)]));
-      await audit(env, me.id, null, 'delete ' + u.name, reason); return json({ ok: true }); }
-    case 'void': await db.prepare('UPDATE games SET void = 1 WHERE id = ? AND user_id = ?').bind(String(b.game || ''), u.id).run(); break;
-    default: return bad('Unknown action');
-  }
-  await audit(env, me.id, u.id, b.action + (b.value ? ':' + b.value : ''), reason, { role: u.role, flair: u.flair, marked: u.marked, closed: u.closed }, null);
+  if (b.action === 'unipban') { if (me.role !== 'admin') return bad('Admins only.', 403);
+    const old = await db.prepare('SELECT * FROM ip_bans WHERE prefix = ?').bind(String(b.value || '')).first();
+    await db.prepare('DELETE FROM ip_bans WHERE prefix = ?').bind(String(b.value || '')).run(); await audit(env, me.id, null, 'unipban ' + b.value, reason, old ? { ipban: old } : null, null); return json({ ok: true }); }
+  const err = await doAction(env, me, b, await getConfig(env));
+  return err ? bad(err, /Admins only|Only an admin/.test(err) ? 403 : 400) : json({ ok: true });
+}
+// the same action on many players at once (max 100); reports what failed
+export async function bulk(req, env) {
+  const me = await requireMod(req, env); const b = await body(req, 32768);
+  const targets = (Array.isArray(b.targets) ? b.targets : []).map(String).slice(0, 100);
+  if (!targets.length) return bad('Pick at least one player.');
+  if (!['ban', 'unban', 'mark', 'unmark', 'close', 'reopen', 'signout', 'reset', 'delete', 'ipban'].includes(b.action)) return bad('That action can not be done in bulk.');
+  if (b.action === 'delete' && String(b.confirm || '') !== 'DELETE ' + targets.length) return bad(`Type DELETE ${targets.length} to confirm.`);
+  const cfg = await getConfig(env), failed = [];
+  for (const t of targets) { const e = await doAction(env, me, { action: b.action, target: t, value: b.value, reason: b.reason, bulk: true }, cfg); if (e) failed.push(t + ': ' + e); }
+  return json({ ok: true, done: targets.length - failed.length, failed });
+}
+// undo one entry from the audit log
+export async function undo(req, env) {
+  const me = await requireMod(req, env); const b = await body(req); const db = env.DB;
+  const a = await db.prepare('SELECT * FROM mod_actions WHERE id = ?').bind(+b.id).first();
+  if (!a) return bad('No such action', 404);
+  if (a.undone) return bad('Already undone.');
+  if (me.role !== 'admin' && a.actor_id !== me.id) return bad('Only an admin can undo someone else\'s action.', 403);
+  const kind = a.action.split(/[: ]/)[0], before = a.before ? JSON.parse(a.before) : null, after = a.after ? JSON.parse(a.after) : null;
+  if (UNDOABLE_USER.includes(kind) && before && before.user) {
+    const u = before.user;
+    const clash = await db.prepare('SELECT 1 FROM users WHERE name_lc = ? AND id != ?').bind(u.name_lc, u.id).first();
+    if (clash) return bad('Can not undo: the old username is taken now.');
+    await db.prepare('UPDATE users SET name = ?, name_lc = ?, email = ?, email_lc = ?, chesscom = ?, role = ?, flair = ?, marked = ?, closed = ?, banned_until = ?, ban_reason = ? WHERE id = ?')
+      .bind(u.name, u.name_lc, u.email, u.email_lc, u.chesscom, u.role, u.flair, u.marked, u.closed, u.banned_until, u.ban_reason, u.id).run();
+  } else if ((kind === 'reset' || kind === 'setrating') && before && before.ratings) {
+    await db.prepare('DELETE FROM ratings WHERE user_id = ?').bind(a.target_id).run();
+    for (const r of before.ratings) await db.prepare('INSERT INTO ratings (user_id, pool, r, rd, vol, games, last_at, peak) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(r.user_id, r.pool, r.r, r.rd, r.vol, r.games, r.last_at, r.peak).run();
+  } else if (kind === 'void' && after && after.game) {
+    await db.prepare('UPDATE games SET void = 0 WHERE id = ?').bind(after.game).run();
+  } else if (kind === 'ipban' && after && after.prefixes) {
+    for (const p of after.prefixes) await db.prepare('DELETE FROM ip_bans WHERE prefix = ?').bind(p).run();
+  } else if (kind === 'unipban' && before && before.ipban) {
+    const x = before.ipban; await db.prepare('INSERT OR REPLACE INTO ip_bans (prefix, reason, until, at) VALUES (?, ?, ?, ?)').bind(x.prefix, x.reason, x.until, x.at).run();
+  } else if ((kind === 'announce' || kind === 'maintenance') && before && before.meta) {
+    const m = before.meta; if (m.v) await db.prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)').bind(m.k, m.v).run(); else await db.prepare('DELETE FROM meta WHERE k = ?').bind(m.k).run();
+  } else if (kind === 'config' && before && before.config) {
+    await saveConfigRaw(env, before.config);
+  } else return bad('This action can not be undone.');
+  await db.prepare('UPDATE mod_actions SET undone = 1 WHERE id = ?').bind(a.id).run();
+  await audit(env, me.id, a.target_id, 'undo #' + a.id + ' (' + a.action + ')', String(b.reason || ''));
   return json({ ok: true });
+}
+const saveConfigRaw = (env, c) => saveCfg(env, c);
+// ---- site settings ----
+export async function getFullConfig(req, env, getConfig_) { await requireMod(req, env); return json(await getConfig_(env)); }
+export async function setConfig(req, env, saveConfig) {
+  const me = await requireMod(req, env); if (me.role !== 'admin') return bad('Admins only.', 403);
+  const b = await body(req, 65536); const old = await getConfig(env);
+  const saved = await saveConfig(env, b.config || {});
+  await audit(env, me.id, null, 'config', String(b.reason || 'site settings'), { config: old }, null);
+  return json({ ok: true, config: saved });
+}
+// ---- games: live list, any game's moves for the viewer ----
+export async function liveGames(req, env) {
+  await requireMod(req, env);
+  const r = await env.DB.prepare(`SELECT l.id, l.pool, l.tc, l.bot_r, l.rated, l.started_at, u.name FROM live_games l JOIN users u ON u.id = l.user_id WHERE l.started_at > ? ORDER BY l.started_at DESC LIMIT 100`).bind(now() - 30 * 60e3).all();
+  const recent = await env.DB.prepare(`SELECT g.id, g.pool, g.tc, g.bot_r, g.result, g.reason, g.rated, g.created_at, g.void, u.name FROM games g JOIN users u ON u.id = g.user_id ORDER BY g.created_at DESC LIMIT 60`).all();
+  return json({ live: r.results, recent: recent.results });
+}
+export async function gameFull(req, env, id) {
+  await requireMod(req, env);
+  const g = await env.DB.prepare('SELECT g.*, u.name FROM games g JOIN users u ON u.id = g.user_id WHERE g.id = ?').bind(id).first();
+  if (g) return json({ game: g });
+  const r = await env.GAME.get(env.GAME.idFromName(id)).fetch('https://game/state');
+  return r.ok ? json({ live: await r.json() }) : bad('No such game', 404);
+}
+// ---- flairs: upload, list, remove; served publicly at /api/flair/<id> ----
+export async function flairs(req, env) {
+  await requireMod(req, env);
+  const r = await env.DB.prepare('SELECT f.id, f.name, f.mime, f.created_at, (SELECT COUNT(*) FROM users WHERE flair = f.id) AS used FROM flairs f ORDER BY f.created_at').all();
+  return json({ flairs: r.results });
+}
+export async function flairUpload(req, env) {
+  const me = await requireMod(req, env); if (me.role !== 'admin') return bad('Admins only.', 403);
+  const b = await body(req, 300000);
+  const id = String(b.id || '').toLowerCase(), name = String(b.name || '').trim().slice(0, 40), mime = String(b.mime || '');
+  if (!/^[a-z0-9-]{2,30}$/.test(id) || ['founder', 'mod'].includes(id)) return bad('Flair id: 2–30 lowercase letters, numbers or -, not founder or mod.');
+  if (!name) return bad('Give it a name.');
+  if (!['image/svg+xml', 'image/png', 'image/webp'].includes(mime)) return bad('SVG, PNG or WebP only.');
+  const data = String(b.data || ''); if (!/^[A-Za-z0-9+/=]+$/.test(data) || data.length > 270000) return bad('Image too big (200 KB max).');
+  if (mime === 'image/svg+xml') { const t = atob(data); if (/<script|on[a-z]+\s*=|javascript:|<foreignObject|<iframe|<embed|<object|xlink:href\s*=\s*["']?(?!#)/i.test(t)) return bad('That SVG has scripts or links in it. Export a plain SVG.'); }
+  await env.DB.prepare('INSERT OR REPLACE INTO flairs (id, name, mime, data, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, name, mime, data, now()).run();
+  await audit(env, me.id, null, 'flair-upload:' + id, name); return json({ ok: true });
+}
+export async function flairDelete(req, env) {
+  const me = await requireMod(req, env); if (me.role !== 'admin') return bad('Admins only.', 403);
+  const b = await body(req); const id = String(b.id || '');
+  await env.DB.batch([env.DB.prepare('DELETE FROM flairs WHERE id = ?').bind(id), env.DB.prepare('UPDATE users SET flair = NULL WHERE flair = ?').bind(id)]);
+  await audit(env, me.id, null, 'flair-delete:' + id, ''); return json({ ok: true });
+}
+export async function flairServe(env, id) {
+  const f = await env.DB.prepare('SELECT mime, data FROM flairs WHERE id = ?').bind(id).first();
+  if (!f) return new Response('Not found', { status: 404 });
+  const bin = Uint8Array.from(atob(f.data), c => c.charCodeAt(0));
+  return new Response(bin, { headers: { 'content-type': f.mime, 'cache-control': 'public, max-age=3600', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff' } });
 }
 export async function auditLog(req, env) {
   await requireMod(req, env);
-  const r = await env.DB.prepare(`SELECT m.action, m.reason, m.at, a.name AS actor, t.name AS target FROM mod_actions m JOIN users a ON a.id = m.actor_id LEFT JOIN users t ON t.id = m.target_id ORDER BY m.at DESC LIMIT 200`).all();
+  const r = await env.DB.prepare(`SELECT m.id, m.action, m.reason, m.at, m.undone, a.name AS actor, t.name AS target FROM mod_actions m JOIN users a ON a.id = m.actor_id LEFT JOIN users t ON t.id = m.target_id ORDER BY m.at DESC LIMIT 200`).all();
   return json({ log: r.results });
 }
 // anyone signed in can report a player

@@ -1,3 +1,4 @@
+import { flairSrc } from '../config.js';
 // hypechess — public player profile (AGPL-3.0-or-later)
 import { h, fx, toast, dateStr } from '../util.js';
 import { api, ME, POOL_NAME, ratingText } from '../account.js';
@@ -12,7 +13,7 @@ export async function render(root, name) {
     const why = prompt(`Report ${p.name}: what happened?`); if (!why) return;
     try { await api('/report', { target: p.name, kind: 'cheat', reason: why }); toast('Thanks. A moderator will look at it.', 'ok'); } catch (e) { toast(e.message, 'bad'); } } }, 'Report');
   root.replaceChildren(h('div', { class: 'page' },
-    h('div', { class: 'box' }, h('h1', null, p.flair ? h('img', { class: 'flair', src: `flair/${p.flair}.svg`, alt: '' }) : '', ' ', p.name, p.role ? h('span', { class: 'muted small' }, ' · ' + p.role) : ''),
+    h('div', { class: 'box' }, h('h1', null, p.flair ? h('img', { class: 'flair', src: flairSrc(p.flair), alt: '' }) : '', ' ', p.name, p.role ? h('span', { class: 'muted small' }, ' · ' + p.role) : ''),
       p.marked ? h('p', { class: 'alert' }, 'This account broke the fair-play rules.') : null,
       h('div', { class: 'kpis' }, ...['hyper', 'bullet'].map(pool => { const r = rating(pool); return h('div', { class: 'kpi' }, h('strong', null, ratingText(r)), h('span', null, POOL_NAME[pool]), h('em', null, r ? `${r.games} games${r.peak ? ' · peak ' + Math.round(r.peak) : ''}` : 'no games')); }),
         h('div', { class: 'kpi' }, h('strong', null, p.daysPlayed), h('span', null, 'Days played'))),

@@ -1,16 +1,19 @@
 // hypechess — accounts: email/password ("server relief"), Sign in with Lichess (OAuth2 PKCE), sessions (AGPL-3.0-or-later)
 import { json, bad, body, HttpError, cookies, cookie, ipPrefix, randomB64, sha256, hmac, b64u, hashPassword, checkPassword, keys, limit, now, safeEqual } from './lib.js';
 import { G2 } from '../../site/js/shared/glicko2.js';
+import { getConfig } from './config.js';
+import { publicView, activeScheduled } from '../../site/js/shared/config.js';
 
 const SESSION = '__Host-hc_s', OAUTH = '__Host-hc_o', DAY = 864e5;
 const NAME_RE = /^[A-Za-z][A-Za-z0-9_-]{2,19}$/;
 const RESERVED = new Set(['admin', 'administrator', 'mod', 'moderator', 'hypechess', 'system', 'support', 'help', 'root', 'anonymous', 'deleted', 'bot', 'lichess', 'chesscom', 'stockfish', 'null', 'undefined', 'api', 'about', 'settings', 'profile']);
 export const POOLS = { hyper: [15, 30], bullet: [60, 120] };
 
-export function validName(n, env) {
+export function validName(n, env, cfg) {
   if (!NAME_RE.test(n) || /__|--|_-|-_/.test(n)) return 'Username: 3–20 letters, numbers, _ or -, starting with a letter.';
   const lc = n.toLowerCase();
   if (RESERVED.has(lc) || /^bot\d/.test(lc) || lc.startsWith('deleted-')) return 'That username is reserved.';
+  if (cfg && cfg.accounts.reserved.includes(lc)) return 'That username is reserved.';
   if (lc === String(env.OWNER_NAME || '').toLowerCase()) return 'That username is reserved.';
   return null;
 }
@@ -19,7 +22,7 @@ async function nameFree(db, n) { return !(await db.prepare('SELECT 1 FROM users 
 // ---- sessions ----
 export async function session(req, env) {
   const t = cookies(req)[SESSION]; if (!t || t.length > 100) return null;
-  const row = await env.DB.prepare(`SELECT u.id, u.name, u.role, u.flair, u.marked, u.closed, u.banned_until, u.ban_reason, u.lichess_id, u.email, u.chesscom, s.expires_at, s.created_at AS s_created
+  const row = await env.DB.prepare(`SELECT u.id, u.name, u.role, u.flair, u.marked, u.closed, u.banned_until, u.ban_reason, u.last_seen, u.lichess_id, u.email, u.chesscom, s.expires_at, s.created_at AS s_created
     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ?`).bind(await sha256(t)).first();
   if (!row || row.expires_at < now() || row.closed) return null;
   row.token = t; return row;
@@ -63,13 +66,15 @@ export async function salt(req, env, url) {
 export async function signup(req, env) {
   const ip = ipPrefix(req);
   await ipBanned(req, env);
-  await limit(env, 'signup:' + ip, 3, 86400);
+  const cfg = await getConfig(env);
+  if (!cfg.accounts.signups) return bad('New sign-ups are closed right now.', 403);
+  await limit(env, 'signup:' + ip, cfg.safety.signupsPerIp, 86400);
   const b = await body(req);
   const name = String(b.name || '').trim(), email = b.email ? String(b.email).trim().slice(0, 120) : null;
   const isOwner = name.toLowerCase() === String(env.OWNER_NAME || '').toLowerCase();
   // the owner's username is reserved; it can only be claimed with the OWNER_CODE secret set in Cloudflare
   if (isOwner) { if (!env.OWNER_CODE || !safeEqual(String(b.owner || ''), String(env.OWNER_CODE))) return bad('That username is reserved.'); }
-  else { const err = validName(name, env); if (err) return bad(err); }
+  else { const err = validName(name, env, cfg); if (err) return bad(err); }
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad('That email does not look right.');
   if (!/^[0-9a-f]{64}$/.test(b.hash || '') || !/^[A-Za-z0-9_-]{16,32}$/.test(b.salt || '')) return bad('Bad password data.');
   if (!(await nameFree(env.DB, name))) return bad('That username is taken.');
@@ -80,8 +85,9 @@ export async function signup(req, env) {
 }
 export async function login(req, env) {
   const b = await body(req); const n = String(b.name || '').toLowerCase().slice(0, 40);
-  await limit(env, 'loginip:' + ipPrefix(req), 20, 3600);
-  await limit(env, 'login:' + n, 5, 900);
+  const cfg = await getConfig(env);
+  await limit(env, 'loginip:' + ipPrefix(req), cfg.safety.loginPerIp, 3600);
+  await limit(env, 'login:' + n, cfg.safety.loginPerAccount, 900);
   await ipBanned(req, env);
   const u = await env.DB.prepare('SELECT id, pw, closed, banned_until, ban_reason FROM users WHERE name_lc = ?').bind(n).first();
   const ok = u && !u.closed && u.pw && /^[0-9a-f]{64}$/.test(b.hash || '') && await checkPassword(b.hash, u.pw, (await keys(env)).pepper);
@@ -110,6 +116,7 @@ export async function changePassword(req, env) {
 
 // ---- Sign in with Lichess (OAuth2 + PKCE, no client secret, no scopes) ----
 export async function lichessStart(req, env) {
+  if (!(await getConfig(env)).accounts.lichessLogin) return new Response(null, { status: 302, headers: { location: env.ORIGIN + '/#/login?e=lichessoff' } });
   const verifier = randomB64(32), state = randomB64(16);
   const challenge = b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   const k = await keys(env), payload = `${state}.${verifier}.${now()}`;
@@ -137,8 +144,10 @@ export async function lichessCallback(req, env, url) {
   if (!u && cur) { await env.DB.prepare('UPDATE users SET lichess_id = ? WHERE id = ?').bind(acc.id, cur.id).run(); return back('profile?linked=1'); }
   if (!u) {
     let name = acc.username;
-    if (validName(name, env) || !(await nameFree(env.DB, name))) { for (let i = 2; i < 99; i++) { const c = (acc.username.slice(0, 16) + '_' + i); if (!validName(c, env) && await nameFree(env.DB, c)) { name = c; break; } } }
-    await limit(env, 'signup:' + ipPrefix(req), 3, 86400);
+    const cfg = await getConfig(env);
+    if (!cfg.accounts.signups) return back('profile?e=closedsignups');
+    if (validName(name, env, cfg) || !(await nameFree(env.DB, name))) { for (let i = 2; i < 99; i++) { const c = (acc.username.slice(0, 16) + '_' + i); if (!validName(c, env, cfg) && await nameFree(env.DB, c)) { name = c; break; } } }
+    await limit(env, 'signup:' + ipPrefix(req), cfg.safety.signupsPerIp, 86400);
     u = { id: await createUser(env, { name, lichessId: acc.id }) };
   }
   return back('profile', { 'set-cookie': await startSession(req, env, u.id) });
@@ -148,12 +157,14 @@ export async function lichessCallback(req, env, url) {
 export async function me(req, env) {
   const meta = await env.DB.prepare(`SELECT k, v FROM meta WHERE k IN ('announce', 'maintenance')`).all();
   const site = Object.fromEntries(meta.results.map(r => [r.k, r.v]));
+  const cfg = await getConfig(env); if (!site.announce) { const sch = activeScheduled(cfg); if (sch) site.announce = sch; }
   const s = await session(req, env); if (!s) return json({ user: null, site });
   if (isBanned(s)) return json({ user: null, banned: banText(s), site });
   await touch(env, s);
+  if (!s.last_seen || now() - s.last_seen > 600e3) await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(now(), s.id).run();
   const R = await env.DB.prepare('SELECT pool, r, rd, vol, games, last_at, peak FROM ratings WHERE user_id = ?').bind(s.id).all();
   const ratings = {}; for (const r of R.results) ratings[r.pool] = r;
-  for (const p of Object.keys(POOLS)) ratings[p] ||= { pool: p, r: G2.start, rd: G2.rd, vol: G2.vol, games: 0 };
+  for (const p of Object.keys(POOLS)) ratings[p] ||= { pool: p, r: cfg.accounts.startRating, rd: G2.rd, vol: G2.vol, games: 0 };
   return json({ user: { name: s.name, role: s.role, flair: s.flair, lichess: !!s.lichess_id, email: !!s.email, chesscom: s.chesscom, marked: !!s.marked, ratings }, site });
 }
 export async function exportData(req, env) {
@@ -193,7 +204,7 @@ export async function forgot(req, env) {
   // checked first, so the answer never depends on whether the account exists
   if (!env.RESEND_API_KEY) return bad('Password reset emails are not set up yet. Ask on Discord @benthecreatord.', 503);
   await ipBanned(req, env);
-  await limit(env, 'forgotip:' + ipPrefix(req), 5, 3600);
+  await limit(env, 'forgotip:' + ipPrefix(req), (await getConfig(env)).safety.forgotPerIp, 3600);
   const b = await body(req); const q = String(b.who || '').trim().toLowerCase().slice(0, 120);
   if (!q) return bad('Enter your username or email.');
   const u = await env.DB.prepare('SELECT id, name, email, closed, banned_until FROM users WHERE name_lc = ? OR email_lc = ?').bind(q, q).first();

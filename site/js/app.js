@@ -1,9 +1,11 @@
+import { flairSrc } from './config.js';
 // hypechess — app shell and router (AGPL-3.0-or-later)
 // Sections: Play (home) · Train · Analysis · Players · Profile, plus About and Settings.
 import { h, $, prefs, toast, bus } from './util.js';
 import { S, loadUser, setTc, tcLabel, setUser } from './data.js';
 import { Eng } from './engine.js';
 import { tabs } from './views/nav.js';
+import { CFG, ready as cfgReady } from './config.js';
 import { ME, loadMe, ratingText } from './account.js';
 
 const v = (file, fn = 'render') => () => import(`./views/${file}.js`).then(m => m[fn]);
@@ -62,7 +64,7 @@ function header() {
     if (!u) return acct.replaceChildren(ME.offline ? '' : h('a', { class: 'button signin', href: '#/login' }, 'Sign in'));
     const r = u.ratings && (u.ratings.hyper.games >= u.ratings.bullet.games ? u.ratings.hyper : u.ratings.bullet);
     acct.replaceChildren(
-      h('a', { class: 'me-chip', href: '#/profile' }, u.flair ? h('img', { class: 'flair', src: `flair/${u.flair}.svg`, alt: '' }) : '', u.name, r ? h('span', { class: 'rt' }, ratingText(r)) : ''));
+      h('a', { class: 'me-chip', href: '#/profile' }, u.flair ? h('img', { class: 'flair', src: flairSrc(u.flair), alt: '' }) : '', u.name, r ? h('span', { class: 'rt' }, ratingText(r)) : ''));
   };
   bus.on('me', () => { drawAcct();
     const old = document.getElementById('announce'); if (old) old.remove();
@@ -87,7 +89,7 @@ async function openPlayer(main, name) {
   history.replaceState(null, '', '#/analysis'); route();
 }
 
-const CLEANUPS = ['convert', 'openings', 'clone', 'lobby', 'drills', 'daily', 'rated'];
+const CLEANUPS = ['convert', 'openings', 'clone', 'lobby', 'drills', 'daily', 'rated', 'admin'];
 let seq = 0;
 let userReady = Promise.resolve();
 export async function route() {
@@ -122,6 +124,13 @@ async function cleanup() { await Promise.all(CLEANUPS.map(f => import(`./views/$
 async function boot() {
   const D = document.documentElement;
   D.dataset.theme = prefs.get('theme', 'dark'); D.dataset.piece = prefs.get('piece', 'alpha'); D.dataset.board = prefs.get('board', 'walnut');
+  cfgReady.then(c => {
+    // site-wide defaults apply to anyone who has not picked their own
+    if (prefs.get('piece', null) == null) D.dataset.piece = c.look.piece;
+    if (prefs.get('board', null) == null) D.dataset.board = c.look.board;
+    document.title = c.look.siteName + ' · bullet chess';
+    const ft = document.getElementById('foot-extra'); if (ft) ft.textContent = c.look.footer;
+  });
   D.style.setProperty('--board-scale', prefs.get('boardSize', 100) / 100);
   document.body.prepend(header());
   addEventListener('hashchange', route);

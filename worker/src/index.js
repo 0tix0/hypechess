@@ -4,7 +4,8 @@ import { json, bad, body, HttpError, now } from './lib.js';
 import { ensureSchema } from './schema.js';
 import * as A from './auth.js';
 import * as M from './admin.js';
-import { BOT_RATINGS } from '../../site/js/shared/botcore.js';
+import { getConfig, saveConfig } from './config.js';
+import { publicView } from '../../site/js/shared/config.js';
 import { G2 } from '../../site/js/shared/glicko2.js';
 export { GameRoom } from './game.js';
 export { KeyStore, RateLimiter } from './lib.js';
@@ -19,6 +20,9 @@ export default {
       if (m !== 'GET' && m !== 'HEAD' && req.headers.get('origin') !== env.ORIGIN) return bad('Bad origin', 403);
       await ensureSchema(env.DB);
       if (p === '/api/health') return json({ ok: true });
+      if (p === '/api/config') return json(publicView(await getConfig(env)), 200, { 'cache-control': 'public, max-age=30' });
+      if (p === '/api/admin/config' && m === 'POST') return await M.setConfig(req, env, saveConfig);
+      if (p === '/api/admin/config') return await M.getFullConfig(req, env, getConfig);
       if (p === '/api/me') return await A.me(req, env);
       if (p === '/api/auth/salt') return await A.salt(req, env, url);
       if (p === '/api/auth/signup' && m === 'POST') return await A.signup(req, env);
@@ -47,6 +51,14 @@ export default {
       if (p === '/api/admin/action' && m === 'POST') return await M.action(req, env);
       if (p === '/api/admin/audit') return await M.auditLog(req, env);
       if (p === '/api/admin/users') return await M.users(req, env, url);
+      if (p === '/api/admin/bulk' && m === 'POST') return await M.bulk(req, env);
+      if (p === '/api/admin/undo' && m === 'POST') return await M.undo(req, env);
+      if (p === '/api/admin/games') return await M.liveGames(req, env);
+      if ((x = p.match(/^\/api\/admin\/game\/([A-Za-z0-9_-]{16})$/))) return await M.gameFull(req, env, x[1]);
+      if (p === '/api/admin/flairs') return await M.flairs(req, env);
+      if (p === '/api/admin/flair' && m === 'POST') return await M.flairUpload(req, env);
+      if (p === '/api/admin/flair/delete' && m === 'POST') return await M.flairDelete(req, env);
+      if ((x = p.match(/^\/api\/flair\/([a-z0-9-]{1,30})$/))) return await M.flairServe(env, x[1]);
       return bad('Not found', 404);
     } catch (e) {
       if (e instanceof HttpError) return bad(e.message, e.status);
@@ -60,12 +72,14 @@ async function newGame(req, env) {
   const s = await A.requireUser(req, env); const b = await body(req);
   const base = +b.tc, botR = +b.bot;
   if (!POOL_OF[base]) return bad('Unknown time control');
-  if (!BOT_RATINGS.includes(botR)) return bad('Unknown bot');
+  const cfg = await getConfig(env);
+  if (!cfg.play.timeControls[base]) return bad('That time control is switched off.');
+  if (!cfg.play.bots.some(x => x.r === botR)) return bad('Unknown bot');
   const pool = POOL_OF[base];
   const mt = await env.DB.prepare(`SELECT v FROM meta WHERE k = 'maintenance'`).first();
   if (mt && mt.v === 'on') return bad('Games are paused for maintenance. Back soon.', 503);
-  const cur = await env.DB.prepare('SELECT r, rd FROM ratings WHERE user_id = ? AND pool = ?').bind(s.id, pool).first() || { r: G2.start, rd: G2.rd };
-  const rated = b.rated !== false && !s.marked && (cur.rd > 110 || Math.abs(botR - cur.r) <= 400);
+  const cur = await env.DB.prepare('SELECT r, rd FROM ratings WHERE user_id = ? AND pool = ?').bind(s.id, pool).first() || { r: cfg.accounts.startRating, rd: G2.rd };
+  const rated = cfg.play.rated && b.rated !== false && !s.marked && (cur.rd > 110 || Math.abs(botR - cur.r) <= cfg.ratings.ratedRange);
   const me = b.colour === 'w' || b.colour === 'b' ? b.colour : (crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? 'w' : 'b');
   const id = [...crypto.getRandomValues(new Uint8Array(16))].map(x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[x & 63]).join('');
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
@@ -73,6 +87,7 @@ async function newGame(req, env) {
   const stub = env.GAME.get(env.GAME.idFromName(id));
   const r = await stub.fetch('https://game/init', { method: 'POST', body: JSON.stringify({ id, userId: s.id, name: s.name, pool, base, botR, me, seed, knob, rated }) });
   if (!r.ok) return bad('Could not start the game', 500);
+  await env.DB.prepare('INSERT OR REPLACE INTO live_games (id, user_id, pool, tc, bot_r, rated, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, s.id, pool, base, botR, rated ? 1 : 0, now()).run();
   return json({ id, rated, me, seed, knob });
 }
 async function gameSocket(req, env, id) {
@@ -89,6 +104,7 @@ async function gameInfo(req, env, id) {
 }
 // Lichess-style eligibility: 30+ rated games, settled rating (RD < 80), played in the last 7 days, not marked
 async function leaderboard(req, env, url, ctx) {
+  const cfg = await getConfig(env);
   const pool = url.searchParams.get('pool') === 'bullet' ? 'bullet' : 'hyper';
   const board = url.searchParams.get('board') || 'rating';
   const cache = caches.default, key = new Request(`${env.ORIGIN}/api/leaderboard?pool=${pool}&board=${board}`);
@@ -103,7 +119,7 @@ async function leaderboard(req, env, url, ctx) {
       .bind(new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10)).all()).results;
   } else {
     rows = (await env.DB.prepare(`SELECT u.name, u.flair, r.r AS v, r.games AS n FROM ratings r JOIN users u ON u.id = r.user_id
-      WHERE r.pool = ? AND r.games >= 30 AND r.rd < 80 AND r.last_at > ? AND u.marked = 0 AND u.closed = 0 ORDER BY r.r DESC LIMIT 100`).bind(pool, now() - 7 * 864e5).all()).results;
+      WHERE r.pool = ? AND r.games >= ? AND r.rd < ? AND r.last_at > ? AND u.marked = 0 AND u.closed = 0 ORDER BY r.r DESC LIMIT 100`).bind(pool, cfg.ratings.lbMinGames, cfg.ratings.lbMaxRd, now() - cfg.ratings.lbActiveDays * 864e5).all()).results;
   }
   const res = json({ pool, board, rows }, 200, { 'cache-control': 'public, max-age=60' });
   ctx.waitUntil(cache.put(key, res.clone()));

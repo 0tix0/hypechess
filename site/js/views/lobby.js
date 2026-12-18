@@ -11,6 +11,7 @@ import { S, key } from '../data.js';
 import { getStreak, markActivity, today } from '../streak.js';
 import { play as sound } from '../sound.js';
 import { ME, POOL, ratingText } from '../account.js';
+import { CFG, ready as cfgReady, botName } from '../config.js';
 
 export const POOLS = [
   { id: '15', base: 15, label: '15s', pool: 'Hyperbullet' },
@@ -18,13 +19,16 @@ export const POOLS = [
   { id: '60', base: 60, label: '1+0', pool: 'Bullet' },
   { id: '120', base: 120, label: '2+0', pool: 'Bullet' },
 ];
-export const BOTS = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500];
+export const BOTS = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500]; // fallback; live list comes from settings
 const poolOf = id => POOLS.find(p => p.id === String(id)) || POOLS[1];
 const meName = () => (prefs.get('me', null) || {}).user || 'You';
 
 // ---------- lobby ----------
 export async function render(root) {
-  const botR = prefs.get('botR', 1200), colour = prefs.get('colour', 'r');
+  await cfgReady; const C = CFG.v;
+  const pools = POOLS.filter(p => C.play.timeControls[p.id]), bots = C.play.bots.map(b => b.r);
+  let botR = prefs.get('botR', 1200); if (!bots.includes(botR)) { botR = bots.reduce((a, b) => Math.abs(b - 1200) < Math.abs(a - 1200) ? b : a, bots[0]); prefs.set('botR', botR); }
+  const colour = prefs.get('colour', 'r');
   const record = await kv.get('botgames', []);
   const chip = (v, t, k, cur) => h('button', { class: 'chip', 'aria-pressed': String(v === cur), onclick: e => { prefs.set(k, v); e.target.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.target))); } }, t);
   const poolRow = p => { if (ME.user) return 'Rated · ' + ratingText(ME.user.ratings[POOL[p.id]]); const l = record.filter(g => g.pool === p.id); const w = l.filter(g => g.res === 'win').length; return l.length ? `${w}/${l.length} won` : 'vs bots'; };
@@ -33,7 +37,7 @@ export async function render(root) {
     if (ME.user) { const { newRated } = await import('./rated.js'); return newRated(p.id, R, c === 'r' ? undefined : c); }
     location.hash = `#/play/game/${p.id}/${R}`;
   };
-  const tiles = h('div', { class: 'pairing' }, ...POOLS.map(p => h('button', { class: 'pool', onclick: () => start(p) },
+  const tiles = h('div', { class: 'pairing' }, ...pools.map(p => h('button', { class: 'pool', onclick: () => start(p) },
     h('span', { class: 'tc' }, p.label), h('span', { class: 'pk' }, p.pool), h('span', { class: 'rt' }, poolRow(p)))));
   const st = await getStreak();
   const daily = await kv.get('daily:' + today(), null);
@@ -52,9 +56,10 @@ export async function render(root) {
     h('div', { class: 'page' },
       h('div', { class: 'box' }, h('h2', null, 'Quick pairing'), tiles,
         !ME.user ? h('p', { class: 'muted small', style: 'margin-top:10px' }, h('a', { href: '#/login/up' }, 'Create a free account'), ' for ratings, leaderboards and flairs. Games below are casual.') : null,
-        h('p', { class: 'muted small', style: 'margin-top:12px' }, 'Opponent'), h('div', { class: 'bots' }, ...BOTS.map(r => chip(r, 'Bot ' + r, 'botR', botR))),
+        h('p', { class: 'muted small', style: 'margin-top:12px' }, 'Opponent'), h('div', { class: 'bots' }, ...C.play.bots.map(b => chip(b.r, b.name, 'botR', botR))),
         h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Colour'), h('div', { class: 'bots' }, chip('r', 'Random', 'colour', colour), chip('w', 'White', 'colour', colour), chip('b', 'Black', 'colour', colour))),
       h('div', { class: 'grid2' },
+        C.content.dailyClone ? h('a', { class: 'box kpi', href: '#/play/clone/' + encodeURIComponent(C.content.dailyClone) }, h('strong', null, 'Daily clone: ' + C.content.dailyClone), h('span', null, 'Today\'s challenge: beat their clone')) : null,
         h('a', { class: 'box kpi', href: '#/play/clone' }, h('strong', null, 'Clone'), h('span', null, 'Play a bot built from any player\'s real games')),
         h('a', { class: 'box kpi', href: '#/play/replay' }, h('strong', null, 'Replay losses'), h('span', null, 'Restart lost games from where they turned')))),
     side));
@@ -95,7 +100,7 @@ export async function game(root, poolId = '30', botR = '1200', colour) {
   const P = poolOf(poolId), R = Math.max(400, Math.min(3000, +botR || 1200));
   const me = colour === 'w' || colour === 'b' ? colour : (prefs.get('colour', 'r') === 'r' ? rnd(['w', 'b']) : prefs.get('colour', 'r'));
   const boardEl = h('div', { class: 'cg-board-el' });
-  const opRow = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, h('b', null, 'Bot ' + R)), h('span', { class: 'clock', role: 'timer' }, '—'));
+  const opRow = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, h('b', null, botName(R))), h('span', { class: 'clock', role: 'timer' }, '—'));
   const meRow = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, h('b', null, meName())), h('span', { class: 'clock', role: 'timer' }, '—'));
   const moves = h('div', { class: 'moves', 'aria-label': 'Moves' });
   const status = h('p', { class: 'fb', 'aria-live': 'polite' });

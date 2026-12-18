@@ -12,6 +12,7 @@ import { strengthOf, choose } from '../shared/botcore.js';
 import { moveSound, play } from '../sound.js';
 import { ME, POOL_NAME, POOL, loadMe } from '../account.js';
 import { markActivity } from '../streak.js';
+import { botName } from '../config.js';
 
 let ws = null, alive = false, clock = null, timers = [];
 export function cleanup() { alive = false; timers.forEach(clearTimeout); timers = []; if (ws) { try { ws.close(); } catch (e) {} ws = null; } if (clock) clock.stop(); liveGames.n = Math.max(0, liveGames.n - (counted ? 1 : 0)); counted = false; }
@@ -57,7 +58,7 @@ export async function render(root, id) {
     if (m.t === 'state') {
       G = m; over = m.status === 'over'; strength = strengthOf(m.botR, m.knob || 0);
       ch = new Chess(); for (const u of m.moves) ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' });
-      opRow.querySelector('b').textContent = 'Bot ' + m.botR; title.textContent = `${{ 15: '15s', 30: '30s', 60: '1+0', 120: '2+0' }[m.base]} · ${POOL_NAME[POOL[m.base]]}`;
+      opRow.querySelector('b').textContent = botName(m.botR); title.textContent = `${{ 15: '15s', 30: '30s', 60: '1+0', 120: '2+0' }[m.base]} · ${POOL_NAME[POOL[m.base]]}`;
       sub.textContent = m.rated ? 'Rated' : 'Casual';
       cg.set({ orientation: col(m.me), premovable: { enabled: true, showDests: true, castle: true }, movable: { free: false, showDests: true, events: { after: userMove } } });
       sync(); drawMoves(); setClocks(m.clocks);
