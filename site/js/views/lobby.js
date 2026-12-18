@@ -14,6 +14,7 @@ import { S, key } from '../data.js';
 import { getStreak, markActivity, today } from '../streak.js';
 import { play as sound } from '../sound.js';
 import { ME, POOL, ratingText } from '../account.js';
+import { F } from '../features.js';
 import { CFG, ready as cfgReady, botName } from '../config.js';
 
 export const POOLS = [
@@ -34,7 +35,7 @@ export async function render(root) {
   const colour = prefs.get('colour', 'r');
   const record = await kv.get('botgames', []);
   const chip = (v, t, k, cur) => h('button', { class: 'chip', 'aria-pressed': String(v === cur), onclick: e => { prefs.set(k, v); e.target.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.target))); } }, t);
-  const poolRow = p => { if (ME.user) return 'Rated · ' + ratingText(ME.user.ratings[POOL[p.id]]); const l = record.filter(g => g.pool === p.id); const w = l.filter(g => g.res === 'win').length; return l.length ? `${w}/${l.length} won` : 'vs bots'; };
+  const poolRow = p => { if (ME.user && F.ratings) return 'Rated · ' + ratingText(ME.user.ratings[POOL[p.id]]); const l = record.filter(g => g.pool === p.id); const w = l.filter(g => g.res === 'win').length; return l.length ? `${w}/${l.length} won` : 'vs bots'; };
   const start = async p => {
     const R = prefs.get('botR', 1200), c = prefs.get('colour', 'r');
     if (ME.user) { const { newRated } = await import('./rated.js'); return newRated(p.id, R, c === 'r' ? undefined : c); }
@@ -48,9 +49,9 @@ export async function render(root) {
   const side = h('div', { class: 'lobby-side' },
     h('div', { class: 'box' }, h('h2', null, 'Streak'),
       h('div', { class: 'streak' }, h('span', { class: 'n' }, st.current), h('div', null,
-        h('div', null, st.today ? 'Done today' : 'Play 1 game or the Daily 5'),
+        h('div', null, st.today ? 'Done today' : 'Play 1 game to keep it going'),
         h('div', { class: 'muted small' }, `Best ${st.best} · ${st.freezes} freeze${st.freezes === 1 ? '' : 's'}`))),
-      h('div', { class: 'row' }, h('a', { class: 'button', href: '/train/daily' }, daily && daily.done ? 'Daily 5 done' : 'Daily 5'))),
+      ),
     h('div', { class: 'box' }, h('h2', null, 'Analysis'),
       me ? h('p', null, h('b', null, me.user), h('span', { class: 'muted' }, ' · chess.com')) : h('p', { class: 'muted' }, 'Link your chess.com games for accuracy, blunders and time trouble.'),
       h('a', { class: 'button button-empty', href: me ? '/u/' + encodeURIComponent(me.user) : '/analysis' }, me ? 'Open' : 'Link games')),
@@ -58,13 +59,12 @@ export async function render(root) {
   root.replaceChildren(h('div', { class: 'lobby' },
     h('div', { class: 'page' },
       h('div', { class: 'box' }, h('h2', null, 'Quick pairing'), tiles,
-        !ME.user ? h('p', { class: 'muted small', style: 'margin-top:10px' }, h('a', { href: '/login/up' }, 'Create a free account'), ' for ratings, leaderboards and flairs. Games below are casual.') : null,
         h('p', { class: 'muted small', style: 'margin-top:12px' }, 'Opponent'), h('div', { class: 'bots' }, ...C.play.bots.map(b => chip(b.r, b.name, 'botR', botR))),
         h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Colour'), h('div', { class: 'bots' }, chip('r', 'Random', 'colour', colour), chip('w', 'White', 'colour', colour), chip('b', 'Black', 'colour', colour))),
       h('div', { class: 'grid2' },
-        C.content.dailyClone ? h('a', { class: 'box kpi', href: '/play/clone/' + encodeURIComponent(C.content.dailyClone) }, h('strong', null, 'Daily clone: ' + C.content.dailyClone), h('span', null, 'Today\'s challenge: beat their clone')) : null,
-        h('a', { class: 'box kpi', href: '/play/clone' }, h('strong', null, 'Clone'), h('span', null, 'Play a bot built from any player\'s real games')),
-        h('a', { class: 'box kpi', href: '/play/replay' }, h('strong', null, 'Replay losses'), h('span', null, 'Restart lost games from where they turned')))),
+        C.content.dailyClone ? h('a', { class: 'box kpi', href: '/clone/' + encodeURIComponent(C.content.dailyClone) }, h('strong', null, 'Daily clone: ' + C.content.dailyClone), h('span', null, 'Today\'s challenge: beat their clone')) : null,
+        h('a', { class: 'box kpi', href: '/clone' }, h('strong', null, 'Clone'), h('span', null, 'Play a bot built from any player\'s real games')),
+        )),
     side));
 }
 
@@ -155,7 +155,7 @@ export async function game(root, poolId = '30', botR = '1200', colour) {
     if (res === 'abort') return;
     const hist = gm.ch.history({ verbose: true });
     const g = { id: 'bot:' + start, site: 'bot', c: me, tc: String(P.base), san: hist.map(m => m.san), clk: hist.map((m, i) => gm.log[i] ? +gm.log[i].left.toFixed(2) : null),
-      s: res === 'win' ? 1 : res === 'draw' ? 0.5 : 0, how: kind === 'resign' ? 'resigned' : /flag/i.test(why) ? 'timeout' : /mate/i.test(why) ? 'checkmated' : 'other', opp: 'Bot ' + R, end: Math.floor(Date.now() / 1000) };
+      s: res === 'win' ? 1 : res === 'draw' ? 0.5 : 0, how: kind === 'resign' ? 'resigned' : /flag/i.test(why) ? 'timeout' : /mate/i.test(why) ? 'checkmated' : 'other', opp: botName(R), end: Math.floor(Date.now() / 1000) };
     const st = await markActivity('game');
     if (st.milestone) toast(`${st.milestone}-day streak!`, 'ok');
     const rec = { t: start, pool: P.id, botR: R, res, moves: hist.length, c: me };

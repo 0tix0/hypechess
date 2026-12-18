@@ -3,36 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>How hypechess bots and clones work · hypechess</title>
-<meta name="description" content="Why hypechess bots don&#x27;t just play engine moves: human-move neural networks, personal playing profiles, and training bots that aim at your weaknesses.">
+<title>How Hypechess bots and clones work · Hypechess</title>
+<meta name="description" content="Why Hypechess bots don&#x27;t just play engine moves: human-move neural networks, personal playing profiles, and training bots that aim at your weaknesses.">
 <link rel="canonical" href="https://hypechess.pages.dev/learn/human-like-bots">
-<meta property="og:title" content="How hypechess bots and clones work"><meta property="og:description" content="Why hypechess bots don&#x27;t just play engine moves: human-move neural networks, personal playing profiles, and training bots that aim at your weaknesses."><meta property="og:type" content="article"><meta property="og:url" content="https://hypechess.pages.dev/learn/human-like-bots"><meta property="og:site_name" content="hypechess">
+<meta property="og:title" content="How Hypechess bots and clones work"><meta property="og:description" content="Why Hypechess bots don&#x27;t just play engine moves: human-move neural networks, personal playing profiles, and training bots that aim at your weaknesses."><meta property="og:type" content="article"><meta property="og:url" content="https://hypechess.pages.dev/learn/human-like-bots"><meta property="og:site_name" content="Hypechess">
 <meta name="theme-color" content="#22201d">
 <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/css/app.css">
 <link rel="stylesheet" href="/css/static.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "How hypechess bots and clones work", "description": "Why hypechess bots don't just play engine moves: human-move neural networks, personal playing profiles, and training bots that aim at your weaknesses.", "author": {"@type": "Person", "name": "Tix"}, "publisher": {"@type": "Organization", "name": "hypechess"}, "dateModified": "2026-12-18"}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "How Hypechess bots and clones work", "description": "Why Hypechess bots don't just play engine moves: human-move neural networks, personal playing profiles, and training bots that aim at your weaknesses.", "author": {"@type": "Person", "name": "Tix"}, "publisher": {"@type": "Organization", "name": "Hypechess"}, "dateModified": "2026-12-18"}</script>
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7909574345368664" crossorigin="anonymous"></script>
 </head>
 <body class="static">
 <header id="top">
-  <div class="site-title"><a href="/" aria-label="hypechess home"><img src="/img/logo.svg" alt=""><b style="font-weight:400">hype<span>chess</span></b></a></div>
+  <div class="site-title"><a href="/" aria-label="Hypechess home"><img src="/img/logo.svg" alt=""><b style="font-weight:400">Hype<span>chess</span></b></a></div>
   <nav id="nav" aria-label="Main"><a href="/">Play</a><a href="/learn" class="active">Learn</a><a href="/players">Players</a></nav>
   <div class="site-buttons"><a class="button button-empty signin" href="/login">Log in</a><a class="button signup" href="/signup">Sign up</a></div>
 </header>
 <main id="main" class="static-main">
 <article class="prose">
 <p class="crumbs"><a href="/learn">Learn</a> · 2 min read</p>
-<h1>How hypechess bots and clones work</h1>
-<p class="lead">Why hypechess bots don&#x27;t just play engine moves: human-move neural networks, personal playing profiles, and training bots that aim at your weaknesses.</p>
-<p>Most chess sites build bots by taking a strong engine and making it weaker on purpose. The result rarely feels human: it plays perfect moves, then randomly drops a piece. hypechess takes a different approach, built for bullet players who want realistic practice.</p>
+<h1>How Hypechess bots and clones work</h1>
+<p class="lead">Why Hypechess bots don&#x27;t just play engine moves: human-move neural networks, personal playing profiles, and training bots that aim at your weaknesses.</p>
+<p>Most chess sites build bots by taking a strong engine and making it weaker on purpose. The result rarely feels human: it plays perfect moves, then randomly drops a piece. Hypechess takes a different approach, built for bullet players who want realistic practice.</p>
 <h2>A model of how people actually play</h2>
 <p>At the core is Maia-3, a neural network from the University of Toronto that was trained on millions of human games to predict the move a player of a given rating would make in a position. Instead of asking "what is the best move?", it asks "what would a 1500-rated player most likely play here?". That makes its mistakes human mistakes: missed tactics, natural-looking but inaccurate moves, and the habits players at each level really have.</p>
 <p>The model runs entirely in your browser, on your own device, in a background thread so the board stays smooth.</p>
 <h2>Clones: playing like one specific person</h2>
-<p>A clone is a bot built from one player's real games. hypechess reads their public games and builds a profile of how they play:</p>
+<p>A clone is a bot built from one player's real games. Hypechess reads their public games and builds a profile of how they play:</p>
 <ul>
 <li><strong>Their openings</strong>, position by position: what they actually played and how often.</li>
 <li><strong>Their level</strong>, by finding the rating at which the human model best predicts their moves.</li>
@@ -42,7 +42,7 @@
 </ul>
 <p>The clone then plays in that style and waits as long as that person would. The profile is tested on the player's most recent games, which it never saw while learning, and the result is shown on the clone page.</p>
 <h2>Training bots that aim at your weaknesses</h2>
-<p>The regular hypechess bots are built for improvement rather than realism. They use an engine to list moves that are objectively sound, then choose among them the move most likely to make <strong>you</strong> go wrong, based on a model of your play:</p>
+<p>The regular Hypechess bots are built for improvement rather than realism. They use an engine to list moves that are objectively sound, then choose among them the move most likely to make <strong>you</strong> go wrong, based on a model of your play:</p>
 <ul>
 <li>In the opening, they steer toward positions where your own results are poor.</li>
 <li>In the middlegame, they prefer moves where your likely replies include a mistake, especially the kinds of mistakes you make more than other players.</li>
@@ -56,7 +56,7 @@
 </article>
 </main>
 <footer id="foot">
-  <span>hypechess by <b>Tix</b></span>
+  <span>Hypechess by <b>Tix</b></span>
   <a href="/learn">Learn</a>
   <a href="/about">About</a>
   <a href="/privacy">Privacy</a>

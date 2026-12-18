@@ -293,3 +293,6 @@ table.slist { width: 100%; border-collapse: collapse; font-variant-numeric: tabu
 .landing .stats-line { color: var(--dim); font-size: 13.5px; margin-top: 16px; }
 @media (max-width: 1000px) and (min-width: 801px) { .features { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 800px) { .hero { grid-template-columns: 1fr; padding: 24px 18px; } .hero h1 { font-size: 30px; } .hero .board-art { max-width: 300px; } .landing .learn-strip ul { grid-template-columns: 1fr; } .features { grid-template-columns: 1fr; } }
+
+/* signed in last time: never flash the visitor landing page while the session loads */
+html.signed-in #landing { display: none; }

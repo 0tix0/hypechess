@@ -9,7 +9,7 @@ import { analyse } from '../chesslib.js';
 import { gameAccuracy, oneFix, label } from '../accuracy.js';
 import { openingName, bookCandidates } from '../openingbook.js';
 import { strengthOf, choose } from '../shared/botcore.js';
-import { moveSound, play } from '../sound.js';
+import { moveSound, play, endSound } from '../sound.js';
 import { ME, POOL_NAME, POOL, loadMe } from '../account.js';
 import { markActivity } from '../streak.js';
 import { botName } from '../config.js';
@@ -77,7 +77,7 @@ export async function render(root, id) {
       if (over) return showEnd(m);
       if (m.turn === 'me') { turnAt = now(); if (m.ply > 0) clock.start('me'); status.textContent = 'Your move.'; }
       else { clock.start('op'); status.textContent = 'Bot to move.'; if (m.botDueIn != null) botThink(m.ply, m.botDueIn); }
-      ctl.replaceChildren(resignBtn()); play('notify');
+      ctl.replaceChildren(resignBtn()); if (!m.ply) play('start');
     } else if (m.t === 'botTurn') {
       setClocks(m.clocks); clock.start('op'); botThink(m.ply, m.dueIn);
     } else if (m.t === 'moved') {
@@ -109,7 +109,7 @@ export async function render(root, id) {
     const r = m.rating;
     ctl.replaceChildren(h('button', { class: 'button', onclick: () => newRated(G.base, G.botR, G.me === 'w' ? 'b' : 'w') }, 'Rematch'), h('a', { class: 'button button-empty', href: '/' }, 'New game'));
     if (r) post.replaceChildren(h('p', { class: 'postgame' }, h('span', { class: 'res' }, `${r.after}${r.provisional ? '?' : ''} `), h('b', { class: r.delta >= 0 ? 'good' : 'bad' }, (r.delta >= 0 ? '+' : '') + r.delta)));
-    play('notify'); loadMe();
+    endSound(res); loadMe();
     if (res === 'abort') return;
     const hs = huntSummary(hunts, !!persona); if (hs) post.append(h('p', { class: 'muted small' }, hs));
     const st = await markActivity('game'); if (st.milestone) toast(`${st.milestone}-day streak!`, 'ok');

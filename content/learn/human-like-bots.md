@@ -1,8 +1,8 @@
-title: How hypechess bots and clones work
-description: Why hypechess bots don't just play engine moves: human-move neural networks, personal playing profiles, and training bots that aim at your weaknesses.
+title: How Hypechess bots and clones work
+description: Why Hypechess bots don't just play engine moves: human-move neural networks, personal playing profiles, and training bots that aim at your weaknesses.
 order: 11
 
-Most chess sites build bots by taking a strong engine and making it weaker on purpose. The result rarely feels human: it plays perfect moves, then randomly drops a piece. hypechess takes a different approach, built for bullet players who want realistic practice.
+Most chess sites build bots by taking a strong engine and making it weaker on purpose. The result rarely feels human: it plays perfect moves, then randomly drops a piece. Hypechess takes a different approach, built for bullet players who want realistic practice.
 
 ## A model of how people actually play
 
@@ -12,7 +12,7 @@ The model runs entirely in your browser, on your own device, in a background thr
 
 ## Clones: playing like one specific person
 
-A clone is a bot built from one player's real games. hypechess reads their public games and builds a profile of how they play:
+A clone is a bot built from one player's real games. Hypechess reads their public games and builds a profile of how they play:
 
 - **Their openings**, position by position: what they actually played and how often.
 - **Their level**, by finding the rating at which the human model best predicts their moves.
@@ -24,7 +24,7 @@ The clone then plays in that style and waits as long as that person would. The p
 
 ## Training bots that aim at your weaknesses
 
-The regular hypechess bots are built for improvement rather than realism. They use an engine to list moves that are objectively sound, then choose among them the move most likely to make **you** go wrong, based on a model of your play:
+The regular Hypechess bots are built for improvement rather than realism. They use an engine to list moves that are objectively sound, then choose among them the move most likely to make **you** go wrong, based on a model of your play:
 
 - In the opening, they steer toward positions where your own results are poor.
 - In the middlegame, they prefer moves where your likely replies include a mistake, especially the kinds of mistakes you make more than other players.

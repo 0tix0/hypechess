@@ -32,7 +32,7 @@ In slow chess you choose openings for the positions they lead to. In bullet you 
 1. **Pick one setup as White and one or two as Black.** Play only those for a month.
 2. **Learn the first six to eight moves until they are automatic.** Premove them when it is safe.
 3. **Note the positions where you lose time.** Those are the branches worth learning next.
-4. **Check your results by opening.** The opening explorer on hypechess shows your score from each position in your own games, and the training bots will deliberately steer you into the lines where you score worst so you can fix them.
+4. **Check your results by opening.** The opening explorer on Hypechess shows your score from each position in your own games, and the training bots will deliberately steer you into the lines where you score worst so you can fix them.
 
 ## A note on traps
 

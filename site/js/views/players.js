@@ -5,9 +5,9 @@ import { api } from '../account.js';
 
 const BOARDS = [['hyper', 'rating', 'Hyperbullet'], ['bullet', 'rating', 'Bullet'], ['hyper', 'today', 'Today · Hyperbullet'], ['bullet', 'today', 'Today · Bullet'], ['hyper', 'streak', 'Most active']];
 export async function render(root) {
-  const inp = h('input', { class: 'input', placeholder: 'hypechess or chess.com username', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Username' });
+  const inp = h('input', { class: 'input', placeholder: 'Hypechess or chess.com username', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Username' });
   const form = h('form', { class: 'row', onsubmit: e => { e.preventDefault(); const u = inp.value.trim(); if (u) go('/members/' + encodeURIComponent(u)); } }, inp,
-    h('button', { class: 'button', type: 'submit' }, 'hypechess'), h('button', { class: 'button button-empty', type: 'button', onclick: () => { const u = inp.value.trim(); if (u) go('/u/' + encodeURIComponent(u)); } }, 'chess.com'));
+    h('button', { class: 'button', type: 'submit' }, 'Hypechess'), h('button', { class: 'button button-empty', type: 'button', onclick: () => { const u = inp.value.trim(); if (u) go('/u/' + encodeURIComponent(u)); } }, 'chess.com'));
   const lb = h('div', { class: 'grid2' });
   const recent = prefs.get('recent', []).filter(u => u.site === 'cc');
   root.replaceChildren(h('div', { class: 'page' },

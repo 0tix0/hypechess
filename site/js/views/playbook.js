@@ -34,7 +34,7 @@ export async function render(root) {
     rule('6. Sessions', B ? ['Your score after 3 straight losses: ', n(B.tilt[3].score, 0, '%'), '; after 4+: ', n(B.tilt[4].score, 0, '%'), '.'] : null,
       'Warm up: two ultrabullet games and five minutes of your drills.', 'Blocks of about 25 games.', '3 losses in a row: 30-minute break. Second time in a day: stop. −40 in a session: stop.',
       'Settings on chess.com: premoves on, always promote to queen, piece animation off. Same mouse, wired internet.'),
-    h('p', { class: 'muted small' }, 'Fair play: use hypechess only between games. Never run it, or any engine, while a rated game is in progress.'),
+    h('p', { class: 'muted small' }, 'Fair play: use Hypechess only between games. Never run it, or any engine, while a rated game is in progress.'),
   ));
 }
 
@@ -65,5 +65,5 @@ export async function settings(root) {
     h('h2', null, 'Moves and sound'), h('label', null, 'Piece animation', anim), h('label', null, 'Coordinates', coords), h('label', null, 'Promotion', queen), h('label', null, 'Sound volume', vol),
     h('h2', null, 'Your progress'), h('p', { class: 'muted small' }, 'Drill progress lives in this browser. Copy a backup to move it to another device.'), h('div', { class: 'row' }, exp), imp, impB,
     h('h2', null, 'Data'), wipe,
-    h('h2', null, 'About'), h('p', { class: 'muted small' }, 'hypechess is free software (AGPL-3.0). Board: chessground (Lichess). Rules: chess.js. Engine: Stockfish 17.1 lite. Game data: chess.com Published-Data API and your own PGN files.'))));
+    h('h2', null, 'About'), h('p', { class: 'muted small' }, 'Hypechess is free software (AGPL-3.0). Board: chessground (Lichess). Rules: chess.js. Engine: Stockfish 17.1 lite. Game data: chess.com Published-Data API and your own PGN files.'))));
 }

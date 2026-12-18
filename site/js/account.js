@@ -10,6 +10,9 @@ export async function api(path, data, method) {
   if (!r.ok) { const e = new Error((j && j.error) || (r.status === 404 ? 'Server not available yet' : 'Request failed (' + r.status + ')')); e.status = r.status; throw e; }
   return j;
 }
+// remembered sign-in state, read by hint.js before the page draws (avoids a logged-out flash on reload)
+export function setHint(on) { try { localStorage.setItem('hc:in', on ? '1' : '0'); } catch (e) { /* storage blocked */ } document.documentElement.classList.toggle('signed-in', !!on); }
+bus.on('me', u => setHint(!!u));
 export function loadMe() {
   return ME.ready = api('/me').then(j => { ME.user = j.user; ME.site = j.site || {}; ME.banned = j.banned || null; bus.emit('me', ME.user); return ME.user; }).catch(() => { ME.user = null; ME.offline = true; return null; });
 }

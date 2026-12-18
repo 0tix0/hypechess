@@ -15,7 +15,7 @@ Online sites group fast games by how long a game is expected to take. The common
 | Hyperbullet 30s | 30 seconds | Half a second a move; pattern recognition only |
 | Ultrabullet 15s | 15 seconds | Almost every move is instant or premoved |
 
-A "+0" means no increment: you never get time back after a move. Some players prefer 1+1 or 2+1, where each move adds a second, which makes winning on time much harder and rewards calmer play. On hypechess the rated pools are Hyperbullet (15 and 30 seconds) and Bullet (1+0 and 2+0), each with its own rating.
+A "+0" means no increment: you never get time back after a move. Some players prefer 1+1 or 2+1, where each move adds a second, which makes winning on time much harder and rewards calmer play. On Hypechess the rated pools are Hyperbullet (15 and 30 seconds) and Bullet (1+0 and 2+0), each with its own rating.
 
 ## How bullet games are won
 
@@ -27,7 +27,7 @@ There are three ways a bullet game ends, and in fast time controls the third is 
 
 When your clock runs out you lose, with one important exception: if your opponent has no possible way to checkmate you (for example a lone king), the game is a draw instead. That rule shapes endgame strategy in bullet. Trading down to a position where your opponent has only a king means you cannot lose on time, while keeping a pawn or two gives you real winning chances on the clock.
 
-On hypechess, as on most sites, the server owns the clock. Your browser shows it, but the official time is measured on the server, with a small allowance for network delay so a slow connection is not punished unfairly.
+On Hypechess, as on most sites, the server owns the clock. Your browser shows it, but the official time is measured on the server, with a small allowance for network delay so a slow connection is not punished unfairly.
 
 ## What changes when you have seconds
 

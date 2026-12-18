@@ -6,6 +6,7 @@ import { POOLS } from './lobby.js';
 import { pickFile } from './home.js';
 import { setUser } from '../data.js';
 import { ME, loadMe, api, logout, changePassword, POOL_NAME, ratingText } from '../account.js';
+import { F } from '../features.js';
 
 function accountBox() {
   const u = ME.user;
@@ -14,13 +15,13 @@ function accountBox() {
   const oldPw = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', placeholder: 'Current password' });
   const newPw = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', placeholder: 'New password (8+)' });
   return h('div', { class: 'box' }, h('h2', null, 'Account'),
-    h('div', { class: 'kpis' }, ...['hyper', 'bullet'].map(p => { const r = u.ratings[p]; return h('a', { class: 'kpi', href: '/members/' + encodeURIComponent(u.name) }, h('strong', null, ratingText(r)), h('span', null, POOL_NAME[p]), h('em', null, `${r.games} rated games`)); })),
+    F.ratings && h('div', { class: 'kpis' }, ...['hyper', 'bullet'].map(p => { const r = u.ratings[p]; return h('a', { class: 'kpi', href: '/members/' + encodeURIComponent(u.name) }, h('strong', null, ratingText(r)), h('span', null, POOL_NAME[p]), h('em', null, `${r.games} rated games`)); })),
     u.marked ? h('p', { class: 'alert' }, 'Your account is marked for breaking fair-play rules. Your games are unrated.') : null,
-    h('p', { class: 'muted small' }, `Signed in as ${u.name}${u.lichess ? ' · Lichess linked' : ''}${u.role !== 'user' ? ' · ' + u.role : ''}`),
-    h('div', { class: 'row' }, u.lichess ? null : h('a', { class: 'button button-empty', href: '/api/auth/lichess' }, 'Link Lichess'),
+    h('p', { class: 'muted small' }, `Signed in as ${u.name}${u.role !== 'user' ? ' · ' + u.role : ''}`),
+    h('div', { class: 'row' }, u.lichess || !F.lichessLogin ? null : h('a', { class: 'button button-empty', href: '/api/auth/lichess' }, 'Link Lichess'),
       h('button', { class: 'button button-empty', onclick: async () => { await logout(); go('/'); } }, 'Sign out'),
       h('button', { class: 'button button-empty', onclick: async () => { await logout(true); go('/'); toast('Signed out everywhere', 'ok'); } }, 'Sign out everywhere')),
-    (() => { const em = h('input', { class: 'input', type: 'email', placeholder: 'you@example.com', autocomplete: 'email' });
+    F.email && (() => { const em = h('input', { class: 'input', type: 'email', placeholder: 'you@example.com', autocomplete: 'email' });
       return h('details', null, h('summary', null, u.email ? 'Change email' : 'Add email (for password reset)'), h('div', { class: 'row' }, em,
         h('button', { class: 'button', onclick: async () => { try { await api('/account/email', { email: em.value.trim() }); toast('Email saved', 'ok'); loadMe(); } catch (e) { toast(e.message, 'bad'); } } }, 'Save'))); })(),
     h('details', null, h('summary', null, 'Change password'), h('div', { class: 'row' }, oldPw, newPw,
@@ -31,7 +32,7 @@ function accountBox() {
 }
 
 const FLAIRS_ = [
-  ['founder', 'Founder', 'Made hypechess'],
+  ['founder', 'Founder', 'Made Hypechess'],
   ['mod', 'Moderator', 'Keeps the site fair'],
 ];
 
@@ -66,9 +67,9 @@ export async function render(root) {
         h('div', { class: 'box form' }, h('h2', null, 'Your chess.com'),
           h('label', null, 'Username', user),
           h('div', { class: 'row' }, h('button', { class: 'button', onclick: () => { const u = user.value.trim(); if (!u) return; prefs.set('me', { site: 'cc', user: u }); go('/u/' + encodeURIComponent(u)); } }, 'Save and analyse'),
-            h('button', { class: 'button button-empty', onclick: () => { setUser('li', 'imported'); pickFile(); } }, 'Import Lichess PGN'))),
+            F.lichessImport ? h('button', { class: 'button button-empty', onclick: () => { setUser('li', 'imported'); pickFile(); } }, 'Import Lichess PGN') : null)),
         h('div', { class: 'box form' }, h('h2', null, 'Rating goal'),
           h('label', null, 'Target', target), h('label', null, 'Time control', gtc),
           h('button', { class: 'button', onclick: () => { const v = +target.value; if (!v) { prefs.set('goal', null); toast('Goal cleared'); return; } prefs.set('goal', { target: v, tc: gtc.value }); toast('Goal saved', 'ok'); } }, 'Save goal')),
-        h('div', { class: 'box' }, h('h2', null, 'More'), h('div', { class: 'row' }, h('a', { class: 'button button-empty', href: '/settings' }, 'Settings'), h('a', { class: 'button button-empty', href: '/playbook' }, 'Playbook'), h('a', { class: 'button button-empty', href: '/about' }, 'About')))))));
+        h('div', { class: 'box' }, h('h2', null, 'More'), h('div', { class: 'row' }, h('a', { class: 'button button-empty', href: '/settings' }, 'Settings'), h('a', { class: 'button button-empty', href: '/about' }, 'About')))))));
 }

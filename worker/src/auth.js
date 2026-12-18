@@ -198,7 +198,7 @@ async function sendMail(env, to, subject, text, html, key) {
   if (!env.RESEND_API_KEY) throw new HttpError(503, 'Password reset emails are not set up yet. Ask on Discord @benthecreatord.');
   const r = await fetch('https://api.resend.com/emails', { method: 'POST',
     headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json', 'idempotency-key': key },
-    body: JSON.stringify({ from: env.MAIL_FROM || 'hypechess <onboarding@resend.dev>', to: [to], subject, text, html }) });
+    body: JSON.stringify({ from: env.MAIL_FROM || 'Hypechess <onboarding@resend.dev>', to: [to], subject, text, html }) });
   if (!r.ok) { console.error('resend', r.status, await r.text()); throw new HttpError(502, 'Could not send the email. Try again in a minute.'); }
 }
 export async function forgot(req, env) {
@@ -219,9 +219,9 @@ export async function forgot(req, env) {
     env.DB.prepare('INSERT INTO reset_tokens (hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(t), u.id, now() + 30 * 60e3),
   ]);
   const link = `${env.ORIGIN}/reset/${t}`;
-  await sendMail(env, u.email, 'Reset your hypechess password',
-    `Hi ${u.name},\n\nReset your hypechess password here (valid for 30 minutes):\n${link}\n\nIf you did not ask for this, ignore this email.\n\nhypechess`,
-    `<p>Hi ${u.name},</p><p><a href="${link}">Reset your hypechess password</a> (valid for 30 minutes).</p><p>If you did not ask for this, ignore this email.</p><p>hypechess</p>`,
+  await sendMail(env, u.email, 'Reset your Hypechess password',
+    `Hi ${u.name},\n\nReset your Hypechess password here (valid for 30 minutes):\n${link}\n\nIf you did not ask for this, ignore this email.\n\nhypechess`,
+    `<p>Hi ${u.name},</p><p><a href="${link}">Reset your Hypechess password</a> (valid for 30 minutes).</p><p>If you did not ask for this, ignore this email.</p><p>Hypechess</p>`,
     'reset-' + u.id + '-' + Math.floor(now() / 60e3));
   await env.DB.prepare('INSERT INTO auth_events (user_id, kind, ip, at) VALUES (?, ?, ?, ?)').bind(u.id, 'reset_sent', ipPrefix(req), now()).run();
   return ok;

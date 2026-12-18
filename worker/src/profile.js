@@ -14,7 +14,7 @@ export async function setProfile(req, env) {
   return json({ ok: true });
 }
 export async function setAvatar(req, env) {
-  const s = await requireUser(req, env), b = await body(req);
+  const s = await requireUser(req, env), b = await body(req, 100000); // pictures are ~10-88 KB of base64; the default 8 KB cap rejected them
   if (b.remove) { await env.DB.batch([env.DB.prepare('DELETE FROM avatars WHERE user_id = ?').bind(s.id), env.DB.prepare('UPDATE users SET avatar_v = NULL WHERE id = ?').bind(s.id)]); return json({ ok: true }); }
   const sig = MIMES[b.mime]; if (!sig) return bad('Use a PNG, JPEG or WebP image.');
   if (typeof b.data !== 'string' || b.data.length > 90000) return bad('That picture is too big (64 KB max after resizing).');

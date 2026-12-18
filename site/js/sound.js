@@ -1,6 +1,6 @@
-// hypechess — low-latency sounds (WebAudio) using the Lichess standard set, AGPL-3.0+ (AGPL-3.0-or-later)
+// hypechess — low-latency sounds (WebAudio) using the Lichess sfx set by Enigmahack, AGPL-3.0+ (AGPL-3.0-or-later)
 import { prefs } from './util.js';
-const NAMES = { move: 'Move', capture: 'Capture', low: 'LowTime', notify: 'GenericNotify', error: 'Error' };
+const NAMES = { move: 'Move', capture: 'Capture', low: 'LowTime', notify: 'GenericNotify', start: 'GenericNotify', win: 'Victory', loss: 'Defeat', draw: 'Draw', error: 'Error' };
 let ctx = null; const buf = {}; let loading = null;
 function init() {
   if (ctx) return loading;
@@ -18,4 +18,6 @@ export function play(name) {
   const src = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = vol; src.buffer = buf[name]; src.connect(g).connect(ctx.destination); src.start(0);
 }
 // play the right sound for a chess.js move object
+// the end-of-game sound for a result: win, loss or draw (aborted games stay quiet)
+export function endSound(res) { if (res === 'win' || res === 'loss' || res === 'draw') play(res); }
 export function moveSound(mv) { if (!mv) return; play(mv.captured ? 'capture' : 'move'); }

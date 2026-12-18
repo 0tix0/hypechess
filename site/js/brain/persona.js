@@ -60,7 +60,7 @@ async function runAll(list, dElo, label, f0, f1, onProgress) {
 }
 const logLik = (rows, w, T) => { let s = 0; for (const r of rows) s += Math.log(softmax(styled(r.off, r.F, w), T)[r.y] + 1e-9); return s / rows.length; };
 
-// games: hypechess game records (chess.com import format). Returns the persona.
+// games: Hypechess game records (chess.com import format). Returns the persona.
 export async function buildPersona(name, games, onProgress = () => {}, { quick = false } = {}) {
   const all = games.filter(isBullet).sort((a, b) => a.end - b.end);
   if (all.length < 20) throw new Error(`Only ${all.length} bullet games found for ${name}. Need at least 20.`);

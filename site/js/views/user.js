@@ -3,6 +3,8 @@
 import { flairSrc } from '../config.js';
 import { h, fx, toast, dateStr } from '../util.js';
 import { api, ME, loadMe, POOL_NAME, ratingText } from '../account.js';
+import { F } from '../features.js';
+import { botName } from '../config.js';
 
 const RES = { win: 'Win', loss: 'Loss', draw: 'Draw', abort: 'Aborted' };
 const TC = { 15: '15s', 30: '30s', 60: '1+0', 120: '2+0' };
@@ -10,8 +12,15 @@ const ago = t => { const d = (Date.now() - t) / 864e5; return d < 1 / 24 ? 'onli
 export const avatarEl = (name, v, cls = '') => v ? h('img', { class: 'avatar ' + cls, src: `/api/avatar/${encodeURIComponent(name)}?v=${v}`, alt: name }) : h('span', { class: 'avatar letter ' + cls, 'aria-hidden': 'true' }, name[0].toUpperCase());
 
 // shrink any picture to a 256×256 centre crop (WebP, or JPEG where WebP isn't supported) before upload
+async function decode(file) {
+  try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { /* e.g. HEIC on Safari: fall back to <img> */ }
+  const url = URL.createObjectURL(file);
+  try { const im = new Image(); im.src = url; await im.decode(); return im; }
+  catch (e) { throw new Error('This browser cannot read that picture. Try a PNG or JPEG.'); }
+  finally { setTimeout(() => URL.revokeObjectURL(url), 5000); }
+}
 async function shrink(file) {
-  const img = await createImageBitmap(file);
+  const img = await decode(file);
   const s = Math.min(img.width, img.height), c = document.createElement('canvas'); c.width = c.height = 256;
   c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 256, 256);
   for (const [mime, q] of [['image/webp', 0.85], ['image/jpeg', 0.85], ['image/webp', 0.6], ['image/jpeg', 0.6]]) {
@@ -22,15 +31,15 @@ async function shrink(file) {
 }
 
 export async function render(root, name) {
-  if (!name) { root.replaceChildren(h('div', { class: 'box empty' }, h('h2', null, 'Find a player'), h('p', null, h('a', { href: '/players' }, 'See the leaderboards')))); return; }
+  if (!name) { root.replaceChildren(h('div', { class: 'box empty' }, h('h2', null, 'Find a player'), h('p', { class: 'muted' }, 'Open a member from their game or profile link.'))); return; }
   root.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Loading…')));
   await (ME.ready || loadMe());
   let p; try { p = await api('/user/' + encodeURIComponent(name)); }
-  catch (e) { root.replaceChildren(h('div', { class: 'box empty' }, h('h2', null, 'Player not found'), h('p', { class: 'muted' }, `There is no hypechess member called “${name}”.`), h('a', { class: 'button', href: '/players' }, 'Browse players'))); return; }
-  document.title = `${p.name} · hypechess`;
+  catch (e) { root.replaceChildren(h('div', { class: 'box empty' }, h('h2', null, 'Player not found'), h('p', { class: 'muted' }, `There is no Hypechess member called “${name}”.`), h('a', { class: 'button', href: '/players' }, 'Browse players'))); return; }
+  document.title = `${p.name} · Hypechess`;
   const mine = ME.user && ME.user.name.toLowerCase() === p.name.toLowerCase();
   const rating = pool => p.ratings.find(r => r.pool === pool);
-  const total = p.ratings.reduce((a, r) => a + r.games, 0);
+  const total = p.record ? p.record.n : p.ratings.reduce((a, r) => a + r.games, 0);
   const wins = p.games.filter(g => g.result === 'win').length;
 
   const pic = h('div', { class: 'avatar-wrap' }, avatarEl(p.name, p.avatar, 'xl'));
@@ -52,24 +61,24 @@ export async function render(root, name) {
         h('div', { class: 'row' }, mine ? h('a', { class: 'button button-empty small', href: '/profile' }, 'Account settings') : null, report),
         edit)),
     h('div', { class: 'kpis member-stats' },
-      ...['hyper', 'bullet'].map(pool => { const r = rating(pool); return h('div', { class: 'kpi' }, h('strong', null, ratingText(r)), h('span', null, POOL_NAME[pool]), h('em', null, r ? `${r.games} games${r.peak ? ' · peak ' + Math.round(r.peak) : ''}` : 'unrated')); }),
-      h('div', { class: 'kpi' }, h('strong', null, total), h('span', null, 'Rated games')),
+      ...(F.ratings ? ['hyper', 'bullet'] : []).map(pool => { const r = rating(pool); return h('div', { class: 'kpi' }, h('strong', null, ratingText(r)), h('span', null, POOL_NAME[pool]), h('em', null, r ? `${r.games} games${r.peak ? ' · peak ' + Math.round(r.peak) : ''}` : 'unrated')); }),
+      h('div', { class: 'kpi' }, h('strong', null, total), h('span', null, 'Games')),
       h('div', { class: 'kpi' }, h('strong', null, p.daysPlayed), h('span', null, 'Days played')),
       p.games.length ? h('div', { class: 'kpi' }, h('strong', null, Math.round(100 * wins / p.games.length) + '%'), h('span', null, 'Recent win rate'), h('em', null, `last ${p.games.length} games`)) : null),
     h('div', { class: 'box' }, h('h2', null, 'Recent games'), p.games.length ? h('div', { class: 'tbl' }, h('table', { class: 'slist' },
-      h('thead', null, h('tr', null, ...['Date', '', 'Opponent', 'Result', 'Rating'].map(x => h('th', null, x)))),
-      h('tbody', null, ...p.games.map(g => h('tr', null, h('td', null, dateStr(Math.floor(g.created_at / 1000))), h('td', null, h('span', { class: 'side ' + g.colour })), h('td', null, `Bot ${g.bot_r} · ${TC[g.tc] || g.tc}`),
+      h('thead', null, h('tr', null, ...['Date', '', 'Opponent', 'Result', F.ratings ? 'Rating' : ''].map(x => h('th', null, x)))),
+      h('tbody', null, ...p.games.map(g => h('tr', null, h('td', null, dateStr(Math.floor(g.created_at / 1000))), h('td', null, h('span', { class: 'side ' + g.colour })), h('td', null, `${botName(g.bot_r)} · ${TC[g.tc] || g.tc}`),
         h('td', { class: g.result === 'win' ? 'good' : g.result === 'loss' ? 'bad' : '' }, RES[g.result] + (g.reason ? ' · ' + g.reason : '')),
-        h('td', { class: 'num' }, g.rated && g.r_after != null ? `${Math.round(g.r_after)} (${g.r_after >= g.r_before ? '+' : ''}${Math.round(g.r_after - g.r_before)})` : 'casual')))))) :
-      h('p', { class: 'muted' }, mine ? h('span', null, 'No games yet. ', h('a', { href: '/' }, 'Play your first rated game')) : 'No games yet.'))));
+        F.ratings && h('td', { class: 'num' }, g.rated && g.r_after != null ? `${Math.round(g.r_after)} (${g.r_after >= g.r_before ? '+' : ''}${Math.round(g.r_after - g.r_before)})` : 'casual')))))) :
+      h('p', { class: 'muted' }, mine ? h('span', null, 'No games yet. ', h('a', { href: '/' }, 'Play your first game')) : 'No games yet.'))));
 }
 
 function editor(p, pic, bioEl) {
-  const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true });
+  const file = h('input', { type: 'file', accept: 'image/*', hidden: true });
   const text = h('textarea', { class: 'input', maxlength: 300, rows: 3, placeholder: 'A line about you: your chess, your goals, your favourite opening…' }); text.value = p.bio || '';
   const count = h('span', { class: 'muted small' }, `${text.value.length}/300`); text.oninput = () => { count.textContent = `${text.value.length}/300`; };
   file.onchange = async () => {
-    const f = file.files[0]; if (!f) return; if (f.size > 15e6) return toast('That picture is over 15 MB.', 'bad');
+    const f = file.files[0]; if (!f) return; if (f.size > 30e6) return toast('That picture is over 30 MB.', 'bad');
     try { const img = await shrink(f); const r = await api('/me/avatar', img); p.avatar = r.v; pic.replaceChildren(avatarEl(p.name, r.v, 'xl')); toast('Picture updated', 'ok'); loadMe(); }
     catch (e) { toast(e.message, 'bad'); } finally { file.value = ''; }
   };

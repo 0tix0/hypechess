@@ -4,12 +4,12 @@
 export const DEFAULTS = {
   play: {
     timeControls: { 15: true, 30: true, 60: true, 120: true },
-    bots: [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500].map(r => ({ r, name: 'Bot ' + r })),
-    rated: true,
+    bots: [[800, 'Beginner'], [1200, 'Casual'], [1600, 'Club'], [2000, 'Expert'], [2500, 'Master']].map(([r, name]) => ({ r, name })),
+    rated: false, // ratings are paused (see site/js/features.js)
   },
-  accounts: { signups: true, lichessLogin: true, minPassword: 6, startRating: 1500, reserved: [] },
+  accounts: { signups: true, lichessLogin: false, minPassword: 6, startRating: 1500, reserved: [] },
   ratings: { farmHalfAfter: 3, farmZeroAfter: 7, lbMinGames: 30, lbMaxRd: 80, lbActiveDays: 7, ratedRange: 400 },
-  look: { board: 'walnut', piece: 'cburnett', siteName: 'hypechess', tagline: 'Free bullet chess. Play, analyse, improve.', footer: '' },
+  look: { board: 'walnut', piece: 'cburnett', siteName: 'Hypechess', tagline: 'Free bullet chess. Play, analyse, improve.', footer: '' },
   content: { scheduled: [], dailyClone: '', about: '' },
   safety: { loginPerAccount: 5, loginPerIp: 20, signupsPerIp: 3, forgotPerIp: 5, flagTimingCv: 0.25, flagUpsetGap: 500, flagVelocity: 300 },
 };

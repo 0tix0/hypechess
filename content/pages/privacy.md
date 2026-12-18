@@ -1,5 +1,5 @@
 title: Privacy policy
-description: What hypechess collects, why, who it is shared with, how advertising cookies work, and how to see or delete your data.
+description: What Hypechess collects, why, who it is shared with, how advertising cookies work, and how to see or delete your data.
 
 *Last updated: 18 December 2026*
 
@@ -16,7 +16,7 @@ hypechess ("we", "the site") is a free chess website run by an individual develo
 
 **When you use the site**
 
-- Your **games, moves, move times, results and ratings** for games played on hypechess.
+- Your **games, moves, move times, results and ratings** for games played on Hypechess.
 - Your **profile**: picture, bio and linked chess.com username, if you add them. These are public.
 - **Security information**: a shortened form of your IP address and your browser type, stored with your sign-in sessions and sign-in attempts. We use it to keep accounts safe, stop abuse and enforce bans.
 - **When you were last active**, shown on your public profile.

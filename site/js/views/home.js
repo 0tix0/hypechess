@@ -1,4 +1,5 @@
 // hypechess — Analysis overview: profile, sync, today's session, weekly focus (AGPL-3.0-or-later)
+import { isHidden } from '../features.js';
 import { h, fx, fint, toast, dateStr, link, sleep } from '../util.js';
 import { S, view, loadUser, saveLocal, lastSync, tcLabel, importPgn, mergeGames, setUser, key } from '../data.js';
 import { analysedCount, progressLine, core } from '../ctx.js';
@@ -46,7 +47,7 @@ export async function render(root) {
   const p = progressLine();
   root.replaceChildren(h('div', { class: 'page' }, head, h('div', { class: 'box' }, p)));
   const C = await core((d, t) => p.set(d, t, 'Reading games…'));
-  const T = (label, v, sub, href, cls = '') => v == null || Number.isNaN(v) ? null : h('a', { class: 'kpi ' + cls, href }, h('strong', null, v), h('span', null, label), sub ? h('em', null, sub) : null);
+  const T = (label, v, sub, href, cls = '') => v == null || Number.isNaN(v) ? null : h(isHidden(href.slice(1)) ? 'div' : 'a', { class: 'kpi ' + cls, href: isHidden(href.slice(1)) ? null : href }, h('strong', null, v), h('span', null, label), sub ? h('em', null, sub) : null);
   const sgn = v => (v > 0 ? '+' : '') + Math.round(v);
   const tiles = h('section', { class: 'box' }, h('h2', null, 'Summary'), h('div', { class: 'kpis' },
     T('Rating', C.rating, C.ratingDelta != null ? `${sgn(C.ratingDelta)} in 30 days` : '', '/analysis/insights', C.ratingDelta > 0 ? 'good' : C.ratingDelta < 0 ? 'bad' : ''),
@@ -58,7 +59,7 @@ export async function render(root) {
     C.analysed == null ? h('p', { class: 'muted small' }, 'Accuracy, blunders and conversion appear once games are analysed.') : null);
   const F = fixes(C);
   const fixBox = h('section', { class: 'box fixlist' }, h('h2', null, 'Fix these'),
-    F.length ? F.map(x => h('a', { class: 'insight', href: x.go }, h('p', null, x.t), h('em', null, x.a + ' →'))) : h('p', { class: 'muted' }, 'Nothing stands out yet.'));
+    F.length ? F.map(x => isHidden((x.go || '').slice(1)) ? h('div', { class: 'insight' }, h('p', null, x.t), h('em', null, x.a)) : h('a', { class: 'insight', href: x.go }, h('p', null, x.t), h('em', null, x.a + ' →'))) : h('p', { class: 'muted' }, 'Nothing stands out yet.'));
   // today + tilt guard
   const today = G.filter(g => new Date(g.end * 1000).toDateString() === new Date().toDateString());
   let streak = 0; for (let i = today.length - 1; i >= 0 && today[i].s === 0; i--) streak++;
@@ -67,7 +68,7 @@ export async function render(root) {
   const todayBox = h('section', { class: 'box' }, h('h2', null, 'Today'),
     today.length ? h('div', { class: 'kpis small' }, kpi('Games', today.length), kpi('Score', Math.round(scoreOf(today)) + '%'), kpi('Rating', (delta > 0 ? '+' : '') + Math.round(delta), delta >= 0 ? 'good' : 'bad'), kpi('Losses in a row', streak, streak >= 3 ? 'bad' : ''))
       : h('p', { class: 'muted' }, 'No games today yet.'),
-    streak >= 3 || delta <= -40 ? h('p', { class: 'alert' }, 'Tilt guard: ' + (streak >= 3 ? '3 losses in a row.' : '−40 today.') + ' Take a break or do the ', h('a', { href: '/train/daily' }, 'Daily 5'), '.') : null);
+    streak >= 3 || delta <= -40 ? h('p', { class: 'alert' }, 'Tilt guard: ' + (streak >= 3 ? '3 losses in a row.' : '−40 today.') + ' Take a break.') : null);
   root.replaceChildren(h('div', { class: 'page' }, head, tiles, h('div', { class: 'cols' }, h('div', null, fixBox), h('div', null, todayBox))));
 }
 function kpi(label, value, cls = '', sub = '') { return h('div', { class: 'kpi ' + cls }, h('strong', null, String(value)), h('span', null, label), sub ? h('em', null, sub) : null); }

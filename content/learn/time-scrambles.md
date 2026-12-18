@@ -42,4 +42,4 @@ Scrambles are a skill you can train. A few ideas:
 - Play out winning endgames against a bot with only a few seconds on your clock.
 - Review the last ten moves of your losses on time. Were you making safe moves, or thinking?
 
-The hypechess bots play faster as their clocks drop, just as humans do, and the clone of any player reproduces their real scramble speed, so you can rehearse the end of a game against a realistic opponent.
+The Hypechess bots play faster as their clocks drop, just as humans do, and the clone of any player reproduces their real scramble speed, so you can rehearse the end of a game against a realistic opponent.

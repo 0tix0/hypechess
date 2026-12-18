@@ -1,9 +1,9 @@
 title: Terms of use
-description: The rules for using hypechess: accounts, fair play, acceptable behaviour, content you post, and the limits of our responsibility.
+description: The rules for using Hypechess: accounts, fair play, acceptable behaviour, content you post, and the limits of our responsibility.
 
 *Last updated: 18 December 2026*
 
-By creating an account or using hypechess you agree to these terms. They are short on purpose.
+By creating an account or using Hypechess you agree to these terms. They are short on purpose.
 
 ## Accounts
 

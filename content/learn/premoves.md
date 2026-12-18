@@ -39,7 +39,7 @@ Most sites let you queue several premoves. Chains are powerful in endgames where
 
 1. **Premove only recaptures for a week.** It is the safest category and builds the reflex.
 2. **Add opening premoves** for the first three or four moves of openings you always play.
-3. **Review your losses** and look for premoves that lost material. On hypechess, game review marks your fastest moves so you can see which instant moves were blunders.
+3. **Review your losses** and look for premoves that lost material. On Hypechess, game review marks your fastest moves so you can see which instant moves were blunders.
 4. **Never premove when your opponent is in time trouble and has checks.** Desperate players look for checks first.
 
 Premoves are a tool for saving time, not for avoiding thought. Used well, they let you think when it matters. Next: [flagging, and how to win the clock battle](/learn/flagging).

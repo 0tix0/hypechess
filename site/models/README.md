@@ -1,10 +1,10 @@
 # Human-move model
 
 `maia3-5m.int8.onnx` is Maia-3 5M (Chessformer, ICLR 2026) by the University of Toronto CSSLab,
-licensed AGPL-3.0 (same as hypechess). Source checkpoint: https://huggingface.co/UofTCSSLab/Maia3-5M
+licensed AGPL-3.0 (same as Hypechess). Source checkpoint: https://huggingface.co/UofTCSSLab/Maia3-5M
 ONNX export used: https://huggingface.co/cemoss17/maia3-onnx (maia3_5m.onnx).
 
-Converted for hypechess with onnxruntime's dynamic int8 quantization of the MatMul/Gemm weights
+Converted for Hypechess with onnxruntime's dynamic int8 quantization of the MatMul/Gemm weights
 (22.5 MB → 7.8 MB). Rebuild it with tools/quantize-maia.py.
 
 Inputs: tokens float32 [B,64,96] (8 boards × 12 piece channels, oldest first, each board mirrored to

@@ -2,6 +2,7 @@
 import { h, toast, bus, prefs } from '../util.js';
 import { setUser, loadUser } from '../data.js';
 import { pickFile } from './home.js';
+import { F } from '../features.js';
 
 export function render(root) {
   const inp = h('input', { class: 'input big', placeholder: 'chess.com username', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'chess.com username' });
@@ -26,6 +27,6 @@ export function render(root) {
       h('label', { class: 'muted small chk' }, me, ' This is me'),
       h('label', { class: 'muted small chk' }, full, ' Full history (slower)')),
     msg,
-    h('p', { class: 'muted small' }, 'Lichess? ', h('a', { href: '#', onclick: e => { e.preventDefault(); setUser('li', 'imported'); pickFile(); } }, 'Import a PGN file'))));
+    F.lichessImport && h('p', { class: 'muted small' }, 'Lichess? ', h('a', { href: '#', onclick: e => { e.preventDefault(); setUser('li', 'imported'); pickFile(); } }, 'Import a PGN file'))));
   inp.focus();
 }

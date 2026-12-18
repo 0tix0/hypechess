@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""hypechess static pages (AGPL-3.0-or-later).
+"""Hypechess static pages (AGPL-3.0-or-later).
 
 Turns the Markdown in content/ into plain HTML pages that search engines and AdSense can read:
   content/learn/<slug>.md  ->  site/learn/<slug>.html   (served at /learn/<slug>)
@@ -34,10 +34,10 @@ def page(title, desc, path, body, kind='article', extra_head=''):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{t} · hypechess</title>
+<title>{t} · Hypechess</title>
 <meta name="description" content="{d}">
 <link rel="canonical" href="{SITE}{path}">
-<meta property="og:title" content="{t}"><meta property="og:description" content="{d}"><meta property="og:type" content="{kind}"><meta property="og:url" content="{SITE}{path}"><meta property="og:site_name" content="hypechess">
+<meta property="og:title" content="{t}"><meta property="og:description" content="{d}"><meta property="og:type" content="{kind}"><meta property="og:url" content="{SITE}{path}"><meta property="og:site_name" content="Hypechess">
 <meta name="theme-color" content="#22201d">
 <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -48,7 +48,7 @@ def page(title, desc, path, body, kind='article', extra_head=''):
 </head>
 <body class="static">
 <header id="top">
-  <div class="site-title"><a href="/" aria-label="hypechess home"><img src="/img/logo.svg" alt=""><b style="font-weight:400">hype<span>chess</span></b></a></div>
+  <div class="site-title"><a href="/" aria-label="Hypechess home"><img src="/img/logo.svg" alt=""><b style="font-weight:400">Hype<span>chess</span></b></a></div>
   <nav id="nav" aria-label="Main"><a href="/">Play</a><a href="/learn"{' class="active"' if path.startswith('/learn') else ''}>Learn</a><a href="/players">Players</a></nav>
   <div class="site-buttons"><a class="button button-empty signin" href="/login">Log in</a><a class="button signup" href="/signup">Sign up</a></div>
 </header>
@@ -61,7 +61,7 @@ def page(title, desc, path, body, kind='article', extra_head=''):
 '''
 
 FOOTER = '''<footer id="foot">
-  <span>hypechess by <b>Tix</b></span>
+  <span>Hypechess by <b>Tix</b></span>
   <a href="/learn">Learn</a>
   <a href="/about">About</a>
   <a href="/privacy">Privacy</a>
@@ -80,7 +80,7 @@ def main():
         nxt = arts[(i + 1) % len(arts)]
         words = len(re.findall(r'\w+', a['body'])); mins = max(2, round(words / 220))
         ld = '<script type="application/ld+json">' + json.dumps({'@context': 'https://schema.org', '@type': 'Article', 'headline': a['title'], 'description': a['description'],
-              'author': {'@type': 'Person', 'name': 'Tix'}, 'publisher': {'@type': 'Organization', 'name': 'hypechess'}, 'dateModified': TODAY}).replace('</', '<\\/') + '</script>\n'
+              'author': {'@type': 'Person', 'name': 'Tix'}, 'publisher': {'@type': 'Organization', 'name': 'Hypechess'}, 'dateModified': TODAY}).replace('</', '<\\/') + '</script>\n'
         body = f'''<article class="prose">
 <p class="crumbs"><a href="/learn">Learn</a> · {mins} min read</p>
 <h1>{html.escape(a['title'])}</h1>

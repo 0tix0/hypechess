@@ -41,4 +41,4 @@ If your opponent's time runs out but you cannot possibly checkmate them, the gam
 - Simplify into endgames you can play on autopilot.
 - When you are under five seconds, stop calculating and play the most solid move available.
 
-Flagging is not luck. It is a measurable skill, and you can see your own numbers. hypechess shows how often you flag opponents and how often you get flagged, and the clone of any player reproduces their flagging habits exactly.
+Flagging is not luck. It is a measurable skill, and you can see your own numbers. Hypechess shows how often you flag opponents and how often you get flagged, and the clone of any player reproduces their flagging habits exactly.

@@ -7,13 +7,14 @@ import { Eng } from './engine.js';
 import { tabs } from './views/nav.js';
 import { CFG, ready as cfgReady } from './config.js';
 import { ME, loadMe, ratingText } from './account.js';
+import { F, isHidden } from './features.js';
 
 const v = (file, fn = 'render') => () => import(`./views/${file}.js`).then(m => m[fn]);
 // each route: [section, loader, ...fixed args]; the router wraps section pages with their tabs
 const ROUTES = {
   '': ['play', v('lobby')],
   'play/game': ['play', v('lobby', 'game')],
-  'play/clone': ['play', v('clone')],
+  'clone': ['clone', v('clone')],
   'play/rated': ['play', v('rated')],
   'play/replay': ['play', () => import('./views/convert.js').then(m => root => m.render(root, 'replay'))],
   'train': ['train', v('daily')],
@@ -42,8 +43,8 @@ const ROUTES = {
 };
 // old links keep working
 const LEGACY = { '@': 'members', dash: 'analysis/insights', games: 'analysis/games', review: 'analysis/review', 'drills/fix': 'train/fix', 'drills/recap': 'train/recap', drills: 'train/fix',
-  'convert/won': 'train/won', 'convert/mates': 'train/mates', convert: 'train/won', 'openings/tree': 'analysis/openings', 'openings/drill': 'train/speedrun', openings: 'analysis/openings', start: 'analysis', play: '' };
-const NAV = [['', 'Play', 'play'], ['train', 'Train', 'train'], ['analysis', 'Analysis', 'analysis'], ['players', 'Players', 'players'], ['profile', 'Profile', 'profile']];
+  'convert/won': 'train/won', 'convert/mates': 'train/mates', convert: 'train/won', 'openings/tree': 'analysis/openings', 'openings/drill': 'train/speedrun', openings: 'analysis/openings', start: 'analysis', play: '', 'play/clone': 'clone' };
+const NAV = [['', 'Play', 'play'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis'], ['profile', 'Profile', 'profile']];
 
 function header() {
   const tc = h('select', { class: 'select tc', 'aria-label': 'Time control filter for analysis', title: 'Which games Analysis and Train use' }, ...Object.entries(tcLabel).map(([val, t]) => h('option', { value: val }, t)));
@@ -67,7 +68,7 @@ function header() {
     if (!u) return acct.replaceChildren(ME.offline ? '' : h('a', { class: 'button button-empty signin', href: '/login' }, 'Log in'), ME.offline ? '' : h('a', { class: 'button signup', href: '/signup' }, 'Sign up'));
     const r = u.ratings && (u.ratings.hyper.games >= u.ratings.bullet.games ? u.ratings.hyper : u.ratings.bullet);
     acct.replaceChildren(
-      h('a', { class: 'me-chip', href: '/members/' + encodeURIComponent(u.name) }, u.avatar ? h('img', { class: 'avatar sm', src: `/api/avatar/${encodeURIComponent(u.name)}?v=${u.avatar}`, alt: '' }) : h('span', { class: 'avatar sm letter' }, u.name[0].toUpperCase()), u.flair ? h('img', { class: 'flair', src: flairSrc(u.flair), alt: '' }) : '', u.name, r ? h('span', { class: 'rt' }, ratingText(r)) : ''));
+      h('a', { class: 'me-chip', href: '/members/' + encodeURIComponent(u.name) }, u.avatar ? h('img', { class: 'avatar sm', src: `/api/avatar/${encodeURIComponent(u.name)}?v=${u.avatar}`, alt: '' }) : h('span', { class: 'avatar sm letter' }, u.name[0].toUpperCase()), u.flair ? h('img', { class: 'flair', src: flairSrc(u.flair), alt: '' }) : '', u.name, r && F.ratings ? h('span', { class: 'rt' }, ratingText(r)) : ''));
   };
   bus.on('me', () => { drawAcct();
     const old = document.getElementById('announce'); if (old) old.remove();
@@ -75,7 +76,7 @@ function header() {
     if (msg) document.getElementById('top').after(h('div', { id: 'announce', class: ME.banned ? 'alert' : 'announce', role: 'status' }, msg));
   });
   return h('header', { id: 'top' },
-    h('div', { class: 'site-title' }, h('a', { href: '/', 'aria-label': 'hypechess home' }, h('img', { src: '/img/logo.svg', alt: '' }), h('b', { style: 'font-weight:400' }, 'hype', h('span', null, 'chess')))),
+    h('div', { class: 'site-title' }, h('a', { href: '/', 'aria-label': 'Hypechess home' }, h('img', { src: '/img/logo.svg', alt: '' }), h('b', { style: 'font-weight:400' }, 'Hype', h('span', null, 'chess')))),
     h('nav', { id: 'nav', 'aria-label': 'Main' }, ...NAV.map(([k, t, sec]) => h('a', { href: '/' + k, dataset: { k: sec } }, t)), adminTab),
     h('div', { class: 'site-buttons' }, form, tc, gear, acct));
 }
@@ -113,12 +114,13 @@ export async function route() {
     if (k in LEGACY) { go('/' + [LEGACY[k], ...parts.slice(n)].filter(Boolean).join('/'), true); return; }
   }
   if (key == null) { key = ''; args = []; }
+  if (isHidden(key)) { go('/', true); return; } // paused features (see features.js)
   await (ME.ready || loadMe()); if (my !== seq) return;
   const top = key.split('/')[0];
   if (!ME.user && !ME.offline && !PUBLIC.has(top)) { go('/signup?next=' + encodeURIComponent('/' + path), true); return; }
   if (!ME.user && key === '') { // visitors: the landing page (also in index.html for search engines)
     await cleanup(); document.querySelectorAll('#nav a').forEach(a => a.classList.remove('active'));
-    $('#main').replaceChildren(LANDING.cloneNode(true)); document.title = 'hypechess · free bullet chess: play, train, analyse'; window.scrollTo({ top: 0 }); return;
+    document.documentElement.classList.remove('signed-in'); $('#main').replaceChildren(LANDING.cloneNode(true)); document.title = 'Hypechess · free bullet chess: play, train, analyse'; window.scrollTo({ top: 0 }); return;
   }
   const [section, loader, needsPlayer] = ROUTES[key];
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.k === (section || key.split('/')[0])));

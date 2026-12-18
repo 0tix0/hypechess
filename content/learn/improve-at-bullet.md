@@ -12,14 +12,14 @@ Write down three numbers from your last 100 games:
 2. The percentage of your losses that were on time.
 3. Your average time left after move 15.
 
-These tell you where to focus. If many losses are on time with winning positions, your problem is speed and conversion. If you lose mostly by checkmate or material, it is blunders. On hypechess, your profile and analysis pages show these numbers for your chess.com and Lichess games automatically.
+These tell you where to focus. If many losses are on time with winning positions, your problem is speed and conversion. If you lose mostly by checkmate or material, it is blunders. On Hypechess, your profile and analysis pages show these numbers for your chess.com and Lichess games automatically.
 
 ## Week 1: stop the biggest leak
 
 Pick your most common mistake from [the seven common bullet blunders](/learn/common-blunders) and make it the only thing you work on.
 
 - Play your normal games, but after each session review only the games where that mistake happened.
-- Do a short daily drill of positions from your own games where you made it. The hypechess "fix your mistakes" training builds these from your games automatically.
+- Do a short daily drill of positions from your own games where you made it. The Hypechess "fix your mistakes" training builds these from your games automatically.
 
 One focused week on a single leak usually gains more rating than a month of unfocused play.
 
@@ -34,7 +34,7 @@ Goal: reach move 10 with at least 85% of your clock in a 1-minute game.
 ## Week 3: endgames and conversion
 
 - Practise the basic mates until they take under five seconds each (see [endgames for bullet](/learn/bullet-endgames)).
-- Replay positions where you were winning but drew or lost on time. hypechess's "convert won positions" mode turns your own missed wins into exercises.
+- Replay positions where you were winning but drew or lost on time. Hypechess's "convert won positions" mode turns your own missed wins into exercises.
 - In your games, trade queens whenever you are ahead.
 
 ## Week 4: scrambles and nerves

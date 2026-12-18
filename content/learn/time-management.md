@@ -36,7 +36,7 @@ The most frustrating bullet loss is flagging in a completely winning position. I
 
 1. **When you are winning, simplify.** Trade pieces, especially queens. Simple endgames are fast to play.
 2. **Move faster when ahead.** Your opponent needs miracles; you only need to not blunder and not flag.
-3. **Know your conversion patterns.** King and queen against king, king and rook against king, and pushing a passed pawn should be automatic. hypechess has a training mode built from positions you won but failed to convert.
+3. **Know your conversion patterns.** King and queen against king, king and rook against king, and pushing a passed pawn should be automatic. Hypechess has a training mode built from positions you won but failed to convert.
 
 ## Measure yourself
 

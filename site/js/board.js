@@ -2,7 +2,7 @@
 import { Chessground } from 'https://cdn.jsdelivr.net/npm/chessground@9.2.1/dist/chessground.min.js';
 import { Chess, dests, mating } from './chesslib.js';
 import { h, now, sleep, rnd, prefs, liveGames } from './util.js';
-import { play, moveSound } from './sound.js';
+import { play, moveSound, endSound } from './sound.js';
 
 export const col = t => (t === 'w' ? 'white' : 'black');
 export function makeBoard(el, cfg = {}) {
@@ -53,7 +53,7 @@ export class Live {
       drawable: { autoShapes: [], shapes: [] }, viewOnly: false,
       premovable: { enabled: true, showDests: true, castle: true },
       movable: { free: false, color: col(this.me), dests: this.ch.turn() === this.me ? dests(this.ch) : new Map(), showDests: true, events: { after: (o, d, m) => this.userMove(o, d, m) } } });
-    play('notify');
+    play('start');
     if (this.ch.turn() === this.me) this.clock.start('me'); else this.oppMove();
   }
   sync(mv) {
@@ -102,7 +102,7 @@ export class Live {
     if (c.isInsufficientMaterial() || c.isThreefoldRepetition() || c.isDraw()) { this.finish('draw', 'Draw.'); return true; }
     return false;
   }
-  finish(res, why, kind) { if (this.over) return; this.over = true; this.uncount(); play('notify'); this.clock.stop(); this.cg.cancelPremove(); this.cg.set({ movable: { color: undefined, dests: new Map() } }); this.onEnd && this.onEnd(res, why, this, kind); }
+  finish(res, why, kind) { if (this.over) return; this.over = true; this.uncount(); endSound(res); this.clock.stop(); this.cg.cancelPremove(); this.cg.set({ movable: { color: undefined, dests: new Map() } }); this.onEnd && this.onEnd(res, why, this, kind); }
   uncount() { if (this.counted) { this.counted = false; liveGames.n = Math.max(0, liveGames.n - 1); } }
   kill() { this.over = true; this.uncount(); GEN++; this.clock.stop(); }
 }

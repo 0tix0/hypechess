@@ -12,7 +12,7 @@ Try both for a week each and compare your time per move. Many fast players use c
 
 ## Board size
 
-A huge board means long mouse movements. A tiny board means mis-clicks. For most people a board between 500 and 700 pixels wide is a good balance on a laptop or desktop screen. On hypechess you can change the board size in Settings without changing anything else on the page.
+A huge board means long mouse movements. A tiny board means mis-clicks. For most people a board between 500 and 700 pixels wide is a good balance on a laptop or desktop screen. On Hypechess you can change the board size in Settings without changing anything else on the page.
 
 ## Settings worth turning on
 
