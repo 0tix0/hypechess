@@ -246,3 +246,5 @@ table.slist { width: 100%; border-collapse: collapse; font-variant-numeric: tabu
 .acct { display: flex; align-items: center; gap: 4px; }
 #announce { max-width: 1280px; margin: 10px auto 0; padding: 8px 14px; border-radius: var(--radius); }
 .announce { background: rgba(63,169,221,.12); border-left: 3px solid var(--link); color: var(--clear); }
+#nav a.admin-tab { color: var(--link); }
+#nav a.admin-tab[hidden] { display: none; }

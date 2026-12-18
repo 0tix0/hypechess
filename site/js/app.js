@@ -54,13 +54,14 @@ function header() {
   who.onfocus = () => who.select();
   const gear = h('a', { class: 'gear', href: '#/settings', title: 'Settings', 'aria-label': 'Settings' }, '⚙');
   const acct = h('span', { class: 'acct' });
+  const adminTab = h('a', { href: '#/admin', dataset: { k: 'admin' }, class: 'admin-tab', hidden: true }, 'Admin');
   const drawAcct = () => {
     const u = ME.user;
+    adminTab.hidden = !(u && (u.role === 'admin' || u.role === 'mod'));
     if (u === undefined) return acct.replaceChildren();
     if (!u) return acct.replaceChildren(ME.offline ? '' : h('a', { class: 'button signin', href: '#/login' }, 'Sign in'));
     const r = u.ratings && (u.ratings.hyper.games >= u.ratings.bullet.games ? u.ratings.hyper : u.ratings.bullet);
     acct.replaceChildren(
-      u.role === 'admin' || u.role === 'mod' ? h('a', { class: 'gear', href: '#/admin', title: 'Moderation', 'aria-label': 'Moderation' }, '⚑') : '',
       h('a', { class: 'me-chip', href: '#/profile' }, u.flair ? h('img', { class: 'flair', src: `flair/${u.flair}.svg`, alt: '' }) : '', u.name, r ? h('span', { class: 'rt' }, ratingText(r)) : ''));
   };
   bus.on('me', () => { drawAcct();
@@ -70,7 +71,7 @@ function header() {
   });
   return h('header', { id: 'top' },
     h('div', { class: 'site-title' }, h('a', { href: '#/', 'aria-label': 'hypechess home' }, h('img', { src: 'img/logo.svg', alt: '' }), h('b', { style: 'font-weight:400' }, 'hype', h('span', null, 'chess')))),
-    h('nav', { id: 'nav', 'aria-label': 'Main' }, ...NAV.map(([k, t, sec]) => h('a', { href: '#/' + k, dataset: { k: sec } }, t))),
+    h('nav', { id: 'nav', 'aria-label': 'Main' }, ...NAV.map(([k, t, sec]) => h('a', { href: '#/' + k, dataset: { k: sec } }, t)), adminTab),
     h('div', { class: 'site-buttons' }, form, tc, gear, acct));
 }
 
@@ -120,7 +121,7 @@ async function cleanup() { await Promise.all(CLEANUPS.map(f => import(`./views/$
 
 async function boot() {
   const D = document.documentElement;
-  D.dataset.theme = prefs.get('theme', 'dark'); D.dataset.piece = prefs.get('piece', 'cburnett'); D.dataset.board = prefs.get('board', 'brown');
+  D.dataset.theme = prefs.get('theme', 'dark'); D.dataset.piece = prefs.get('piece', 'alpha'); D.dataset.board = prefs.get('board', 'walnut');
   D.style.setProperty('--board-scale', prefs.get('boardSize', 100) / 100);
   document.body.prepend(header());
   addEventListener('hashchange', route);

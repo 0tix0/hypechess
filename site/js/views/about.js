@@ -6,6 +6,8 @@ const CREDITS = [
   ['chess.js', 'move rules', 'BSD-2-Clause', 'https://github.com/jhlywa/chess.js'],
   ['Stockfish 17.1', 'engine (via stockfish.js)', 'GPL-3.0', 'https://stockfishchess.org'],
   ['Lichess standard sounds', 'move, capture, low time', 'AGPL-3.0-or-later', 'https://github.com/lichess-org/lila'],
+  ['alpha pieces', 'piece set (Eric Bentzen)', 'free for personal non-commercial use', 'https://github.com/lichess-org/lila/tree/master/public/piece'],
+  ['Lichess board textures', 'wood, walnut, marble and other boards', 'AGPL-3.0-or-later', 'https://github.com/lichess-org/lila/tree/master/public/images/board'],
   ['cburnett, merida pieces', 'piece sets', 'GPL-2.0-or-later', 'https://github.com/lichess-org/lila/tree/master/public/piece'],
   ['pirouetti pieces', 'piece set', 'AGPL-3.0-or-later', 'https://github.com/lichess-org/lila/tree/master/public/piece'],
   ['chessnut pieces', 'piece set', 'Apache-2.0', 'https://github.com/lichess-org/lila/tree/master/public/piece'],

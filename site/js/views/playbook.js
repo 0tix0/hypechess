@@ -41,8 +41,8 @@ export async function settings(root) {
   const sel = (k, def, opts, apply) => { const e = h('select', { class: 'select' }, ...opts.map(([v, t]) => h('option', { value: v }, t))); e.value = String(prefs.get(k, def)); e.onchange = () => { const v = /^-?\d+$/.test(e.value) ? +e.value : e.value === 'true' ? true : e.value === 'false' ? false : e.value; prefs.set(k, v); apply && apply(v); toast('Saved', 'ok'); }; return e; };
   const D = document.documentElement;
   const theme = sel('theme', 'dark', [['dark', 'Dark'], ['light', 'Light']], v => D.dataset.theme = v);
-  const piece = sel('piece', 'cburnett', [['cburnett', 'Cburnett (Lichess classic)'], ['merida', 'Merida'], ['pirouetti', 'Pirouetti'], ['chessnut', 'Chessnut'], ['fantasy', 'Fantasy']], v => D.dataset.piece = v);
-  const board = sel('board', 'brown', [['brown', 'Brown'], ['blue', 'Blue'], ['green', 'Green'], ['ic', 'IC'], ['grey', 'Grey'], ['purple', 'Purple']], v => D.dataset.board = v);
+  const piece = sel('piece', 'alpha', [["alpha", "Alpha"], ["cburnett", "Cburnett (Lichess)"], ["merida", "Merida"], ["pirouetti", "Pirouetti"], ["chessnut", "Chessnut"], ["fantasy", "Fantasy"]], v => D.dataset.piece = v);
+  const board = sel('board', 'walnut', [["walnut", "Walnut"], ["wood4", "Wood"], ["wood", "Wood (orange)"], ["wood2", "Wood (olive)"], ["wood3", "Wood and steel"], ["maple", "Maple"], ["maple2", "Maple (light)"], ["marble", "Marble (green)"], ["blue-marble", "Blue marble"], ["blue3", "Ice"], ["blue2", "Blue slate"], ["metal", "Metal"], ["leather", "Leather"], ["olive", "Olive"], ["canvas", "Canvas"], ["grey", "Grey"], ["green-plastic", "Green plastic"], ["brown", "Brown"], ["blue", "Blue"], ["green", "Green"], ["purple", "Purple"]], v => D.dataset.board = v);
   const anim = sel('anim', 80, [[0, 'Off (fastest)'], [80, 'Fast'], [200, 'Normal']]);
   const coords = sel('coords', true, [[true, 'Show'], [false, 'Hide']]);
   const queen = sel('autoQueen', true, [[true, 'Always queen'], [false, 'Let me choose']]);
