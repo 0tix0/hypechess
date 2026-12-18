@@ -5,8 +5,11 @@ import { Chess, START, mating } from '../chesslib.js';
 import { analyse } from '../chesslib.js';
 import { Eng, analyseGame } from '../engine.js';
 import { gameAccuracy, practical, clockModel, oneFix, label } from '../accuracy.js';
-import { bookMove, openingName } from '../openingbook.js';
-import { strength } from './clone.js';
+import { bookMove, bookCandidates, openingName } from '../openingbook.js';
+import { strengthOf } from '../shared/botcore.js';
+import { hunterPick, steerBook, huntSummary } from '../brain/hunter.js';
+import { Maia } from '../brain/maia.js';
+import { loadPersona } from '../brain/persona.js';
 import { S, key } from '../data.js';
 import { getStreak, markActivity, today } from '../streak.js';
 import { play as sound } from '../sound.js';
@@ -67,20 +70,24 @@ export async function render(root) {
 
 // ---------- bot opponent ----------
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
-function makeBot(R, base) {
-  const [skill, slip, mt] = strength(R);
-  return {
+function makeBot(R, base, getUser) {
+  const strength = strengthOf(R), seed = (Math.random() * 2 ** 31) >>> 0; let planned = 300;
+  const bot = {
+    // the bot's think time is decided first, then the hunter gets that long to find its move
     async pick(ch, clockLeft) {
-      const moves = ch.moves({ verbose: true }); if (moves.length === 1) return moves[0];
+      const moves = ch.moves({ verbose: true }); planned = bot.plan(ch, clockLeft); if (moves.length === 1) return moves[0];
+      const ply = ch.history().length, u = getUser();
       const played = ch.history({ verbose: true }).map(m => m.from + m.to + (m.promotion || ''));
-      if (Math.random() < 0.85) { const b = await bookMove(played, R >= 1800 ? 12 : 8); if (b) return { from: b.slice(0, 2), to: b.slice(2, 4), promotion: b[4] || 'q' }; }
-      const low = clockLeft < base * 0.15;
-      if (Math.random() < slip * (low ? 2 : 1)) return rnd(moves);
-      const r = await Eng.go(ch.fen(), { movetime: low ? Math.min(mt, 15) : mt }, 1, skill);
-      return r.best ? { from: r.best.slice(0, 2), to: r.best.slice(2, 4), promotion: r.best[4] || 'q' } : rnd(moves);
+      let pick = null;
+      if (ply < strength.book) { const b = await bookCandidates(played); if (b.length) pick = steerBook(ch, b, u.persona) || (Math.random() < 0.85 ? { uci: b[Math.floor(Math.random() * b.length)] } : null); }
+      if (!pick) pick = await hunterPick({ ch, botR: R, strength, budgetMs: planned - 40, seed, ply, user: { ...u, base } });
+      bot.whys.push(pick.why || 'book');
+      return { from: pick.uci.slice(0, 2), to: pick.uci.slice(2, 4), promotion: pick.uci[4] || 'q' };
     },
+    delay() { return planned; },
+    whys: [],
     // think time: log-normal around a share of the base time; fast on book moves, recaptures and when low
-    delay(ch, clockLeft) {
+    plan(ch, clockLeft) {
       const hist = ch.history({ verbose: true }), last = hist[hist.length - 1], ply = hist.length;
       let mu = base * (ply < 14 ? 0.008 : 0.02) * (1.15 - R / 5000);
       if (ch.moves().length <= 2) mu *= 0.3;
@@ -89,6 +96,7 @@ function makeBot(R, base) {
       return Math.max(60, Math.min(clockLeft * 1000 * 0.3, mu * Math.exp(0.55 * gauss()) * 1000));
     },
   };
+  return bot;
 }
 
 // ---------- game page ----------
@@ -111,7 +119,9 @@ export async function game(root, poolId = '30', botR = '1200', colour) {
   const cg = makeBoard(boardEl);
   const clock = new Clock(meRow.querySelector('.clock'), opRow.querySelector('.clock'));
   Eng.init();
-  const bot = makeBot(R, P.base);
+  let persona = null; loadPersona(ME.user && ME.user.chesscom || S.user).then(p => { persona = p; }); Maia.load().catch(() => {});
+  const myR = () => (ME.user && ME.user.ratings && ME.user.ratings[POOL[P.base]] ? ME.user.ratings[POOL[P.base]].r : 1500);
+  const bot = makeBot(R, P.base, () => ({ persona, elo: persona ? persona.elo : myR(), left: clock.left('me') }));
   const drawMoves = gm => {
     const hist = gm.ch.history(); moves.replaceChildren();
     for (let i = 0; i < hist.length; i += 2) moves.append(h('span', { class: 'mn' }, i / 2 + 1), h('span', { class: 'mv' }, hist[i]), h('span', { class: 'mv' }, hist[i + 1] || ''));
@@ -138,6 +148,7 @@ export async function game(root, poolId = '30', botR = '1200', colour) {
     const head = { win: 'You won', loss: 'You lost', draw: 'Draw', abort: 'Aborted' }[res];
     status.className = 'fb ' + (res === 'win' ? 'good' : res === 'loss' ? 'bad' : '');
     status.textContent = res === 'abort' ? why : `${head}. ${why}`;
+    if (res !== 'abort') { const hs = huntSummary(bot.whys, !!persona); if (hs) post.append(h('p', { class: 'muted small' }, hs)); }
     ctl.replaceChildren(
       h('button', { class: 'button', onclick: () => game2(me === 'w' ? 'b' : 'w') }, 'Rematch'),
       h('a', { class: 'button button-empty', href: '#/' }, 'New game'));

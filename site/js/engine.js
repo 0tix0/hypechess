@@ -44,7 +44,9 @@ export const Eng = {
     if (j.clear) this.post('ucinewgame'); // fresh hash: the same position gives the same answer
     this.post('setoption name MultiPV value ' + j.multipv);
     this.post('position fen ' + j.fen);
-    const L = j.limit; this.post('go ' + (L.nodes ? 'nodes ' + L.nodes : L.depth ? 'depth ' + L.depth : 'movetime ' + (L.movetime || 100)));
+    const L = j.limit, parts = []; // nodes and movetime can be combined: whichever comes first stops the search
+    if (L.nodes) parts.push('nodes ' + L.nodes); if (L.depth) parts.push('depth ' + L.depth); if (L.movetime || !parts.length) parts.push('movetime ' + (L.movetime || 100));
+    this.post('go ' + parts.join(' '));
   },
   stop() { this.q.forEach(j => j.res({ best: null, pvs: {}, top: null })); this.q = []; if (this.cur) this.post('stop'); },
 };

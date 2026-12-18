@@ -13,6 +13,10 @@ import { moveSound, play } from '../sound.js';
 import { ME, POOL_NAME, POOL, loadMe } from '../account.js';
 import { markActivity } from '../streak.js';
 import { botName } from '../config.js';
+import { hunterPick, steerBook, huntSummary } from '../brain/hunter.js';
+import { Maia } from '../brain/maia.js';
+import { loadPersona } from '../brain/persona.js';
+import { S } from '../data.js';
 
 let ws = null, alive = false, clock = null, timers = [];
 export function cleanup() { alive = false; timers.forEach(clearTimeout); timers = []; if (ws) { try { ws.close(); } catch (e) {} ws = null; } if (clock) clock.stop(); liveGames.n = Math.max(0, liveGames.n - (counted ? 1 : 0)); counted = false; }
@@ -40,18 +44,26 @@ export async function render(root, id) {
   const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
   const resignBtn = () => h('button', { class: 'button button-empty', onclick: () => send({ t: 'resign' }) }, ch.history().length < 2 ? 'Abort' : 'Resign');
 
-  async function botThink(ply) {
+  // the bot's move: book early (steered into your weak openings if we know them), then the hunter.
+  // dueIn = how long the server gives the bot to "think"; the hunter must finish inside it.
+  let persona = null, hunts = [];
+  loadPersona(ME.user && ME.user.chesscom || S.user).then(p => { persona = p; });
+  Maia.load().catch(() => {});
+  async function botThink(ply, dueIn) {
     if (botBusy === ply || over) return; botBusy = ply;
-    const fen = ch.fen(), played = ch.history({ verbose: true }).map(m => m.from + m.to + (m.promotion || ''));
+    const t0 = now(), budget = Math.max(40, (dueIn ?? 300) - 40);
+    const played = ch.history({ verbose: true }).map(m => m.from + m.to + (m.promotion || ''));
     const legal = ch.moves({ verbose: true }).map(m => m.from + m.to + (m.promotion || '')).sort();
     const book = ply < strength.book ? await bookCandidates(played) : [];
-    let lines = [];
-    if (legal.length > 1) {
-      const r = await Eng.go(fen, { nodes: strength.nodes }, Math.max(1, strength.k), 20, true);
-      lines = Object.keys(r.pvs).map(Number).sort((a, b) => a - b).map(k => r.pvs[k]).filter(Boolean).map(p => ({ uci: p.move, cp: p.mate != null ? (p.mate > 0 ? 10000 - p.mate : -10000 - p.mate) : p.cp }));
+    let pick = book.length ? steerBook(ch, book, persona) : null;
+    if (!pick && book.length) { const c = choose(G.seed, { ply, low: false, legal, book, lines: [], strength: { ...strength, slip: 0 } }); if (c.why === 'book') pick = { uci: c.uci, why: 'book' }; }
+    if (!pick) {
+      const pool = POOL[G.base], myR = ME.user && ME.user.ratings && ME.user.ratings[pool] ? ME.user.ratings[pool].r : 1500;
+      pick = await hunterPick({ ch, botR: G.botR, strength, budgetMs: budget - (now() - t0), seed: G.seed, ply,
+        user: { elo: persona ? persona.elo : myR, persona, left: clock.t.me, base: G.base } });
     }
     if (!alive || ch.history().length !== ply) return;
-    const pick = choose(G.seed, { ply, low: clock.t.op * 1000 < G.base * 150, legal, book, lines, strength });
+    hunts.push(pick.why);
     send({ t: 'bot', uci: pick.uci, ply });
   }
   function onMsg(m) {
@@ -64,10 +76,10 @@ export async function render(root, id) {
       sync(); drawMoves(); setClocks(m.clocks);
       if (over) return showEnd(m);
       if (m.turn === 'me') { turnAt = now(); if (m.ply > 0) clock.start('me'); status.textContent = 'Your move.'; }
-      else { clock.start('op'); status.textContent = 'Bot to move.'; if (m.botDueIn != null) botThink(m.ply); }
+      else { clock.start('op'); status.textContent = 'Bot to move.'; if (m.botDueIn != null) botThink(m.ply, m.botDueIn); }
       ctl.replaceChildren(resignBtn()); play('notify');
     } else if (m.t === 'botTurn') {
-      setClocks(m.clocks); clock.start('op'); botThink(m.ply);
+      setClocks(m.clocks); clock.start('op'); botThink(m.ply, m.dueIn);
     } else if (m.t === 'moved') {
       if (m.by === 'me') { setClocks(m.clocks); if (ch.history().length < m.ply) { /* missed our own move (reconnect) */ } return; }
       const apply = () => {
@@ -99,6 +111,7 @@ export async function render(root, id) {
     if (r) post.replaceChildren(h('p', { class: 'postgame' }, h('span', { class: 'res' }, `${r.after}${r.provisional ? '?' : ''} `), h('b', { class: r.delta >= 0 ? 'good' : 'bad' }, (r.delta >= 0 ? '+' : '') + r.delta)));
     play('notify'); loadMe();
     if (res === 'abort') return;
+    const hs = huntSummary(hunts, !!persona); if (hs) post.append(h('p', { class: 'muted small' }, hs));
     const st = await markActivity('game'); if (st.milestone) toast(`${st.milestone}-day streak!`, 'ok');
     // quick analysis: accuracy and the one move to fix
     const hist = ch.history({ verbose: true }); if (hist.length < 6) return;
