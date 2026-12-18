@@ -19,7 +19,7 @@ async function nameFree(db, n) { return !(await db.prepare('SELECT 1 FROM users 
 // ---- sessions ----
 export async function session(req, env) {
   const t = cookies(req)[SESSION]; if (!t || t.length > 100) return null;
-  const row = await env.DB.prepare(`SELECT u.id, u.name, u.role, u.flair, u.marked, u.closed, u.lichess_id, u.email, u.chesscom, s.expires_at, s.created_at AS s_created
+  const row = await env.DB.prepare(`SELECT u.id, u.name, u.role, u.flair, u.marked, u.closed, u.banned_until, u.ban_reason, u.lichess_id, u.email, u.chesscom, s.expires_at, s.created_at AS s_created
     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ?`).bind(await sha256(t)).first();
   if (!row || row.expires_at < now() || row.closed) return null;
   row.token = t; return row;
@@ -38,7 +38,13 @@ export async function touch(env, s) {
     await env.DB.prepare('UPDATE sessions SET expires_at = ? WHERE hash = ?').bind(now() + 30 * DAY, await sha256(s.token)).run();
   }
 }
-export async function requireUser(req, env) { const s = await session(req, env); if (!s) throw new HttpError(401, 'Sign in first'); return s; }
+export const isBanned = u => u && u.banned_until && (u.banned_until === -1 || u.banned_until > now());
+const banText = u => `Banned${u.banned_until === -1 ? '' : ' until ' + new Date(u.banned_until).toISOString().slice(0, 10)}${u.ban_reason ? ': ' + u.ban_reason : ''}`;
+export async function requireUser(req, env) { const s = await session(req, env); if (!s) throw new HttpError(401, 'Sign in first'); if (isBanned(s)) throw new HttpError(403, banText(s)); return s; }
+export async function ipBanned(req, env) {
+  const r = await env.DB.prepare('SELECT reason, until FROM ip_bans WHERE prefix = ?').bind(ipPrefix(req)).first();
+  if (r && (!r.until || r.until > now())) throw new HttpError(403, 'Your network is blocked' + (r.reason ? ': ' + r.reason : '') + '.');
+}
 async function createUser(env, { name, email = null, pw = null, saltC = null, lichessId = null }) {
   const owner = name.toLowerCase() === String(env.OWNER_NAME || '').toLowerCase();
   const r = await env.DB.prepare(`INSERT INTO users (name, name_lc, email, email_lc, pw, salt_c, lichess_id, role, flair, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
@@ -56,6 +62,7 @@ export async function salt(req, env, url) {
 }
 export async function signup(req, env) {
   const ip = ipPrefix(req);
+  await ipBanned(req, env);
   await limit(env, 'signup:' + ip, 3, 86400);
   const b = await body(req);
   const name = String(b.name || '').trim(), email = b.email ? String(b.email).trim().slice(0, 120) : null;
@@ -75,9 +82,11 @@ export async function login(req, env) {
   const b = await body(req); const n = String(b.name || '').toLowerCase().slice(0, 40);
   await limit(env, 'loginip:' + ipPrefix(req), 20, 3600);
   await limit(env, 'login:' + n, 5, 900);
-  const u = await env.DB.prepare('SELECT id, pw, closed FROM users WHERE name_lc = ?').bind(n).first();
+  await ipBanned(req, env);
+  const u = await env.DB.prepare('SELECT id, pw, closed, banned_until, ban_reason FROM users WHERE name_lc = ?').bind(n).first();
   const ok = u && !u.closed && u.pw && /^[0-9a-f]{64}$/.test(b.hash || '') && await checkPassword(b.hash, u.pw, (await keys(env)).pepper);
   if (!ok) { await env.DB.prepare('INSERT INTO auth_events (user_id, kind, ip, at) VALUES (?, ?, ?, ?)').bind(u ? u.id : null, 'login_fail', ipPrefix(req), now()).run(); return bad('Wrong username or password.', 401); }
+  if (isBanned(u)) return bad(banText(u), 403);
   return json({ ok: true }, 200, { 'set-cookie': await startSession(req, env, u.id) });
 }
 export async function logout(req, env, all = false) {
@@ -137,12 +146,15 @@ export async function lichessCallback(req, env, url) {
 
 // ---- me, export, delete ----
 export async function me(req, env) {
-  const s = await session(req, env); if (!s) return json({ user: null });
+  const meta = await env.DB.prepare(`SELECT k, v FROM meta WHERE k IN ('announce', 'maintenance')`).all();
+  const site = Object.fromEntries(meta.results.map(r => [r.k, r.v]));
+  const s = await session(req, env); if (!s) return json({ user: null, site });
+  if (isBanned(s)) return json({ user: null, banned: banText(s), site });
   await touch(env, s);
   const R = await env.DB.prepare('SELECT pool, r, rd, vol, games, last_at, peak FROM ratings WHERE user_id = ?').bind(s.id).all();
   const ratings = {}; for (const r of R.results) ratings[r.pool] = r;
   for (const p of Object.keys(POOLS)) ratings[p] ||= { pool: p, r: G2.start, rd: G2.rd, vol: G2.vol, games: 0 };
-  return json({ user: { name: s.name, role: s.role, flair: s.flair, lichess: !!s.lichess_id, email: !!s.email, chesscom: s.chesscom, marked: !!s.marked, ratings } });
+  return json({ user: { name: s.name, role: s.role, flair: s.flair, lichess: !!s.lichess_id, email: !!s.email, chesscom: s.chesscom, marked: !!s.marked, ratings }, site });
 }
 export async function exportData(req, env) {
   const s = await requireUser(req, env);

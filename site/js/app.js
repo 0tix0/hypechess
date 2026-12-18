@@ -61,7 +61,11 @@ function header() {
       u.role === 'admin' || u.role === 'mod' ? h('a', { class: 'gear', href: '#/admin', title: 'Moderation', 'aria-label': 'Moderation' }, '⚑') : '',
       h('a', { class: 'me-chip', href: '#/profile' }, u.flair ? h('img', { class: 'flair', src: `flair/${u.flair}.svg`, alt: '' }) : '', u.name, r ? h('span', { class: 'rt' }, ratingText(r)) : ''));
   };
-  bus.on('me', drawAcct);
+  bus.on('me', () => { drawAcct();
+    const old = document.getElementById('announce'); if (old) old.remove();
+    const msg = ME.banned || (ME.site && ME.site.announce) || (ME.site && ME.site.maintenance === 'on' ? 'Games are paused for maintenance. Analysis and training still work.' : '');
+    if (msg) document.getElementById('top').after(h('div', { id: 'announce', class: ME.banned ? 'alert' : 'announce', role: 'status' }, msg));
+  });
   return h('header', { id: 'top' },
     h('div', { class: 'site-title' }, h('a', { href: '#/', 'aria-label': 'hypechess home' }, h('img', { src: 'img/logo.svg', alt: '' }), h('b', { style: 'font-weight:400' }, 'hype', h('span', null, 'chess')))),
     h('nav', { id: 'nav', 'aria-label': 'Main' }, ...NAV.map(([k, t, sec]) => h('a', { href: '#/' + k, dataset: { k: sec } }, t))),

@@ -43,6 +43,7 @@ export default {
       if ((x = p.match(/^\/api\/admin\/user\/([A-Za-z0-9_-]{3,30})$/))) return await M.player(req, env, x[1]);
       if (p === '/api/admin/action' && m === 'POST') return await M.action(req, env);
       if (p === '/api/admin/audit') return await M.auditLog(req, env);
+      if (p === '/api/admin/users') return await M.users(req, env, url);
       return bad('Not found', 404);
     } catch (e) {
       if (e instanceof HttpError) return bad(e.message, e.status);
@@ -58,6 +59,8 @@ async function newGame(req, env) {
   if (!POOL_OF[base]) return bad('Unknown time control');
   if (!BOT_RATINGS.includes(botR)) return bad('Unknown bot');
   const pool = POOL_OF[base];
+  const mt = await env.DB.prepare(`SELECT v FROM meta WHERE k = 'maintenance'`).first();
+  if (mt && mt.v === 'on') return bad('Games are paused for maintenance. Back soon.', 503);
   const cur = await env.DB.prepare('SELECT r, rd FROM ratings WHERE user_id = ? AND pool = ?').bind(s.id, pool).first() || { r: G2.start, rd: G2.rd };
   const rated = b.rated !== false && !s.marked && (cur.rd > 110 || Math.abs(botR - cur.r) <= 400);
   const me = b.colour === 'w' || b.colour === 'b' ? b.colour : (crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? 'w' : 'b');

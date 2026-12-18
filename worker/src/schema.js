@@ -1,5 +1,5 @@
 // hypechess — database schema, applied by the Worker itself (idempotent) (AGPL-3.0-or-later)
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 const SQL = [
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)`,
   `CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, name_lc TEXT NOT NULL UNIQUE,
@@ -24,11 +24,18 @@ const SQL = [
   `CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, target_id INTEGER NOT NULL, actor_id INTEGER NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS auth_events (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, kind TEXT NOT NULL, ip TEXT, at INTEGER NOT NULL)`,
 ];
+// v2: bans (account and network), announcements, maintenance switch
+const V2 = [
+  `ALTER TABLE users ADD COLUMN banned_until INTEGER`,
+  `ALTER TABLE users ADD COLUMN ban_reason TEXT`,
+  `CREATE TABLE IF NOT EXISTS ip_bans (prefix TEXT PRIMARY KEY, reason TEXT, until INTEGER, at INTEGER NOT NULL)`,
+];
 let ready = null;
 export function ensureSchema(db) {
   return ready || (ready = (async () => {
     try { const r = await db.prepare(`SELECT v FROM meta WHERE k = 'schema'`).first(); if (r && +r.v >= SCHEMA_VERSION) return; } catch (e) {}
     await db.batch(SQL.map(s => db.prepare(s)));
+    for (const q of V2) { try { await db.prepare(q).run(); } catch (e) { /* already applied */ } }
     await db.prepare(`INSERT OR REPLACE INTO meta (k, v) VALUES ('schema', ?)`).bind(String(SCHEMA_VERSION)).run();
   })().catch(e => { ready = null; throw e; }));
 }

@@ -11,7 +11,7 @@ export async function api(path, data, method) {
   return j;
 }
 export function loadMe() {
-  return ME.ready = api('/me').then(j => { ME.user = j.user; bus.emit('me', ME.user); return ME.user; }).catch(() => { ME.user = null; ME.offline = true; return null; });
+  return ME.ready = api('/me').then(j => { ME.user = j.user; ME.site = j.site || {}; ME.banned = j.banned || null; bus.emit('me', ME.user); return ME.user; }).catch(() => { ME.user = null; ME.offline = true; return null; });
 }
 let argon = null;
 async function clientHash(password, salt) {

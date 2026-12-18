@@ -8,7 +8,7 @@
   "observability": { "enabled": true },
   "vars": {
     "ORIGIN": "https://hypechess.pages.dev",
-    "OWNER_NAME": "Tix"
+    "OWNER_NAME": ""
   },
   "d1_databases": [
     { "binding": "DB", "database_name": "hypechess", "database_id": "REPLACE_WITH_D1_ID" }
