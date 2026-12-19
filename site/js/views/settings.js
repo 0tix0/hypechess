@@ -2,7 +2,7 @@
 import { h, prefs, toast, go } from '../util.js';
 import { ME, loadMe, api, logout, changePassword } from '../account.js';
 import { BOARDS, PIECES, fixPiece, fixBoard } from '../themes.js';
-import { play } from '../sound.js';
+import { play, SOUND_SETS, setSoundSet } from '../sound.js';
 import { avatarEl, shrink, flagOf } from './user.js';
 
 const SECTIONS = [['profile', 'Profile'], ['board', 'Board and pieces'], ['sound', 'Sound'], ['password', 'Password'], ['account', 'Account']];
@@ -84,7 +84,11 @@ function sound(panel) {
   const val = h('b', null, `${vol.value}%`);
   vol.oninput = () => { val.textContent = `${vol.value}%`; }; vol.onchange = () => { prefs.set('volume', +vol.value); play('move'); };
   const test = (t, k) => h('button', { class: 'button button-empty', type: 'button', onclick: () => play(k) }, t);
+  const cur = prefs.get('soundSet', 'hypechess');
+  const sets = h('div', { class: 'bots' }, ...SOUND_SETS.map(([k, t]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === cur), onclick: async e => {
+    sets.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); await setSoundSet(k); play('move'); } }, t)));
   panel.replaceChildren(h('div', { class: 'set-form' }, h('h2', null, 'Sound'),
+    h('span', { class: 'set-label' }, 'Sound set'), sets, h('p', { class: 'set-help', style: 'margin:6px 0 18px' }, 'Piano, Retro, Futuristic and Effects are Lichess\'s free sound sets (by Enigmahack).'),
     field('Volume', h('div', { class: 'row' }, vol, val), 'Set it to 0 to turn sounds off.'),
     h('span', { class: 'set-label' }, 'Listen'), h('div', { class: 'row' }, test('Move', 'move'), test('Capture', 'capture'), test('Game start', 'start'), test('Win', 'win'), test('Loss', 'loss'), test('Draw', 'draw'), test('Low time', 'low'))));
 }

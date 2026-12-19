@@ -1,12 +1,16 @@
 // hypechess — low-latency sounds (WebAudio) Hypechess's own synthesised sounds (tools/make-sounds.py) (AGPL-3.0-or-later)
 import { prefs } from './util.js';
 const NAMES = { move: 'Move', capture: 'Capture', low: 'LowTime', notify: 'GenericNotify', start: 'GenericNotify', win: 'Victory', loss: 'Defeat', draw: 'Draw', error: 'Error' };
-let ctx = null; const buf = {}; let loading = null;
+let ctx = null; let buf = {}; let loading = null;
+// sound sets: Hypechess's own (default) or one of Lichess's free sets (AGPL, by Enigmahack)
+export const SOUND_SETS = [['hypechess', 'Hypechess (wood)'], ['piano', 'Piano'], ['nes', 'Retro (NES)'], ['futuristic', 'Futuristic'], ['sfx', 'Effects']];
+const dir = () => { const s = prefs.get('soundSet', 'hypechess'); return s === 'hypechess' || !SOUND_SETS.some(x => x[0] === s) ? 'sound/' : `sound/${s}/`; };
+export function setSoundSet(s) { prefs.set('soundSet', s); buf = {}; loading = null; if (ctx) { const c = ctx; ctx = null; try { c.close(); } catch (e) {} } return init(); }
 function init() {
   if (ctx) return loading;
   try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
   loading = Promise.all(Object.entries(NAMES).map(async ([k, f]) => {
-    try { const r = await fetch('sound/' + f + '.mp3'); buf[k] = await ctx.decodeAudioData(await r.arrayBuffer()); } catch (e) {}
+    try { const r = await fetch(dir() + f + '.mp3'); buf[k] = await ctx.decodeAudioData(await r.arrayBuffer()); } catch (e) {}
   }));
   return loading;
 }
