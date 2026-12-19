@@ -1,7 +1,7 @@
 // hypechess — Play the clone: a bot that plays like one specific person (AGPL-3.0-or-later)
 // The persona (their openings, speed, style, mistakes) is built from their real games by brain/persona.js
 // and stored in this browser; the moves come from brain/clone.js. Nothing here is Stockfish.
-import { h, fx, fint, toast, rnd, prefs } from '../util.js';
+import { h, fx, fint, toast, rnd, prefs, kv } from '../util.js';
 import { S, ccSync } from '../data.js';
 import { START } from '../chesslib.js';
 import { makeBoard, Clock, Live } from '../board.js';
@@ -119,13 +119,13 @@ export async function render(root, preset) {
       counts = speedCounts(games);
       const fav = SPEEDS.filter(s => counts[s].n >= MIN_GAMES).sort((a, b) => counts[b].n - counts[a].n)[0];
       if (!fav) throw new Error(`${name} has fewer than ${MIN_GAMES} games at every speed, not enough to clone.`);
-      prefs.set('cloneLast', name);
+      prefs.set('cloneLast', name); kv.set('clonemeta:' + name.toLowerCase(), counts);
       await build(fav, false, games, my);
     } catch (e) { if (my === run) { msg.textContent = e.message; bar.hidden = true; toast(e.message, 'bad'); } }
     finally { load.disabled = false; }
   }
   async function build(s, force = false, games = null, my = ++run) {
-    cls = s; setSpeeds(); setClocks(); go.disabled = true; rebuild.hidden = true; cardBox.replaceChildren();
+    cls = s; prefs.set('cloneSpeed', s); setSpeeds(); setClocks(); go.disabled = true; rebuild.hidden = true; cardBox.replaceChildren();
     try {
       P = force ? null : await loadPersona(name, cls);
       if (!P) {
@@ -157,6 +157,15 @@ export async function render(root, preset) {
         go.textContent = 'Rematch'; } });
     game.begin();
   };
-  if (who.value) start();
+  // opening the page never downloads or rebuilds: it just brings back the last clone, if it was built here before
+  if (who.value) {
+    const nm = who.value.trim(), meta = await kv.get('clonemeta:' + nm.toLowerCase(), null);
+    if (meta) {
+      name = nm; counts = meta; const want = prefs.get('cloneSpeed', null);
+      cls = want && counts[want] && counts[want].n >= MIN_GAMES ? want : SPEEDS.filter(s => counts[s].n >= MIN_GAMES).sort((a, b) => counts[b].n - counts[a].n)[0];
+      const p = cls && await loadPersona(name, cls);
+      if (p) { P = p; setSpeeds(); setClocks(); cardBox.replaceChildren(card(P)); rebuild.hidden = false; go.disabled = false; }
+    }
+  }
 }
 export function cleanup() { if (game) game.kill(); }
