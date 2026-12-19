@@ -7,7 +7,8 @@
   "workers_dev": true,
   "observability": { "enabled": true },
   "vars": {
-    "ORIGIN": "https://hypechess.pages.dev",
+    "ORIGIN": "https://hypechess.pro",
+    "ORIGINS": "https://hypechess.pro,https://www.hypechess.pro,https://hypechess.pages.dev",
     "OWNER_NAME": ""
   },
   "d1_databases": [

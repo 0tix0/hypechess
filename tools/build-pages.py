@@ -15,7 +15,7 @@ Change SITE below when you move to your own domain.
 """
 import html, json, pathlib, re, datetime, markdown
 
-SITE = 'https://hypechess.pages.dev'
+SITE = 'https://hypechess.pro'
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ADSENSE = 'ca-pub-7909574345368664'
 TODAY = datetime.date.today().isoformat()

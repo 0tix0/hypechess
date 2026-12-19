@@ -3,4 +3,4 @@ Allow: /
 Disallow: /api/
 Disallow: /admin
 
-Sitemap: https://hypechess.pages.dev/sitemap.xml
+Sitemap: https://hypechess.pro/sitemap.xml

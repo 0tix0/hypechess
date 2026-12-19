@@ -20,7 +20,7 @@ export default {
     const url = new URL(req.url), p = url.pathname, m = req.method;
     try {
       // every state-changing request must come from the site itself
-      if (m !== 'GET' && m !== 'HEAD' && req.headers.get('origin') !== env.ORIGIN) return bad('Bad origin', 403);
+      if (m !== 'GET' && m !== 'HEAD' && !(env.ORIGINS || env.ORIGIN).split(',').includes(req.headers.get('origin'))) return bad('Bad origin', 403);
       await ensureSchema(env.DB);
       if (p === '/api/health') return json({ ok: true });
       if (p === '/api/config') return json(publicView(await getConfig(env)), 200, { 'cache-control': 'public, max-age=30' });
