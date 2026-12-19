@@ -92,6 +92,7 @@ export class Live {
     if (!mv) { this.sync(); return; }
     const pre = !!(meta && meta.premove);
     this.clock.stop(); if (pre) this.clock.charge('me', 0.02); // premoves cost 0.02s (Lichess charges ~0)
+    if (this.inc) this.clock.charge('me', -this.inc);
     this.moves++; this.log.push({ san: mv.san, by: 'me', pre, left: this.clock.t.me });
     this.sync(mv); moveSound(mv); this.onMove && this.onMove(this);
     this.afterMine && this.afterMine(mv, pre, this);
@@ -105,6 +106,7 @@ export class Live {
     const wait = this.delay(this.ch) - (now() - t0); if (wait > 0) await sleep(wait);
     if (this.over || g !== GEN) return;
     this.clock.stop(); if (this.clock.t.op <= 0) return;
+    if (this.inc) this.clock.charge('op', -this.inc);
     let m = null; try { m = mv && this.ch.move(mv); } catch (e) {}
     if (!m) m = this.ch.move(rnd(this.ch.moves({ verbose: true })));
     this.log.push({ san: m.san, by: 'op', left: this.clock.t.op });

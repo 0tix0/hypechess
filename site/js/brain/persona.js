@@ -14,32 +14,44 @@ import { tick, kv } from '../util.js';
 import { Maia, softmax, score, argmax, clockBucket, uciOf, sample } from './maia.js';
 import { moveFeatures, fitStyle, styled, K } from './features.js';
 
-export const PERSONA_VERSION = 3;
+export const PERSONA_VERSION = 4;
 export const posKey = fen => fen.split(' ').slice(0, 4).join(' ');
-export const QS = [0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99]; // time quantiles kept (tail above 99% dropped)
-const TREE_PLIES = 30, WEAK_PLIES = 24, BAD = 0.15;
-const isBullet = g => !g.init && g.san && g.san.length >= 8 && +String(g.tc).split('+')[0] <= 120 && !String(g.tc).includes('/');
+const TREE_PLIES = 30, WEAK_PLIES = 24, BAD = 0.15, HALF_LIFE = 365 * 86400, MAX_GAMES = 4000, MIN_GAMES = 20;
+// speed of a game: chess.com's own label when present, else from the clock (estimated length = base + 40 × increment)
+export const SPEEDS = ['bullet', 'blitz', 'rapid'];
+export function speedOf(g) {
+  if (SPEEDS.includes(g.cls)) return g.cls;
+  if (String(g.tc).includes('/')) return 'daily';
+  const [b, i] = String(g.tc).split('+').map(Number), est = (b || 0) + 40 * (i || 0);
+  return est < 180 ? 'bullet' : est < 600 ? 'blitz' : 'rapid';
+}
+const usable = g => !g.init && g.san && g.san.length >= 8 && !String(g.tc).includes('/');
+// how many usable games a player has at each speed, and their favourite clock in each
+export function speedCounts(games) {
+  const out = {}; for (const s of SPEEDS) out[s] = { n: 0, tcs: {} };
+  for (const g of games) { if (!usable(g)) continue; const s = speedOf(g); if (!out[s]) continue; out[s].n++; out[s].tcs[g.tc] = (out[s].tcs[g.tc] || 0) + 1; }
+  return out;
+}
+export { MIN_GAMES };
 // seeded randomness so the same games always give the same persona
 function rng(s) { return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function pickN(arr, n, r) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); }
-function quantiles(a) { const s = a.slice().sort((x, y) => x - y); return QS.map(q => +s[Math.min(s.length - 1, Math.round(q * (s.length - 1)))].toFixed(4)); }
-// time situations: 0 normal, 1 obvious (recapture or only move), 2 in check
-export const timeKey = (phase, bucket, sit) => phase * 12 + bucket * 3 + sit;
 
 // walk every game once, cheaply: every position where the player was to move, with clocks and context
-function positionsOf(games) {
+export function positionsOf(games) {
   const out = [];
   games.forEach((g, gi) => {
     const base = +String(g.tc).split('+')[0], inc = +String(g.tc).split('+')[1] || 0, mine = g.c === 'w' ? 0 : 1;
-    const ch = new Chess(), clk = [base, base], fens = [ch.fen()]; let last = null;
+    const ch = new Chess(), clk = [base, base], fens = [ch.fen()]; let last = null, prev = null;
     for (let i = 0; i < g.san.length; i++) {
       const side = i % 2, c = g.clk[i], inCheck = side === mine && ch.inCheck();
       let mv; try { mv = ch.move(g.san[i]); } catch (e) { break; }
       if (side === mine) {
         const spent = c == null ? null : Math.max(0, clk[side] - c + (i > 1 ? inc : 0));
+        const prevMine = prev; prev = spent;
         const recap = !!(mv.captured && last && last.captured && last.to === mv.to);
         out.push({ gi, ply: i, hist: fens.slice(-8), played: uciOf(mv), san: mv.san, last: last && { to: last.to, captured: last.captured },
-          clkBefore: clk[side], spent, base, inCheck, obvious: recap, self: g.r || 1500, oppo: g.or || g.r || 1500, s: g.s });
+          clkBefore: clk[side], oppLeft: clk[1 - side], prev: prevMine, end: g.end || 0, spent, base, inc, inCheck, obvious: recap, self: g.r || 1500, oppo: g.or || g.r || 1500, s: g.s });
       }
       fens.push(ch.fen()); last = mv; if (c != null) clk[side] = c;
     }
@@ -60,68 +72,119 @@ async function runAll(list, dElo, label, f0, f1, onProgress) {
 }
 const logLik = (rows, w, T) => { let s = 0; for (const r of rows) s += Math.log(softmax(styled(r.off, r.F, w), T)[r.y] + 1e-9); return s / rows.length; };
 
-// games: Hypechess game records (chess.com import format). Returns the persona.
-export async function buildPersona(name, games, onProgress = () => {}, { quick = false } = {}) {
-  const all = games.filter(isBullet).sort((a, b) => a.end - b.end);
-  if (all.length < 20) throw new Error(`Only ${all.length} bullet games found for ${name}. Need at least 20.`);
+// cheap walk of the first moves of many games (for the opening book); weight(g) = how much a game counts
+function bookOf(games, weight, plies = TREE_PLIES) {
+  const tree = {};
+  for (const g of games) {
+    const w = weight(g); if (w < 0.01) continue;
+    const ch = new Chess(), mine = g.c === 'w' ? 0 : 1;
+    for (let i = 0; i < Math.min(plies, g.san.length); i++) {
+      const k = i % 2 === mine ? posKey(ch.fen()) : null;
+      let mv; try { mv = ch.move(g.san[i]); } catch (e) { break; }
+      if (k) { const n = (tree[k] ||= {}), u = uciOf(mv); n[u] = (n[u] || 0) + w; }
+    }
+  }
+  // a line counts once it has the weight of ~1 recent game; within a well-known position, drop rare one-offs (<5%)
+  for (const k of Object.keys(tree)) {
+    const n = tree[k], W = Object.values(n).reduce((a, b) => a + b, 0);
+    if (W < 0.8) { delete tree[k]; continue; }
+    for (const u of Object.keys(n)) { if (W >= 10 && n[u] / W < 0.05) delete n[u]; else n[u] = +n[u].toFixed(2); }
+  }
+  return tree;
+}
+// how a book node changes the model's odds: their own moves, blended with the model (a = how much the model still pulls)
+export function bookMix(p, ucis, node, a = 2) {
+  const W = Object.values(node).reduce((x, y) => x + y, 0);
+  return p.map((q, i) => ((node[ucis[i]] || 0) + a * q) / (W + a));
+}
+// ---- speed: every real move becomes a sample; the clone later copies the time of the most similar real moments ----
+// features: L clock left (log s), R their previous move's time (log s, -9 = none), G game stage (log ply), D clock lead vs opponent, S situation
+const tf = p => [Math.log(p.clkBefore + 0.3), p.prev == null ? -9 : Math.log(p.prev + 0.1), Math.log(p.ply + 1), Math.max(-1, Math.min(1, (p.clkBefore - p.oppLeft) / p.base)), p.inCheck ? 2 : p.obvious ? 1 : 0, Math.log(p.base)];
+export function timeModel(P) {
+  const timed = P.filter(p => p.spent != null && p.ply >= 2 && p.base > 0).sort((a, b) => b.end - a.end);
+  const low = p => p.clkBefore < Math.max(3, 0.12 * p.base);
+  const pick = timed.slice(0, 9000).concat(timed.slice(9000).filter(low).slice(0, 3000));
+  const n = pick.length, L = new Float32Array(n), R = new Float32Array(n), G = new Float32Array(n), D = new Float32Array(n), S = new Int8Array(n), Y = new Float32Array(n), B = new Float32Array(n);
+  pick.forEach((p, i) => { const f = tf(p); L[i] = f[0]; R[i] = f[1]; G[i] = f[2]; D[i] = f[3]; S[i] = f[4]; B[i] = f[5]; Y[i] = p.spent; });
+  const bases = {}; for (const p of pick) bases[p.base] = (bases[p.base] || 0) + 1;
+  return { n, L, R, G, D, S, Y, B, base: +Object.entries(bases).sort((a, b) => b[1] - a[1])[0][0], bases: Object.keys(bases).map(Number) };
+}
+// draw a think time: the k most similar real moments, pick one of their real times. q = tf-like query
+export function drawTime(T, q, r, k = 24) {
+  const n = T.n, best = new Float32Array(k).fill(Infinity), idx = new Int32Array(k).fill(-1), wl = q[0] < 1.7 ? 8 : 4; // clock matters most in a scramble
+  for (let i = 0; i < n; i++) {
+    let d = wl * (T.L[i] - q[0]) ** 2 + 3 * (T.B[i] - q[5]) ** 2 + 1.6 * (T.G[i] - q[2]) ** 2 + 1.5 * (T.D[i] - q[3]) ** 2 + (T.S[i] !== q[4] ? 2.5 : 0);
+    d += (T.R[i] < -8 || q[1] < -8) ? (T.R[i] < -8 && q[1] < -8 ? 0 : 0.8) : 1.2 * (T.R[i] - q[1]) ** 2;
+    if (d >= best[k - 1]) continue;
+    let j = k - 1; while (j > 0 && best[j - 1] > d) { best[j] = best[j - 1]; idx[j] = idx[j - 1]; j--; }
+    best[j] = d; idx[j] = i;
+  }
+  const got = idx.filter(i => i >= 0); if (!got.length) return 1;
+  // copy the time as a share of the clock they had then, so a moment with a bit more time doesn't make the clone overspend
+  const i = got[Math.floor(r() * got.length)];
+  return q[0] < 2.33 ? T.Y[i] * Math.max(0.4, Math.min(1.5, Math.exp(q[0] - T.L[i]))) : T.Y[i];
+}
+export const timeQuery = tf;
+
+// games: Hypechess game records (chess.com import format). cls: 'bullet' | 'blitz' | 'rapid'. Returns the persona.
+export async function buildPersona(name, games, onProgress = () => {}, { quick = false, cls = 'bullet' } = {}) {
+  const ok = games.filter(usable).sort((a, b) => a.end - b.end);
+  const all = ok.filter(g => speedOf(g) === cls).slice(-MAX_GAMES);
+  if (all.length < MIN_GAMES) throw new Error(`Only ${all.length} ${cls} games found for ${name}. Need at least ${MIN_GAMES}.`);
   const nHold = Math.max(10, Math.round(all.length * 0.15));
   const train = all.slice(0, all.length - nHold), hold = all.slice(all.length - nHold);
   const r = rng(all.length * 7919 + all[0].san.length);
   onProgress('Reading their games…', 0.02); await tick();
   const P = positionsOf(train), H = positionsOf(hold);
+  const newest = all.at(-1).end || 0, recency = g => 0.5 ** (Math.max(0, newest - (g.end || newest)) / HALF_LIFE);
 
-  // ---- opening tree + weak lines (training games only, so the check below is honest) ----
-  const tree = {}, weak = {}, firsts = { w: {}, b: {} };
-  for (const p of P) {
+  // ---- opening book: this speed, newest games count most; other speeds as a fallback; train-only copy for the honest test ----
+  const tree = bookOf(all, recency), trainTree = bookOf(train, recency);
+  const back = bookOf(ok.filter(g => speedOf(g) !== cls).slice(-3000), g => 0.5 * recency(g));
+  const weak = {}, firsts = { w: {}, b: {} };
+  for (const p of P.concat(H)) {
     if (p.ply >= TREE_PLIES) continue;
-    const k = posKey(fenOf(p)); (tree[k] ||= {})[p.played] = (tree[k][p.played] || 0) + 1;
+    const k = posKey(fenOf(p));
     if (p.ply < WEAK_PLIES) { const w = (weak[k] ||= [0, 0]); w[0]++; w[1] += p.s; }
     if (p.ply < 2) { const c = p.ply === 0 ? 'w' : 'b'; firsts[c][p.san] = (firsts[c][p.san] || 0) + 1; }
   }
-  for (const k of Object.keys(tree)) { const tot = Object.values(tree[k]).reduce((a, b) => a + b, 0); if (tot < 2) delete tree[k]; }
   for (const k of Object.keys(weak)) { const [n, s] = weak[k]; if (n < 3) delete weak[k]; else weak[k] = [n, +(s / n).toFixed(3)]; }
 
-  // ---- time: their real seconds per move as a share of the starting clock ----
-  const tb = {}, timed = P.filter(p => p.spent != null && p.base > 0);
-  for (const p of timed) { const k = timeKey(p.ply < 16 ? 0 : 1, clockBucket(p.clkBefore, p.base), p.inCheck ? 2 : p.obvious ? 1 : 0); (tb[k] ||= []).push(p.spent / p.base); }
-  const merged = k => { // thin cells borrow from their neighbours: same phase+clock, then same clock
-    if ((tb[k] || []).length >= 15) return tb[k];
-    const ph = Math.floor(k / 12), b = Math.floor((k % 12) / 3); let a = [];
-    for (let s = 0; s < 3; s++) a = a.concat(tb[timeKey(ph, b, s)] || []); if (a.length >= 15) return a;
-    for (let p2 = 0; p2 < 2; p2++) for (let s = 0; s < 3; s++) a = a.concat(tb[timeKey(p2, b, s)] || []); return a.length >= 5 ? a : null;
-  };
-  const time = { q: {}, n: {} };
-  for (let k = 0; k < 24; k++) { const a = merged(k); if (a) { time.q[k] = quantiles(a); time.n[k] = (tb[k] || []).length; } }
+  // ---- speed: real moments to copy from (train games only here; the saved model adds the newest games below) ----
+  const timed = P.filter(p => p.spent != null && p.base > 0);
+  const tmTrain = timeModel(P);
 
   await Maia.load();
-  const pool = P.filter(p => p.ply >= 8);
-  // ---- 1. which rating makes Maia play most like them? (try 5, keep the best fit) ----
-  const cal = pickN(pool, quick ? 80 : 140, r).map(prep).filter(p => p.y >= 0 && p.moves.length > 1);
+  const recentGi = Math.max(0, train.length - 2500), pool = P.filter(p => p.ply >= 8 && p.gi >= recentGi);
+  // ---- 1. which rating makes Maia play most like them? ----
+  const cal = pickN(pool, quick ? 100 : 150, r).map(prep).filter(p => p.y >= 0 && p.moves.length > 1);
   let dElo = 0, bestLL = -Infinity; const tried = [];
   const tryElo = async d => {
-    const res = await runAll(cal, d, `Finding their level (${tried.length + 1}/6)`, 0.03 + 0.035 * tried.length, 0.065 + 0.035 * tried.length, onProgress);
-    // best randomness for this rating, so "plays more randomly in bullet" isn't mistaken for "plays weaker"
+    const res = await runAll(cal, d, `Finding their level (${tried.length + 1}/5)`, 0.03 + 0.042 * tried.length, 0.072 + 0.042 * tried.length, onProgress);
     let ll = -Infinity; for (const T of [0.8, 1, 1.2, 1.4, 1.7, 2]) ll = Math.max(ll, cal.reduce((s, p, i) => s + Math.log(softmax(res[i].logits, T)[p.y] + 1e-9), 0) / cal.length);
     tried.push([d, +ll.toFixed(3)]);
     if (ll > bestLL) { bestLL = ll; dElo = d; }
   };
-  for (const d of [-500, -150, 200, 550]) await tryElo(d);           // coarse
-  for (const d of [dElo - 200, dElo + 200]) await tryElo(d);         // refine around the best
+  for (const d of [-450, 0, 450]) await tryElo(d);
+  for (const d of [dElo - 225, dElo + 225]) await tryElo(d);
   // ---- 2. their style on top of Maia at that level ----
-  const S = pickN(pool, quick ? 450 : 900, r).map(prep).filter(p => p.y >= 0 && p.moves.length > 1);
+  const S = pickN(pool, quick ? 600 : 1000, r).map(prep).filter(p => p.y >= 0 && p.moves.length > 1);
   const res = await runAll(S, dElo, 'Learning their style', 0.24, 0.55, onProgress);
-  const rows = S.map((p, i) => ({ p, F: p.F, off: res[i].logits, y: p.y }));
+  const rows = S.map((p, i) => ({ p, F: p.F, off: res[i].logits, y: p.y, b: clockBucket(p.clkBefore, p.base) }));
   const style = await fitStyle(rows, { onTick: async f => { onProgress('Fitting their style…', 0.55 + 0.05 * f); await tick(); } });
-  let temp = 1, tLL = -Infinity; for (const T of [0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2]) { const ll = logLik(rows, style, T); if (ll > tLL) { tLL = ll; temp = T; } }
+  // randomness overall, then per clock level (shrunk towards overall when a level has few positions)
+  const TS = [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2, 2.3];
+  const llT = rows.map(x => { const z = styled(x.off, x.F, style); return TS.map(T => Math.log(softmax(z, T)[x.y] + 1e-9)); });
+  const sumT = sel => TS.map((_, t) => sel.reduce((s, i) => s + llT[i][t], 0));
+  const allIdx = rows.map((_, i) => i), gAll = sumT(allIdx).map(v => v / rows.length);
+  const temp = TS[argmax(gAll)];
+  const tempB = [0, 1, 2, 3].map(b => { const ix = allIdx.filter(i => rows[i].b === b), sb = sumT(ix); return TS[argmax(sb.map((v, t) => v + 30 * gAll[t]))]; });
 
-  // ---- 3. mistakes by clock: their error rate vs the same model playing in their style ----
-  // For each sampled position: the move they played, and a move sampled from the clone's own policy, are both
-  // scored with Maia's value head (expected score for the mover afterwards) next to the clone's top 3 choices.
-  // A move is "bad" if it gives away ≥15% expected score compared with the best of those.
-  const E = pickN(rows, quick ? 160 : 320, r), err = { user: [0, 0, 0, 0], maia: [0, 0, 0, 0], n: [0, 0, 0, 0] };
+  // ---- 3. mistakes by clock (as before) ----
+  const E = pickN(rows, quick ? 160 : 260, r), err = { user: [0, 0, 0, 0], maia: [0, 0, 0, 0], n: [0, 0, 0, 0] };
   const items = [], owner = [];
   E.forEach((row, ri) => {
-    const pr = softmax(styled(row.off, row.F, style), temp), cand = pr.map((x, i) => i).sort((a, b) => pr[b] - pr[a]).slice(0, 3);
+    const pr = softmax(styled(row.off, row.F, style), tempB[row.b]), cand = pr.map((x, i) => i).sort((a, b) => pr[b] - pr[a]).slice(0, 3);
     row.s = sample(pr, r); for (const m of [row.y, row.s]) if (!cand.includes(m)) cand.push(m);
     for (const mi of cand) {
       const mv = row.p.moves[mi], c2 = new Chess(mv.after);
@@ -132,50 +195,62 @@ export async function buildPersona(name, games, onProgress = () => {}, { quick =
   const vals = [];
   for (let i = 0; i < items.length; i += 32) {
     const chunk = items.slice(i, i + 32), live = chunk.filter(x => x.fixed == null), out = await Maia.run(live); let li = 0;
-    for (const x of chunk) vals.push(x.fixed != null ? x.fixed : 1 - score(out[li++].wdl)); // opponent's view → flip
+    for (const x of chunk) vals.push(x.fixed != null ? x.fixed : 1 - score(out[li++].wdl));
     onProgress(`Measuring their mistakes: ${Math.min(i + 32, items.length)} of ${items.length}`, 0.6 + 0.28 * Math.min(1, (i + 32) / items.length)); await tick();
   }
   const per = E.map(() => new Map()); owner.forEach(([ri, mi], k) => per[ri].set(mi, vals[k]));
   E.forEach((row, ri) => {
-    const v = per[ri], best = Math.max(...v.values()), b = clockBucket(row.p.clkBefore, row.p.base);
+    const v = per[ri], best = Math.max(...v.values()), b = row.b;
     err.n[b]++; if (best - v.get(row.y) >= BAD) err.user[b]++; if (best - v.get(row.s) >= BAD) err.maia[b]++;
   });
-  const PRIOR = 25; // with few positions in a clock bucket, stay close to "typical"
+  const PRIOR = 25;
   err.mult = err.n.map((n, b) => { const typ = (err.maia[b] + 1) / (n + 2), mine = (err.user[b] + PRIOR * typ) / (n + PRIOR); return +Math.max(0.33, Math.min(3, mine / typ)).toFixed(2); });
   err.userRate = err.n.map((n, b) => n ? +(err.user[b] / n).toFixed(3) : null); err.maiaRate = err.n.map((n, b) => n ? +(err.maia[b] / n).toFixed(3) : null);
 
-  // ---- complexity: do they slow down when many moves look playable? (the model's uncertainty) ----
+  // ---- complexity: do they slow down when many moves look playable? ----
   let cplx = 0, hMean = 1.5;
-  { const pts = rows.filter(x => x.p.spent != null).map(x => { const pr = softmax(x.off); return [pr.reduce((h, q) => q > 1e-9 ? h - q * Math.log(q) : h, 0), Math.log(x.p.spent + 0.05)]; });
-    if (pts.length > 50) { const mx = pts.reduce((a, b) => a + b[0], 0) / pts.length, my = pts.reduce((a, b) => a + b[1], 0) / pts.length; let sxy = 0, sxx = 0; for (const [x, y] of pts) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; } cplx = +Math.max(-0.5, Math.min(0.8, sxy / (sxx || 1))).toFixed(3); hMean = +mx.toFixed(3); } }
+  { const pts = rows.filter(x => x.p.spent != null && x.p.spent > 0.15).map(x => { const pr = softmax(x.off); return [pr.reduce((h, q) => q > 1e-9 ? h - q * Math.log(q) : h, 0), Math.log(x.p.spent + 0.05)]; });
+    if (pts.length > 50) { const mx = pts.reduce((a, b) => a + b[0], 0) / pts.length, my = pts.reduce((a, b) => a + b[1], 0) / pts.length; let sxy = 0, sxx = 0; for (const [x, y] of pts) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; } cplx = +Math.max(-0.3, Math.min(0.5, sxy / (sxx || 1))).toFixed(3); hMean = +mx.toFixed(3); } }
 
   // ---- 4. honest check on games the persona never saw ----
-  const HS = pickN(H, quick ? 200 : 300, r).map(prep).filter(p => p.y >= 0 && p.moves.length > 1);
-  const hres = await runAll(HS, 0, 'Testing on their newest games', 0.88, 0.94, onProgress);
-  const hres2 = dElo ? await runAll(HS, dElo, 'Testing on their newest games', 0.94, 0.99, onProgress) : hres;
-  const c = { positions: HS.length, maia: 0, clone: 0, top3Maia: 0, top3Clone: 0, llMaia: 0, llClone: 0, fromBook: 0 };
+  const HS = pickN(H, quick ? 240 : 320, r).map(prep).filter(p => p.y >= 0 && p.moves.length > 1);
+  const hres = await runAll(HS, 0, 'Testing on their newest games', 0.88, 0.93, onProgress);
+  const hres2 = dElo ? await runAll(HS, dElo, 'Testing on their newest games', 0.93, 0.97, onProgress) : hres;
+  const c = { positions: HS.length, maia: 0, clone: 0, top3Maia: 0, top3Clone: 0, llMaia: 0, llClone: 0, fromBook: 0, open: [0, 0, 0], mid: [0, 0, 0] };
   HS.forEach((p, i) => {
-    const p0 = softmax(hres[i].logits), z = styled(hres2[i].logits, p.F, style); let p1 = softmax(z, temp);
-    const node = tree[posKey(fenOf(p))];
-    if (node) { c.fromBook++; const tot = Object.values(node).reduce((a, b) => a + b, 0); p1 = p1.map((q, j) => ((node[p.ucis[j]] || 0) + 1.5 * q) / (tot + 1.5)); }
-    c.maia += argmax(p0) === p.y; c.clone += argmax(p1) === p.y; c.llMaia += Math.log(p0[p.y] + 1e-9); c.llClone += Math.log(p1[p.y] + 1e-9);
-    const rank = (q) => q.filter(x => x > q[p.y]).length; c.top3Maia += rank(p0) < 3; c.top3Clone += rank(p1) < 3;
+    const b = clockBucket(p.clkBefore, p.base), p0 = softmax(hres[i].logits); let p1 = softmax(styled(hres2[i].logits, p.F, style), tempB[b]);
+    const k = posKey(fenOf(p)), node = trainTree[k] || back[k];
+    if (node) { c.fromBook++; p1 = bookMix(p1, p.ucis, node, trainTree[k] ? 2 : 4); }
+    const hit0 = argmax(p0) === p.y, hit1 = argmax(p1) === p.y;
+    c.maia += hit0; c.clone += hit1; c.llMaia += Math.log(p0[p.y] + 1e-9); c.llClone += Math.log(p1[p.y] + 1e-9);
+    const rank = q => q.filter(x => x > q[p.y]).length; c.top3Maia += rank(p0) < 3; c.top3Clone += rank(p1) < 3;
+    const ph = p.ply < 24 ? c.open : c.mid; ph[0]++; ph[1] += hit0; ph[2] += hit1;
   });
   const n = HS.length || 1; for (const k of ['maia', 'clone', 'top3Maia', 'top3Clone', 'llMaia', 'llClone', 'fromBook']) c[k] = +(c[k] / n).toFixed(3);
-  // book coverage in the opening (where the tree matters)
-  const open = H.filter(p => p.ply < TREE_PLIES); c.bookCover = +(open.filter(p => tree[posKey(fenOf(p))]).length / (open.length || 1)).toFixed(3);
-  c.bookHit = +(open.filter(p => { const nd = tree[posKey(fenOf(p))]; return nd && Object.entries(nd).sort((a, b) => b[1] - a[1])[0][0] === p.played; }).length / (open.filter(p => tree[posKey(fenOf(p))]).length || 1)).toFixed(3);
+  for (const ph of [c.open, c.mid]) { ph[1] = +(ph[1] / (ph[0] || 1)).toFixed(3); ph[2] = +(ph[2] / (ph[0] || 1)).toFixed(3); }
+  const open = H.filter(p => p.ply < TREE_PLIES), inBook = open.filter(p => trainTree[posKey(fenOf(p))]);
+  c.bookCover = +(inBook.length / (open.length || 1)).toFixed(3);
+  c.bookHit = +(inBook.filter(p => Object.entries(trainTree[posKey(fenOf(p))]).sort((a, b) => b[1] - a[1])[0][0] === p.played).length / (inBook.length || 1)).toFixed(3);
+  // speed test: copy-the-nearest-moment times vs their real times on the new games (KS distance, 0 = identical)
+  { const real = [], fake = []; let prevGi = -1, prev = null;
+    for (const p of H) { if (p.spent == null || p.ply < 2) continue; if (p.gi !== prevGi) { prevGi = p.gi; prev = null; }
+      const q = tf({ ...p, prev }); const s = drawTime(tmTrain, q, r); prev = s; real.push(p.spent); fake.push(s); }
+    real.sort((a, b) => a - b); fake.sort((a, b) => a - b); let i = 0, j = 0, d = 0;
+    while (i < real.length && j < fake.length) { if (real[i] <= fake[j]) i++; else j++; d = Math.max(d, Math.abs(i / real.length - j / fake.length)); }
+    c.timeKs = +d.toFixed(3); }
 
   // ---- summary numbers for the profile card ----
   const recent = all.slice(-100), rating = Math.round(recent.reduce((a, g) => a + (g.r || 1500), 0) / recent.length);
-  const tcs = {}; for (const g of all) { const b = String(g.tc).split('+')[0]; tcs[b] = (tcs[b] || 0) + 1; }
+  const tcs = {}; for (const g of all) tcs[g.tc] = (tcs[g.tc] || 0) + 1;
   const resu = { wins: all.filter(g => g.s === 1).length, flagWins: all.filter(g => g.s === 1 && g.how === 'timeout').length, flagLosses: all.filter(g => g.s === 0 && g.how === 'timeout').length };
-  const pre = timed.filter(p => p.spent <= 0.1).length / (timed.length || 1);
-  const mean = f => { const a = timed.filter(f).map(p => p.spent); return a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(2) : null; };
+  const allTimed = timed.concat(H.filter(p => p.spent != null && p.base > 0)), pre = allTimed.filter(p => p.spent <= 0.1 && p.ply >= 2).length / (allTimed.length || 1);
+  const mean = f => { const a = allTimed.filter(f).map(p => p.spent); return a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(2) : null; };
+  const tm = timeModel(P.concat(H));
   onProgress('Done.', 1);
-  return { v: PERSONA_VERSION, name, built: Date.now(), games: all.length, rating, elo: rating + dElo, dElo, eloFit: tried, temp, tcs, tree, weak, firsts, time, style, err, cplx, hMean, check: c,
+  return { v: PERSONA_VERSION, name, cls, built: Date.now(), games: all.length, rating, elo: rating + dElo, dElo, eloFit: tried, temp, tempB, tcs, tree, back, weak, firsts, tm, style, err, cplx, hMean, check: c,
     stats: { ...resu, premove: +pre.toFixed(3), open: mean(p => p.ply < 16), mid: mean(p => p.ply >= 16 && clockBucket(p.clkBefore, p.base) < 3), low: mean(p => clockBucket(p.clkBefore, p.base) === 3) } };
 }
-export const savePersona = (p) => kv.set('persona:v' + PERSONA_VERSION + ':' + p.name.toLowerCase(), p);
-export const loadPersona = name => name ? kv.get('persona:v' + PERSONA_VERSION + ':' + name.toLowerCase(), null) : Promise.resolve(null);
+const pkey = (name, cls) => 'persona:v' + PERSONA_VERSION + ':' + name.toLowerCase() + ':' + (cls || 'bullet');
+export const savePersona = p => kv.set(pkey(p.name, p.cls), p);
+export const loadPersona = (name, cls) => name ? kv.get(pkey(name, cls), null) : Promise.resolve(null);
 export { K };

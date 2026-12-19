@@ -91,24 +91,22 @@ export async function ccProfile(user) {
   return { name: p.username || user, avatar: p.avatar, country: (p.country || '').split('/').pop(), joined: p.joined, url: p.url, stats: st };
 }
 // Sync all monthly archives; closed months are cached forever, the last two are refetched.
+// Downloads 4 months at a time (chess.com allows it; on a 429 that request waits and retries).
+// onProgress(text, fraction 0..1, gamesSoFar)
 export async function ccSync(user, onProgress = () => {}) {
   const me = user.toLowerCase();
-  let arch = (await ccFetch(`https://api.chess.com/pub/player/${encodeURIComponent(me)}/games/archives`)).archives || [];
-  // the whole history: closed months are cached after the first download, so later syncs are quick
-  const all = [];
-  for (let i = 0; i < arch.length; i++) {
+  const arch = (await ccFetch(`https://api.chess.com/pub/player/${encodeURIComponent(me)}/games/archives`)).archives || [];
+  const out = new Array(arch.length); let done = 0, games = 0, next = 0;
+  const one = async i => {
     const url = arch[i], mkey = 'ccm:' + me + ':' + url.split('/games/')[1];
-    const recent = i >= arch.length - 2;
-    let recs = recent ? null : await kv.get(mkey);
-    if (!recs) {
-      onProgress(`Downloading ${url.split('/games/')[1]} (${i + 1}/${arch.length})`);
-      const d = await ccFetch(url);
-      recs = (d.games || []).map(g => ccRecord(g, me)).filter(Boolean);
-      await kv.set(mkey, recs);
-    }
-    all.push(...recs);
-  }
-  all.sort((a, b) => a.end - b.end);
+    let recs = i >= arch.length - 2 ? null : await kv.get(mkey);
+    if (!recs) { const d = await ccFetch(url); recs = (d.games || []).map(g => ccRecord(g, me)).filter(Boolean); await kv.set(mkey, recs); }
+    out[i] = recs; done++; games += recs.length;
+    onProgress(`${games.toLocaleString()} games`, done / (arch.length || 1), games);
+  };
+  const worker = async () => { while (next < arch.length) await one(next++); };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  const all = out.flat(); all.sort((a, b) => a.end - b.end);
   return all;
 }
 
