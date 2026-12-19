@@ -101,7 +101,12 @@ export async function ccSync(user, onProgress = () => {}) {
   const one = async i => {
     const url = arch[i], mkey = 'ccm:' + me + ':' + url.split('/games/')[1];
     let recs = i >= arch.length - 2 ? null : await kv.get(mkey);
-    if (!recs) { const d = await ccFetch(url); recs = (d.games || []).map(g => ccRecord(g, me)).filter(Boolean); await kv.set(mkey, recs); }
+    if (!recs) {
+      // chess.com sometimes answers 404 for a single month that exists; skip it (not cached, so it's retried next time)
+      let d = null; try { d = await ccFetch(url); } catch (e) { if (!/not found/i.test(e.message)) throw e; }
+      recs = d ? (d.games || []).map(g => ccRecord(g, me)).filter(Boolean) : [];
+      if (d) await kv.set(mkey, recs);
+    }
     out[i] = recs; done++; games += recs.length;
     onProgress(`${games.toLocaleString()} games`, done / (arch.length || 1), games);
   };

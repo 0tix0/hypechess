@@ -94,12 +94,20 @@ export async function render(root, preset) {
     const missing = SPEEDS.filter(s => counts[s].n < MIN_GAMES);
     note.textContent = missing.length && fav ? `${name} doesn't play much ${missing.join(' or ')}, so ${missing.length > 1 ? 'those aren\'t' : 'that isn\'t'} available. They mostly play ${fav}.` : '';
   }
+  // one clock list for every speed, so bullet is always one click away; speeds they don't play are greyed out
+  const speedOfTc = t => { const [b, i] = t.split('+').map(Number), e = b + 40 * (i || 0); return e < 180 ? 'bullet' : e < 600 ? 'blitz' : 'rapid'; };
   function setClocks() {
+    const groups = SPEEDS.map(s => {
+      const mine = Object.entries(counts[s].tcs).sort((a, b) => b[1] - a[1]).map(x => x[0]), okS = counts[s].n >= MIN_GAMES;
+      const list = CLOCKS[s].slice(); for (const t of mine.slice(0, 2)) if (!list.includes(t) && +t.split('+')[0] <= 1800 && speedOfTc(t) === s) list.push(t);
+      return h('optgroup', { label: SPEED_NAME[s] + (okS ? '' : ' · not enough games') },
+        ...list.map(t => h('option', { value: t, disabled: !okS }, clockName(t) + (t === mine[0] && okS ? ' · their favourite' : ''))));
+    });
+    tc.replaceChildren(...groups);
     const mine = Object.entries(counts[cls].tcs).sort((a, b) => b[1] - a[1]).map(x => x[0]);
-    const list = CLOCKS[cls].slice(); for (const t of mine.slice(0, 2)) if (!list.includes(t) && +t.split('+')[0] <= 1800) list.push(t);
-    tc.replaceChildren(...list.map(t => h('option', { value: t }, clockName(t) + (t === mine[0] ? ' · their favourite' : ''))));
-    tc.value = list.includes(mine[0]) ? mine[0] : list[0];
+    tc.value = [...tc.options].some(o => o.value === mine[0]) && speedOfTc(mine[0]) === cls ? mine[0] : CLOCKS[cls][1] || CLOCKS[cls][0];
   }
+  tc.onchange = () => { if (counts && speedOfTc(tc.value) !== cls) { const keep = tc.value; build(speedOfTc(keep)).then(() => { tc.value = keep; }); } };
   async function start() {
     name = who.value.trim(); if (!name) return who.focus();
     const my = ++run; load.disabled = true; go.disabled = true; rebuild.hidden = true; cardBox.replaceChildren(); speeds.replaceChildren(); note.textContent = ''; P = null; resetBar();
