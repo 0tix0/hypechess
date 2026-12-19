@@ -5,13 +5,15 @@ let ctx = null; let buf = {}; let loading = null;
 // sound sets: Lichess standard (default, used with Lichess's permission: site/sound/standard/PERMISSION.md),
 // Hypechess's own, or one of Lichess's free sets (AGPL, by Enigmahack)
 export const SOUND_SETS = [['standard', 'Lichess standard'], ['hypechess', 'Hypechess (wood)'], ['piano', 'Piano'], ['nes', 'Retro (NES)'], ['futuristic', 'Futuristic'], ['sfx', 'Effects']];
+// one-time reset so an older saved choice can't hide the Lichess default
+try { if (prefs.get('soundMig', 0) < 2) { prefs.set('soundSet', 'standard'); prefs.set('soundMig', 2); } } catch (e) {}
 const dir = () => { let s = prefs.get('soundSet', 'standard'); if (!SOUND_SETS.some(x => x[0] === s)) s = 'standard'; return s === 'hypechess' ? '/sound/' : `/sound/${s}/`; };
 export function setSoundSet(s) { prefs.set('soundSet', s); buf = {}; loading = null; if (ctx) { const c = ctx; ctx = null; try { c.close(); } catch (e) {} } return init(); }
 function init() {
   if (ctx) return loading;
   try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
   loading = Promise.all(Object.entries(NAMES).map(async ([k, f]) => {
-    try { const r = await fetch(dir() + f + '.mp3'); buf[k] = await ctx.decodeAudioData(await r.arrayBuffer()); } catch (e) {}
+    try { const r = await fetch(dir() + f + '.mp3?v=2'); buf[k] = await ctx.decodeAudioData(await r.arrayBuffer()); } catch (e) {}
   }));
   return loading;
 }
