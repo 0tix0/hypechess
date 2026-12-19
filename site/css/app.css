@@ -594,3 +594,11 @@ body.text-editing #main *:not(.te-pop *):hover, body.text-editing #top *:not(.te
 .te-pop.te-wide { width: min(560px, calc(100vw - 20px)); }
 .te-pop textarea { width: 100%; margin: 6px 0; font: 14px 'Noto Sans', sans-serif; } .te-pop .te-css { font: 12.5px ui-monospace, Menlo, Consolas, monospace; }
 .te-pop .row { margin: 4px 0; }
+/* account menu (click your name) */
+.acct { position: relative; }
+button.me-chip { background: none; border: 0; cursor: pointer; font: inherit; color: inherit; }
+.me-chip .caret { font-size: 10px; opacity: .6; margin-left: 2px; }
+.me-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; min-width: 220px; background: var(--box); border: 1px solid var(--line2); border-radius: var(--radius); box-shadow: 0 10px 30px rgba(0,0,0,.5); padding: 6px; display: flex; flex-direction: column; }
+.mm-item { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 4px; color: var(--clear) !important; text-decoration: none !important; text-align: left; background: none; border: 0; font: inherit; cursor: pointer; }
+.mm-item:hover { background: var(--box2); } .mm-item b { font-weight: 500; } .mm-item span { font-size: 12px; color: var(--dim); }
+.mm-out { border-top: 1px solid var(--line); margin-top: 4px; border-radius: 0 0 4px 4px; } .mm-out b { color: var(--bad); }

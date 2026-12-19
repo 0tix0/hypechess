@@ -73,8 +73,20 @@ function header() {
     const prof = document.querySelector('#nav a[data-k="profile"]'); if (prof) prof.href = u ? '/members/' + encodeURIComponent(u.name) : '/login';
     if (!u) return acct.replaceChildren(ME.offline ? '' : h('a', { class: 'button button-empty signin', href: '/login' }, 'Log in'), ME.offline ? '' : h('a', { class: 'button signup', href: '/signup' }, 'Sign up'));
     const r = u.ratings && (u.ratings.hyper.games >= u.ratings.bullet.games ? u.ratings.hyper : u.ratings.bullet);
-    acct.replaceChildren(
-      h('a', { class: 'me-chip', href: '/members/' + encodeURIComponent(u.name) }, u.avatar ? h('img', { class: 'avatar sm', src: `/api/avatar/${encodeURIComponent(u.name)}?v=${u.avatar}`, alt: '' }) : h('span', { class: 'avatar sm letter' }, u.name[0].toUpperCase()), u.flair ? h('img', { class: 'flair', src: flairSrc(u.flair), alt: '' }) : '', u.name, r && F.ratings ? h('span', { class: 'rt' }, ratingText(r)) : ''));
+    // chess.com-style account menu: click your name for profile, settings and sign out
+    const profUrl = '/members/' + encodeURIComponent(u.name);
+    const item = (href, t, sub) => h('a', { class: 'mm-item', href }, h('b', null, t), sub ? h('span', null, sub) : null);
+    const menu = h('div', { class: 'me-menu', hidden: true, role: 'menu' },
+      item(profUrl, 'Profile', 'Your games and stats'), item('/settings/profile', 'Edit profile', 'Picture, bio, country'),
+      item('/puzzles/themes', 'Puzzle stats'), item('/settings/board', 'Board and pieces'), item('/settings/sound', 'Sound'), item('/settings/password', 'Password'),
+      u.role === 'admin' || u.role === 'mod' ? item('/admin', 'Admin') : null,
+      h('button', { class: 'mm-item mm-out', onclick: async () => { const { logout } = await import('./account.js'); await logout(); go('/'); } }, h('b', null, 'Sign out')));
+    const close = () => { menu.hidden = true; chip.setAttribute('aria-expanded', 'false'); };
+    menu.addEventListener('click', e => { if (e.target.closest('a')) close(); });
+    document.addEventListener('click', e => { if (!acct.contains(e.target)) close(); });
+    addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    const chip = h('button', { class: 'me-chip', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => { menu.hidden = !menu.hidden; chip.setAttribute('aria-expanded', String(!menu.hidden)); } }, u.avatar ? h('img', { class: 'avatar sm', src: `/api/avatar/${encodeURIComponent(u.name)}?v=${u.avatar}`, alt: '' }) : h('span', { class: 'avatar sm letter' }, u.name[0].toUpperCase()), u.flair ? h('img', { class: 'flair', src: flairSrc(u.flair), alt: '' }) : '', u.name, r && F.ratings ? h('span', { class: 'rt' }, ratingText(r)) : '', h('span', { class: 'caret' }, '▾'));
+    acct.replaceChildren(chip, menu);
   };
   bus.on('me', () => { drawAcct();
     const old = document.getElementById('announce'); if (old) old.remove();
