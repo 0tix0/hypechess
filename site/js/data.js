@@ -76,8 +76,9 @@ function ccRecord(g, me) {
   };
 }
 async function ccFetch(url) {
-  for (let i = 0; i < 4; i++) {
-    const r = await fetch(url, { headers: { Accept: 'application/json' } });
+  for (let i = 0; i < 6; i++) {
+    // a 429 from chess.com often arrives without CORS headers, so the browser reports it as a network error: wait and retry
+    let r; try { r = await fetch(url, { headers: { Accept: 'application/json' } }); } catch (e) { if (i === 5) throw new Error('Could not reach chess.com. Check your connection and try again.'); await sleep(1200 * (i + 1)); continue; }
     if (r.status === 429) { await sleep(1500 * (i + 1)); continue; }
     if (r.status === 404) throw new Error('Player not found on chess.com');
     if (!r.ok) throw new Error('chess.com error ' + r.status);
@@ -91,7 +92,7 @@ export async function ccProfile(user) {
   return { name: p.username || user, avatar: p.avatar, country: (p.country || '').split('/').pop(), joined: p.joined, url: p.url, stats: st };
 }
 // Sync all monthly archives; closed months are cached forever, the last two are refetched.
-// Downloads 4 months at a time (chess.com allows it; on a 429 that request waits and retries).
+// Downloads 3 months at a time (chess.com allows it; on a 429 that request waits and retries).
 // onProgress(text, fraction 0..1, gamesSoFar)
 export async function ccSync(user, onProgress = () => {}) {
   const me = user.toLowerCase();
@@ -105,7 +106,7 @@ export async function ccSync(user, onProgress = () => {}) {
     onProgress(`${games.toLocaleString()} games`, done / (arch.length || 1), games);
   };
   const worker = async () => { while (next < arch.length) await one(next++); };
-  await Promise.all([worker(), worker(), worker(), worker()]);
+  await Promise.all([worker(), worker(), worker()]);
   const all = out.flat(); all.sort((a, b) => a.end - b.end);
   return all;
 }

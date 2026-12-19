@@ -68,6 +68,7 @@ export async function render(root, preset) {
   const tc = h('select', { class: 'select' });
   const color = h('select', { class: 'select' }, h('option', { value: 'r' }, 'Random colour'), h('option', { value: 'w' }, 'I play White'), h('option', { value: 'b' }, 'I play Black'));
   const go = h('button', { class: 'button', disabled: true }, 'Play');
+  tc.replaceChildren(...CLOCKS.bullet.map(t => h('option', { value: t }, clockName(t)))); tc.value = '60';
   side.replaceChildren(h('h2', null, 'Play the clone'),
     h('p', null, 'A bot that plays like one real person: their openings move for move, their habits, the mistakes they make when their clock runs low, and their real speed. Scout an opponent, or play yourself.'),
     h('form', { class: 'row', onsubmit: e => { e.preventDefault(); start(); } }, who, load), msg, bar, speeds, note, cardBox, rebuild, h('div', { class: 'row' }, tc, color, go), fb, status);
