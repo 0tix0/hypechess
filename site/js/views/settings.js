@@ -84,7 +84,7 @@ function sound(panel) {
   const val = h('b', null, `${vol.value}%`);
   vol.oninput = () => { val.textContent = `${vol.value}%`; }; vol.onchange = () => { prefs.set('volume', +vol.value); play('move'); };
   const test = (t, k) => h('button', { class: 'button button-empty', type: 'button', onclick: () => play(k) }, t);
-  const cur = prefs.get('soundSet', 'hypechess');
+  const cur = prefs.get('soundSet', 'standard');
   const sets = h('div', { class: 'bots' }, ...SOUND_SETS.map(([k, t]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === cur), onclick: async e => {
     sets.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); await setSoundSet(k); play('move'); } }, t)));
   panel.replaceChildren(h('div', { class: 'set-form' }, h('h2', null, 'Sound'),
