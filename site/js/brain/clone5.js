@@ -6,6 +6,7 @@
 // their clock, their rhythm over the last moves and what kind of move it is — premoves included.
 import { Maia, historyFens, softmax, sample, uciOf } from './maia.js';
 import * as B5 from './book5.js';
+import { moveFeatures, styled } from './features.js';
 import { drawTime5 } from './time5.js';
 import { bucketOf, withSlips } from './persona5.js';
 import { Chess } from '../chesslib.js';
@@ -37,7 +38,7 @@ export class ClonePlayer5 {
     if (moves.length > 1) {
       const d = P.level[b].d;
       const [res] = await this.M.run([{ hist: historyFens(ch), self: P.elo[b], oppo: (ctx.oppElo || P.rating) + d, moves: ucis }]);
-      let p = softmax(res.logits, P.temp[b]);
+      let p = softmax(P.style ? styled(res.logits, moveFeatures(ch, moves), P.style) : res.logits, P.temp[b]); // their level and style at this clock
       why = 'their level at this clock';
       if (ply < B5.BOOK_PLIES) {
         const key = B5.posKey(ch.fen()), ctxS = { op: ply ? hist[ply - 1].replace(/[+#]/g, '') : '^', prev: ply > 1 ? hist[ply - 2].replace(/[+#]/g, '') : '^', ply };

@@ -18,6 +18,7 @@ import { MaiaOne, softmax, uciOf } from './maia.js';
 import * as B5 from './book5.js';
 import { fitTime } from './time5.js';
 import { speedOf } from './persona.js';
+import { moveFeatures, fitStyle, styled } from './features.js';
 
 const IN_WORKER = typeof document === 'undefined';
 const tick = IN_WORKER ? () => null : pageTick;
@@ -62,13 +63,14 @@ export function momentsOf(games, tree) {
 // boards for sampled positions: each game replayed once
 function positionsOf(g) {
   const out = [], ch = new Chess(), fens = [ch.fen()], mine = g.c === 'w' ? 0 : 1, base = +String(g.tc).split('+')[0], inc = +String(g.tc).split('+')[1] || 0, clk = [base, base];
+  let prevMv = null;
   for (let i = 0; i < g.san.length; i++) {
     const side = i % 2, moves = side === mine ? ch.moves({ verbose: true }) : null;
     let mv; try { mv = ch.move(g.san[i]); } catch (e) { break; }
-    if (side === mine) out.push({ g, ply: i, hist: fens.slice(-8), moves, ucis: moves.map(uciOf), sans: moves.map(m => m.san), after: moves.map(m => B5.posKey(m.after)), played: uciOf(mv),
+    if (side === mine) out.push({ g, ply: i, last: prevMv && { to: prevMv.to, captured: prevMv.captured }, hist: fens.slice(-8), moves, ucis: moves.map(uciOf), sans: moves.map(m => m.san), after: moves.map(m => B5.posKey(m.after)), played: uciOf(mv),
       key: B5.posKey(fens.at(-1)), clk: clk[side], base, self: g.r || 1500, oppo: g.or || g.r || 1500,
       ctx: { op: i ? g.san[i - 1].replace(/[+#]/g, '') : '^', prev: i > 1 ? g.san[i - 2].replace(/[+#]/g, '') : '^', ply: i } });
-    fens.push(ch.fen()); const c = g.clk[i]; if (c != null) clk[side] = c; void inc;
+    fens.push(ch.fen()); prevMv = mv; const c = g.clk[i]; if (c != null) clk[side] = c; void inc;
   }
   return out;
 }
@@ -104,26 +106,33 @@ export async function buildPersona5(name, games, onProgress = () => {}, { cls = 
   }
   const byB = pool.map((a, b) => pickN(a, CAP[b], r));
   const cal = byB.flat(), TS = [0.7, 0.85, 1, 1.15, 1.3, 1.5, 1.75, 2];
-  const llAt = async (d, list) => { const out = await M.run(list.map(p => ({ hist: p.hist, self: p.self + d, oppo: p.oppo + d, moves: p.ucis }))); return out.map((o, i) => TS.map(T => Math.log(softmax(o.logits, T)[list[i].ucis.indexOf(list[i].played)] + 1e-9))); };
-  // coarse-to-fine over the rating offset, all clock levels at once (each level keeps its own best)
-  const tried = new Map(); let step = 0;
-  const probe = async d => { if (!tried.has(d)) { tried.set(d, await llAt(d, cal)); step++; onProgress(`Finding their level (${step})`, 0.06 + Math.min(0.3, 0.03 * step)); } return tried.get(d); };
-  for (const d of [-600, -300, 0, 300]) await probe(d);
+  const logitsAt = new Map(); // d → logits for every probed position (the style fit reuses them)
+  const llAt = async (d, list) => { const out = await M.run(list.map(p => ({ hist: p.hist, self: p.self + d, oppo: p.oppo + d, moves: p.ucis }))); out.forEach((o, i) => { const m = logitsAt.get(d) || logitsAt.set(d, new Map()).get(d); m.set(list[i], o.logits); }); return out.map((o, i) => TS.map(T => Math.log(softmax(o.logits, T)[list[i].ucis.indexOf(list[i].played)] + 1e-9))); };
+  // coarse-to-fine over the rating offset; each clock level is refined only around its own best (the model work
+  // is the slow part of the whole build, so no position is run at an offset its level doesn't need)
+  const tried = [new Map(), new Map(), new Map(), new Map()]; let step = 0;
+  const probe = async (d, bs) => {
+    bs = bs.filter(b => byB[b].length && !tried[b].has(d)); if (!bs.length) return;
+    const list = bs.flatMap(b => byB[b]), rows = await llAt(d, list); let k = 0;
+    for (const b of bs) { tried[b].set(d, rows.slice(k, k + byB[b].length)); k += byB[b].length; }
+    step++; onProgress(`Finding their level (${step})`, 0.06 + Math.min(0.3, 0.03 * step));
+  };
+  for (const d of [-700, -350, 0]) await probe(d, [0, 1, 2, 3]);
   // slips: in the last seconds people also play moves a human-move model finds very unlikely (a hung piece, a
   // random shuffle to save time). e = share of such moves, fitted like the rest (likelihood on their own games).
   const ES = [0, 0.01, 0.02, 0.04, 0.07, 0.11, 0.16];
   // ok(d, t, e): optional limit — less time never makes a human play better (lower or equal rating, equal or more
   // randomness, equal or more slips)
   const bestFor = (b, ok = () => true) => {
-    let best = null; const ix = cal.map((p, i) => i).filter(i => bucketOf(cal[i].clk, cal[i].base) === b); if (!ix.length) return null;
-    for (const [d, rows] of tried) for (let t = 0; t < TS.length; t++) for (const e of ES) {
+    let best = null; const list = byB[b]; if (!list.length) return null;
+    for (const [d, rows] of tried[b]) for (let t = 0; t < TS.length; t++) for (const e of ES) {
       if (!ok(d, TS[t], e)) continue;
-      const s = ix.reduce((a, i) => a + Math.log((1 - e) * Math.exp(rows[i][t]) + e / cal[i].ucis.length), 0) / ix.length;
-      if (!best || s > best.ll) best = { d, t: TS[t], e, ll: s, n: ix.length };
+      let s = 0; for (let i = 0; i < list.length; i++) s += Math.log((1 - e) * Math.exp(rows[i][t]) + e / list[i].ucis.length);
+      s /= list.length; if (!best || s > best.ll) best = { d, t: TS[t], e, ll: s, n: list.length };
     }
     return best;
   };
-  for (let round = 0; round < 2; round++) { const ds = new Set(); for (let b = 0; b < 4; b++) { const x = bestFor(b); if (x) { const s = round ? 75 : 150; ds.add(x.d - s); ds.add(x.d + s); } } for (const d of ds) await probe(d); }
+  for (const st of [160, 80]) for (let b = 0; b < 4; b++) { const x = bestFor(b); if (x) { await probe(x.d - st, [b]); await probe(x.d + st, [b]); } }
   const level = [bestFor(0)];
   for (let b = 1; b < 4; b++) {
     const up = level[b - 1], x = bestFor(b, (d, t, e) => d <= up.d && t >= up.t && e >= up.e);
@@ -131,6 +140,14 @@ export async function buildPersona5(name, games, onProgress = () => {}, { cls = 
     level[b] = x && x.n >= 40 ? x : { ...up, n: x ? x.n : 0 };
   }
   const elo = level.map(x => rating + x.d), temp = level.map(x => x.t);
+  // ---- 2b. their style: how their choices differ from a typical player at that level (more checks, more trades,
+  // leaving pieces hanging …): small weights on simple move features, fitted on the same positions (L2 keeps them
+  // near 0 when the data says little). On the test players this lowered the error on their newest games.
+  onProgress('Learning their style', 0.37); await tick();
+  const srows = [];
+  for (let b = 0; b < 4; b++) for (const p of byB[b]) { const lg = logitsAt.get(level[b].d)?.get(p), y = p.ucis.indexOf(p.played); if (lg && y >= 0) srows.push({ F: moveFeatures(p.hist.at(-1), p.moves, p.ply, p.last), off: Array.from(lg), y }); }
+  logitsAt.clear();
+  const style = srows.length >= 200 ? await fitStyle(srows, { onTick: async f => { onProgress('Learning their style', 0.37 + 0.04 * f); await tick(); } }) : null;
 
   // ---- 1b. opening knobs on their newer games (val), with Maia at their fitted level ----
   onProgress('Learning their openings', 0.42); await tick();
@@ -157,7 +174,7 @@ export async function buildPersona5(name, games, onProgress = () => {}, { cls = 
   const c = { n: 0, maia1: 0, clone1: 0, maiaNll: 0, cloneNll: 0, openN: 0, open1: 0 };
   cpos.forEach((p, i) => {
     const y = p.ucis.indexOf(p.played); if (y < 0) return; const b = bucketOf(p.clk, p.base);
-    const p0 = softmax(cout[2 * i].logits); let p1 = softmax(cout[2 * i + 1].logits, temp[b]);
+    const p0 = softmax(cout[2 * i].logits); let p1 = softmax(style ? styled(cout[2 * i + 1].logits, moveFeatures(p.hist.at(-1), p.moves, p.ply, p.last), style) : cout[2 * i + 1].logits, temp[b]);
     if (p.ply < B5.BOOK_PLIES) p1 = B5.openingDist(Bf, p.key, p.ucis, p.sans, p1, p.ctx, p.after).p;
     p1 = withSlips(p1, level[b].e);
     const am = a => a.indexOf(Math.max(...a));
@@ -180,7 +197,7 @@ export async function buildPersona5(name, games, onProgress = () => {}, { cls = 
     open: med(mo.filter(m => m.ply < 20).map(m => m.spent)), mid: med(mo.filter(m => m.ply >= 20 && m.clk / m.base > 0.2).map(m => m.spent)),
     low: med(mo.filter(m => m.clk / m.base <= 0.2).map(m => m.spent)), premove: mo.length ? +(mo.filter(m => m.spent <= 0.12).length / mo.length).toFixed(3) : 0 };
   onProgress('Done', 1);
-  return { v: PERSONA5, name, cls, tc, tcs, built: Date.now(), games: mine.length, rating, elo, temp, level: level.map(x => ({ d: x.d, t: x.t, e: x.e, n: x.n })),
+  return { v: PERSONA5, name, cls, tc, tcs, built: Date.now(), games: mine.length, rating, elo, temp, level: level.map(x => ({ d: x.d, t: x.t, e: x.e, n: x.n })), style,
     book, time, timeCheck: { n: timeFit.n, halfLife: timeFit.halfLife }, check: checkRes, stats: s };
 }
 
