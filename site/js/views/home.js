@@ -35,7 +35,7 @@ export async function render(root) {
   const go = h('button', { class: 'button' }, todoRecent.length ? `Analyse my last ${fint(recent.length)}` : `Analyse ${Math.min(200, todoOlder.length)} older games`);
   const stop = h('button', { class: 'button button-empty', hidden: true }, 'Pause');
   const count = h('p', { class: 'an-count' });
-  const drawCount = (extra = '') => { const a = analysedCount(); count.replaceChildren(h('b', null, fint(G.length)), ` ${tcLabel[S.tc]} games found · `, h('b', null, fint(a)), ` analysed` + (recent.length ? ` (${fint(Math.min(a, recent.length))} of your last ${fint(recent.length)})` : ''), extra); };
+  const drawCount = (extra = '') => { const a = analysedCount(); count.replaceChildren(h('b', null, fint(G.length)), ` ${S.tc === 'all' ? '' : tcLabel[S.tc] + ' '}games · `, h('b', null, fint(a)), ` analysed` + (recent.length ? ` (${fint(Math.min(a, recent.length))} of your last ${fint(recent.length)})` : ''), extra); };
   drawCount();
   const mini = h('div', { class: 'board-wrap an-board' }, h('div', { class: 'cg-board-el' })); let miniCg = null;
   const now = h('p', { class: 'muted small an-now' });
@@ -45,8 +45,7 @@ export async function render(root) {
     h('h1', null, prof?.name || S.user, ' ', h('span', { class: 'muted small' }, S.site === 'cc' ? 'chess.com' : 'imported')),
     count,
     h('p', { class: 'muted small' }, (st ? `${{ blitz: 'Blitz', '180': 'Blitz', '300': 'Blitz', rapid: 'Rapid' }[S.tc] || 'Bullet'} ${st.last?.rating ?? '—'} (best ${st.best?.rating ?? '—'})` : '') + (ls ? `${st ? ' · ' : ''}synced ${new Date(ls).toLocaleDateString('en-GB')}` : '')),
-    h('div', { class: 'row' }, syncBtn, prog),
-    todoRecent.length || todoOlder.length ? h('div', { class: 'row' }, go, stop) : h('p', { class: 'muted small' }, 'Every game in this view is analysed.'),
+    h('div', { class: 'row an-actions' }, syncBtn, todoRecent.length || todoOlder.length ? go : null, todoRecent.length || todoOlder.length ? stop : h('span', { class: 'muted small' }, 'Every game here is analysed.'), prog),
     live);
   syncBtn.onclick = async () => {
     if (S.site !== 'cc') return pickFile();
@@ -109,7 +108,7 @@ export async function render(root) {
         h('span', { class: 'rg-mark ' + (g.s === 1 ? 'good' : g.s === 0 ? 'bad' : '') }, g.s === 1 ? 'W' : g.s === 0 ? 'L' : 'D'),
         h('span', { class: 'an-pc ' + g.c }), h('b', { class: 'an-opp' }, g.opp, g.or ? h('span', { class: 'muted' }, ` (${g.or})`) : null),
         h('span', { class: 'muted small an-how' }, g.how), h('span', { class: 'an-acc' }, a != null ? a + '%' : ''),
-        h('a', { class: 'button small review-btn', href: '/review/cc/' + encodeURIComponent(g.id) }, 'Review')); })));
+        h('a', { class: 'button button-empty small review-btn', href: '/review/cc/' + encodeURIComponent(g.id) }, 'Review')); })));
   root.replaceChildren(h('div', { class: 'page' }, head, tiles, h('div', { class: 'cols' }, h('div', null, recentBox, fixBox), h('div', null, todayBox, h('section', { class: 'box' }, h('h2', null, 'Review any game'), h('p', { class: 'muted small' }, 'Paste a PGN from anywhere.'), h('a', { class: 'button button-empty', href: '/analysis/import' }, 'Paste a PGN'))))));
 }
 function kpi(label, value, cls = '', sub = '') { return h('div', { class: 'kpi ' + cls }, h('strong', null, String(value)), h('span', null, label), sub ? h('em', null, sub) : null); }
