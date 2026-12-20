@@ -7,7 +7,7 @@ By creating an account or using Hypechess you agree to these terms. They are sho
 
 ## Accounts
 
-- You may have one account. Keep your password private; you are responsible for activity on your account.
+- You may have one account . Keep your password private; you are responsible for activity on your account.
 - Usernames and profile content must not impersonate others or be offensive, hateful or sexual.
 - You must be at least 13 years old to create an account.
 
