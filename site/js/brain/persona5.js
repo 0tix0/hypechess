@@ -60,17 +60,24 @@ export function momentsOf(games, tree) {
   return out;
 }
 
-// boards for sampled positions: each game replayed once
-function positionsOf(g) {
-  const out = [], ch = new Chess(), fens = [ch.fen()], mine = g.c === 'w' ? 0 : 1, base = +String(g.tc).split('+')[0], inc = +String(g.tc).split('+')[1] || 0, clk = [base, base];
-  let prevMv = null;
-  for (let i = 0; i < g.san.length; i++) {
-    const side = i % 2, moves = side === mine ? ch.moves({ verbose: true }) : null;
+// boards for sampled positions: each game replayed once. want(cheap) decides from {ply, key, clk, base} whether
+// a position is needed before its legal moves are listed (listing moves is the slow part); maxPly stops early.
+function positionsOf(g, want = null, maxPly = Infinity) {
+  const out = [], ch = new Chess(), fens = [ch.fen()], mine = g.c === 'w' ? 0 : 1, base = +String(g.tc).split('+')[0], clk = [base, base];
+  let prevMv = null; const n = Math.min(g.san.length, maxPly);
+  for (let i = 0; i < n; i++) {
+    const side = i % 2; let p = null;
+    if (side === mine) {
+      const cheap = { ply: i, key: B5.posKey(fens.at(-1)), clk: clk[side], base };
+      if (!want || want(cheap)) {
+        const moves = ch.moves({ verbose: true });
+        p = { ...cheap, g, last: prevMv && { to: prevMv.to, captured: prevMv.captured }, hist: fens.slice(-8), moves, ucis: moves.map(uciOf), sans: moves.map(m => m.san), after: moves.map(m => B5.posKey(m.after)),
+          self: g.r || 1500, oppo: g.or || g.r || 1500, ctx: { op: i ? g.san[i - 1].replace(/[+#]/g, '') : '^', prev: i > 1 ? g.san[i - 2].replace(/[+#]/g, '') : '^', ply: i } };
+      }
+    }
     let mv; try { mv = ch.move(g.san[i]); } catch (e) { break; }
-    if (side === mine) out.push({ g, ply: i, last: prevMv && { to: prevMv.to, captured: prevMv.captured }, hist: fens.slice(-8), moves, ucis: moves.map(uciOf), sans: moves.map(m => m.san), after: moves.map(m => B5.posKey(m.after)), played: uciOf(mv),
-      key: B5.posKey(fens.at(-1)), clk: clk[side], base, self: g.r || 1500, oppo: g.or || g.r || 1500,
-      ctx: { op: i ? g.san[i - 1].replace(/[+#]/g, '') : '^', prev: i > 1 ? g.san[i - 2].replace(/[+#]/g, '') : '^', ply: i } });
-    fens.push(ch.fen()); prevMv = mv; const c = g.clk[i]; if (c != null) clk[side] = c; void inc;
+    if (p) { p.played = uciOf(mv); out.push(p); }
+    fens.push(ch.fen()); prevMv = mv; const c = g.clk[i]; if (c != null) clk[side] = c;
   }
   return out;
 }
@@ -104,7 +111,8 @@ export async function buildPersona5(name, games, onProgress = () => {}, { cls = 
   for (const g of pickN(fitMine.slice(-1500), 400, r)) {
     if (pool.every((a, b) => a.length >= CAP[b] * 2)) break;
     if (++gi % 25 === 0) { onProgress('Finding their level', 0.06 + 0.04 * gi / 400); await tick(); }
-    for (const p of positionsOf(g)) { const n = treeB[p.key]; let A = 0; if (n) for (const e of Object.values(n)) A += e[1]; if (A < 3 && p.moves.length > 1) pool[bucketOf(p.clk, p.base)].push(p); }
+    const want = c => { const n = treeB[c.key]; let A = 0; if (n) for (const e of Object.values(n)) A += e[1]; const b = bucketOf(c.clk, c.base); return A < 3 && pool[b].length < CAP[b] * 2; };
+    for (const p of positionsOf(g, want)) if (p.moves.length > 1) pool[bucketOf(p.clk, p.base)].push(p);
   }
   const byB = pool.map((a, b) => pickN(a, CAP[b], r));
   const cal = byB.flat(), TS = [0.7, 0.85, 1, 1.15, 1.3, 1.5, 1.75, 2];
@@ -134,7 +142,8 @@ export async function buildPersona5(name, games, onProgress = () => {}, { cls = 
     }
     return best;
   };
-  for (const st of [200, 100]) for (let b = 0; b < 4; b++) { const x = bestFor(b); if (x) { await probe(x.d - st, [b]); await probe(x.d + st, [b]); } }
+  // one refinement pass (±150 around each clock level's best) instead of two: half the model work here, level within ±75
+  for (const st of [150]) for (let b = 0; b < 4; b++) { const x = bestFor(b); if (x) { await probe(x.d - st, [b]); await probe(x.d + st, [b]); } }
   const level = [bestFor(0)];
   for (let b = 1; b < 4; b++) {
     const up = level[b - 1], x = bestFor(b, (d, t, e) => d <= up.d && t >= up.t && e >= up.e);
@@ -153,7 +162,7 @@ export async function buildPersona5(name, games, onProgress = () => {}, { cls = 
 
   // ---- 1b. opening knobs on their newer games (val), with Maia at their fitted level ----
   onProgress('Learning their openings', 0.42); await tick();
-  const vpos = []; for (const g of val) for (const p of positionsOf(g)) if (p.ply < B5.BOOK_PLIES) vpos.push(p);
+  const vpos = []; for (const g of val) for (const p of positionsOf(g, null, B5.BOOK_PLIES)) vpos.push(p);
   const vs = pickN(vpos, 900, r), vout = await M.run(vs.map(p => { const b = bucketOf(p.clk, p.base); return { hist: p.hist, self: p.self + level[b].d, oppo: p.oppo + level[b].d, moves: p.ucis }; }), (d, n) => onProgress('Learning their openings', 0.42 + 0.18 * d / n));
   vs.forEach((p, i) => { p.pm = softmax(vout[i].logits, temp[bucketOf(p.clk, p.base)]); p.hb = B5.habitScores(habitsB, p.sans, p.ctx); p.seenAfter = p.after.map(k => rawB.seen.has(k) ? 1 : 0); p.y = p.ucis.indexOf(p.played); });
   const trees = Object.fromEntries([14, 30, 60, 120, 365].map(h => [h, B5.weigh(rawB, h)]));
@@ -171,7 +180,7 @@ export async function buildPersona5(name, games, onProgress = () => {}, { cls = 
   // ---- 4. the honest check on the newest games (clone built WITHOUT them) ----
   onProgress('Checking it against their newest games', 0.7); await tick();
   const rawF = B5.collect(fitHist, who), Bf = { tree: B5.weigh(rawF, knobs.h), habits: B5.habitsOf(rawF), seen: rawF.seen, nu: B5.noveltyRate(fitHist.filter(g => speedOf(g) === cls)), ...knobs };
-  const cpos = pickN(pickN(check, 80, r).flatMap(g => positionsOf(g)), 300, r); // the Match % shown on the card: 300 positions is plenty
+  const cpos = pickN(pickN(check, 60, r).flatMap(g => positionsOf(g, () => r() < 0.15)), 180, r); // the Match % on the card: 180 positions (about ±3%)
   const cout = await M.run(cpos.flatMap(p => { const b = bucketOf(p.clk, p.base); return [{ hist: p.hist, self: p.self, oppo: p.oppo, moves: p.ucis }, { hist: p.hist, self: p.self + level[b].d, oppo: p.oppo + level[b].d, moves: p.ucis }]; }), (d, n) => onProgress('Checking it against their newest games', 0.7 + 0.25 * d / n));
   const c = { n: 0, maia1: 0, clone1: 0, maiaNll: 0, cloneNll: 0, openN: 0, open1: 0 };
   cpos.forEach((p, i) => {

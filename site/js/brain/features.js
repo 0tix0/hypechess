@@ -67,6 +67,9 @@ export async function fitStyle(rows, { iters = 220, l2 = 0.02, onTick } = {}) {
       let tot = 0; for (let j = 0; j < n; j++) { z[j] = Math.exp(z[j] - mx); tot += z[j]; }
       for (let j = 0; j < n; j++) { const d = z[j] / tot - (j === r.y ? 1 : 0); if (!d) continue; for (let k = 0; k < K; k++) g[k] += d * r.F[j * K + k]; }
     }
+    let gmax = 0; // stop once it has settled (same weights to 3 decimals, a fraction of the rounds)
+    for (let k = 0; k < K; k++) gmax = Math.max(gmax, Math.abs(g[k] / rows.length + l2 * w[k]));
+    if (it > 25 && gmax < 3e-4) break;
     for (let k = 0; k < K; k++) { // Adam step on the mean gradient + L2
       const gk = g[k] / rows.length + l2 * w[k];
       m[k] = b1 * m[k] + (1 - b1) * gk; v[k] = b2 * v[k] + (1 - b2) * gk * gk;

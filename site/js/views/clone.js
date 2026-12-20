@@ -67,16 +67,14 @@ const clockName = tc => { const [b, i] = tc.split('+').map(Number); const m = b 
 const SPEED_NAME = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid' };
 // plain-language summary of a persona: the real player's habits, then how well the clone matches them
 function card(P) {
-  const st = P.stats, fw = top(st.firsts.w), fb = top(st.firsts.b), tw = fw.reduce((s, x) => s + x[1], 0), tb = fb.reduce((s, x) => s + x[1], 0);
-  const pct = (x, t) => h('span', null, x[0], h('em', null, ` ${Math.round(100 * x[1] / t)}%`)), c = P.check, sec = v => v == null ? '—' : fx(v, 1) + 's';
-  const row = (k, ...v) => h('div', { class: 'cc-row' }, h('span', { class: 'cc-k' }, k), h('span', { class: 'cc-v' }, ...v));
-  const join = (xs, t) => xs.slice(0, 3).flatMap((x, i) => i ? [' · ', pct(x, t)] : [pct(x, t)]);
+  const st = P.stats, fw = top(st.firsts.w), fb = top(st.firsts.b), tw = fw.reduce((s, x) => s + x[1], 0), tb = fb.reduce((s, x) => s + x[1], 0), c = P.check, sec = v => v == null ? '—' : fx(v, 1) + 's';
+  const tile = (v, k) => h('div', { class: 'cc-tile' }, h('b', null, v), h('span', null, k));
+  const ops = (xs, t) => xs.slice(0, 3).map(x => h('div', { class: 'cc-op' }, h('span', null, x[0]), h('i', { style: `width:${Math.round(100 * x[1] / t)}%` }), h('em', null, Math.round(100 * x[1] / t) + '%')));
   return h('div', { class: 'clone-card' },
-    h('div', { class: 'cc-head' }, h('b', null, P.name), h('span', { class: 'muted' }, `${SPEED_NAME[P.cls] || 'Bullet'} ~${P.rating} · ${fint(P.games)} games`)),
-    row('White', ...(fw.length ? join(fw, tw) : ['—'])), row('Black', ...(fb.length ? join(fb, tb) : ['—'])),
-    row('Speed', `${sec(st.open)} / ${sec(st.mid)} / ${sec(st.low)}`, h('em', null, ' open / mid / low clock')),
-    row('Wins', `${Math.round(100 * st.won / st.games)}%`, h('em', null, ` · flags ${Math.round(100 * st.flagWins / st.games)}% · flagged ${Math.round(100 * st.flagLosses / st.games)}%`)),
-    c && c.positions ? row('Match', `${Math.round(c.cloneTop1)}%`, h('em', null, ` exact moves (human model ${Math.round(c.maiaTop1)}%)`)) : null);
+    h('div', { class: 'cc-head' }, h('span', { class: 'avatar letter cc-av' }), h('div', null, h('b', null, P.name), h('span', { class: 'muted' }, `${SPEED_NAME[P.cls] || 'Bullet'} · ${fint(P.games)} games`))),
+    h('div', { class: 'cc-tiles' }, tile('~' + P.rating, 'Rating'), tile(Math.round(100 * st.won / st.games) + '%', 'Wins'), tile(c && c.positions ? Math.round(c.cloneTop1) + '%' : '—', 'Match'), tile(sec(st.mid), 'Per move')),
+    fw.length ? h('div', { class: 'cc-sec' }, h('span', { class: 'cc-k' }, 'As white'), ...ops(fw, tw)) : null,
+    fb.length ? h('div', { class: 'cc-sec' }, h('span', { class: 'cc-k' }, 'As black'), ...ops(fb, tb)) : null);
 }
 
 export async function render(root, preset) {
@@ -84,7 +82,7 @@ export async function render(root, preset) {
   const vid = ++liveView;
   const ui = Round(root, { onLive: () => game && game.resync() });
   const cg = ui.cg, clock = ui.clock, side = h('div', { class: 'box clone-setup' });
-  ui.metaEl.hidden = true; ui.side.insertBefore(side, ui.post);
+  ui.metaEl.hidden = true; ui.side.insertBefore(side, ui.post); ui.root.classList.add('clone-round');
   const meP = () => ({ name: ME.user ? ME.user.name : 'You' });
   ui.players({ name: 'Clone', bot: true }, meP()); cg.set({ viewOnly: false, movable: { color: undefined } });
   Maia.load().catch(() => {}); // get the human-move model ready while they type
@@ -142,7 +140,8 @@ export async function render(root, preset) {
     const mine = Object.entries(counts[cls].tcs).sort((a, b) => b[1] - a[1]).map(x => x[0]);
     tc.value = keep && speedOfTc(keep) === cls ? keep : [...tc.options].some(o => o.value === mine[0]) && speedOfTc(mine[0]) === cls ? mine[0] : CLOCKS[cls][1] || CLOCKS[cls][0];
   }
-  tc.onchange = () => { if (counts && speedOfTc(tc.value) !== cls) select(speedOfTc(tc.value), { keep: tc.value }); };
+  const showClock = () => { if (game && !game.over) return; const T0 = +tc.value.split('+')[0]; clock.stop(); clock.t = { me: T0, op: T0 }; clock.draw(); };
+  tc.onchange = () => { showClock(); if (counts && speedOfTc(tc.value) !== cls) select(speedOfTc(tc.value), { keep: tc.value }); };
   const busy = () => { go.disabled = true; rebuild.hidden = true; cardBox.replaceChildren(); P = null; };
   const fail = e => { msg.textContent = e.message; bar.hidden = true; };
 
@@ -184,6 +183,7 @@ export async function render(root, preset) {
   function show(p) {
     P = p; setBar(1); msg.textContent = ''; setTimeout(() => { if (P === p) bar.hidden = true; }, 500);
     cardBox.replaceChildren(card(P)); rebuild.hidden = false; go.disabled = false;
+    if (!game || game.over) { ui.players({ name: `${P.name} (clone)`, bot: true }, meP()); showClock(); }
     // start on the clock they play now
     if (P.tc && [...tc.options].some(o => o.value === P.tc && !o.disabled)) tc.value = P.tc;
   }

@@ -944,3 +944,21 @@ button.me-chip { background: none; border: 0; cursor: pointer; font: inherit; co
 .an-opp { color: var(--clear); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .an-acc { color: var(--clear); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 .kpis .kpi { transition: transform .08s, border-color .12s; } a.kpi:hover { transform: translateY(-1px); text-decoration: none; }
+/* clone page, finished look */
+.clone-round { grid-template-columns: minmax(260px, 300px) minmax(0, var(--bsz)) minmax(250px, 300px); }
+.clone-setup { padding: 16px; gap: 10px; }
+.clone-setup h2 { font-size: 18px; display: flex; align-items: center; }
+.clone-setup .clone-form .input { height: 40px; font-size: 15px; }
+.clone-setup .clone-bar { height: 6px; border-radius: 3px; background: var(--box2); overflow: hidden; }
+.clone-setup .clone-bar i { background: linear-gradient(90deg, var(--primary-d), #7fd6ae); border-radius: 3px; transition: width .35s; }
+.clone-card { border: 0; padding: 0; gap: 10px; }
+.cc-head { flex-direction: row; align-items: center; gap: 10px; margin: 0; } .cc-head > div { display: flex; flex-direction: column; } .cc-av { width: 40px; height: 40px; margin: 0; }
+.cc-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.cc-tile { background: var(--box2); border-radius: 6px; padding: 7px 4px; text-align: center; display: flex; flex-direction: column; }
+.cc-tile b { color: var(--clear); font-size: 15px; font-variant-numeric: tabular-nums; } .cc-tile span { color: var(--dim); font-size: 10.5px; text-transform: uppercase; letter-spacing: .3px; }
+.cc-sec { display: flex; flex-direction: column; gap: 3px; } .cc-k { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
+.cc-op { display: grid; grid-template-columns: 70px 1fr 34px; align-items: center; gap: 7px; font-size: 13px; color: var(--clear); }
+.cc-op i { height: 6px; border-radius: 3px; background: var(--primary); opacity: .8; min-width: 3px; } .cc-op em { font-style: normal; color: var(--dim); text-align: right; font-size: 12px; }
+.clone-play { padding-top: 10px; border-top: 1px solid var(--line); }
+@media (max-width: 1180px) { .clone-round { grid-template-columns: minmax(0, var(--bsz)) minmax(240px, 300px); } }
+@media (max-width: 760px) { .clone-round { grid-template-columns: minmax(0, 1fr); } }
