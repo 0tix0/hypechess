@@ -4,6 +4,7 @@
 //  · Flag: dead-even positions, a few seconds each; keep moving safely until their clock runs out.
 //  · Scramble: won endgames with seconds left vs a fast engine; convert before your flag falls.
 import { h, prefs, kv, now, sleep, rnd } from '../util.js';
+import { info } from '../info.js';
 import { Live, col, bulletDelay } from '../board.js';
 import { Chess, dests, START } from '../chesslib.js';
 import { Eng } from '../engine.js';
@@ -40,7 +41,7 @@ async function premove(root) {
   const LEN = prefs.get('btPmLen', 60);
   const timer = stat('1:00', 'left', 'big'), solved = stat('0', 'lines'), react = stat('—', 'avg reply'), pre = stat('0%', 'premoved');
   const status = h('p', { class: 'bt-msg' }), ctl = h('div', { class: 'bt-ctl' }), strip = h('div', { class: 'pz-session' });
-  const side = h('div', { class: 'box bt-box' }, h('h2', null, 'Premove'),
+  const side = h('div', { class: 'box bt-box' }, h('h2', null, 'Premove', info('Premove trainer', 'Short recapture lines from real puzzles. After your move the opponent replies instantly, so the only way to be fast is to premove your recapture before their move lands.', 'Avg reply = time from their move to yours (a premove counts as 0). One wrong move skips the line.', 'Your best score per session length is saved in this browser.')),
     h('p', { class: 'muted small' }, 'Recapture lines. The opponent answers instantly: premove your reply. Wrong move = next line.'),
     h('div', { class: 'bt-stats' }, timer, solved, react, pre),
     h('div', { class: 'bt-opt' }, h('span', { class: 'muted small' }, 'Session'), opts([[30, '30s'], [60, '1 min'], [120, '2 min']], LEN, v => prefs.set('btPmLen', v))), status, ctl, strip);
@@ -97,10 +98,10 @@ async function quickMove(ch, nodes = 1500) { const r = await Eng.go(ch.fen(), { 
 async function strongMove(ch) { const r = await Eng.go(ch.fen(), { nodes: 60000, movetime: 120 }, 1, 20); if (r.best) return { from: r.best.slice(0, 2), to: r.best.slice(2, 4), promotion: r.best[4] || 'q' }; return rnd(ch.moves({ verbose: true })); }
 
 // a shared frame for the clock trainers: Round + a side box with stats and settings
-function clockFrame(root, title, intro) {
+function clockFrame(root, title, intro, note = []) {
   const ui = Round(root, { onLive: () => game && game.resync && game.resync() }); ui.metaEl.hidden = true; ui.root.classList.add('bt-round');
   const status = h('p', { class: 'bt-msg' }), ctl = h('div', { class: 'bt-ctl' }), statsEl = h('div', { class: 'bt-stats' }), optsEl = h('div', { class: 'bt-opts' }), strip = h('div', { class: 'pz-session' });
-  ui.side.insertBefore(h('div', { class: 'box bt-box' }, h('h2', null, title), h('p', { class: 'muted small' }, intro), statsEl, optsEl, status, ctl, strip), ui.post);
+  ui.side.insertBefore(h('div', { class: 'box bt-box' }, h('h2', null, title, note.length ? info(title, ...note) : null), h('p', { class: 'muted small' }, intro), statsEl, optsEl, status, ctl, strip), ui.post);
   return { ui, status, ctl, statsEl, optsEl, strip };
 }
 function runLive(F, { fen, me, myTime, opTime, pick, delay, onEnd }) {
@@ -117,7 +118,7 @@ function runLive(F, { fen, me, myTime, opTime, pick, delay, onEnd }) {
 
 // ---------- Flag: even positions, a few seconds each; win on the clock ----------
 async function flagTrainer(root) {
-  const F = clockFrame(root, 'Flag', 'Even position, a few seconds each. Make safe moves fast and flag the bot. Mate counts too.');
+  const F = clockFrame(root, 'Flag', 'Even position, a few seconds each. Make safe moves fast and flag the bot. Mate counts too.', ['Positions come from real opening lines, 8–16 moves in, so nothing is hanging.', 'If their flag falls but you have no mating material, it is a draw (chess.com and Lichess rules).', 'Give yourself less time than the bot to train scrambles under pressure. Moves/s = your moves per second of your clock used.']);
   const S = { my: prefs.get('btFlMy', 5), op: prefs.get('btFlOp', 5), speed: prefs.get('btFlSp', 'normal') };
   const wins = stat('0', 'flags'), tries = stat('0', 'games'), mps = stat('—', 'moves/s'), streakS = stat('0', 'streak');
   F.statsEl.append(wins, tries, mps, streakS);
@@ -170,7 +171,7 @@ function randomEndgame(set) {
   return '8/8/8/4k3/8/8/8/4K2Q w - - 0 1';
 }
 async function scramble(root) {
-  const F = clockFrame(root, 'Scramble', 'A won endgame, seconds on your clock, and a fast engine defending. Mate it before your flag falls.');
+  const F = clockFrame(root, 'Scramble', 'A won endgame, seconds on your clock, and a fast engine defending. Mate it before your flag falls.', ['K+Q, K+R and two bishops are random won positions. Real = won endgames from real games (Lichess puzzle database).', 'The engine defends at full strength but answers quickly, like a bullet player.', 'Stalemate or running out of time ends the try.']);
   const S = { set: prefs.get('btScSet', 'mix'), my: prefs.get('btScMy', 10) };
   const conv = stat('0', 'converted'), tries = stat('0', 'tried'), avgT = stat('—', 'avg time'), streakS = stat('0', 'streak');
   F.statsEl.append(conv, tries, avgT, streakS);

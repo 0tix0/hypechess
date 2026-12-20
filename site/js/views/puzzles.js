@@ -3,6 +3,7 @@
 // Streak (rising difficulty, one mistake ends it) and a themes dashboard. Puzzles come from the Lichess
 // puzzle database (CC0): /data/pz/r<rating>.json = [[id, fen, moves, rating, themeIdx '3.15', openingIdx], ...].
 import { h, prefs, toast, go } from '../util.js';
+import { info } from '../info.js';
 import { api, ME, loadMe } from '../account.js';
 import { makeBoard, col } from '../board.js';
 import { Chess, dests } from '../chesslib.js';
@@ -191,7 +192,7 @@ async function rated(root, I, st) {
   drawPicked();
   const auto = h('label', { class: 'chk muted small' }, h('input', { type: 'checkbox', checked: autoNext, onchange: e => { autoNext = e.target.checked; prefs.set('pzAuto', autoNext); } }), ' Next puzzle automatically after a solve');
   const side = h('div', { class: 'box side pz-side' },
-    h('div', { class: 'pz-head' }, h('div', { class: 'pz-rating' }, rating, delta, h('span', null, me.n ? `Puzzle rating · ${me.n} done` : 'Puzzle rating · your first puzzles move it a lot')), sparkBox),
+    h('div', { class: 'pz-head' }, h('div', { class: 'pz-rating' }, rating, delta, h('span', null, me.n ? `Puzzle rating · ${me.n} done` : 'Puzzle rating · your first puzzles move it a lot', info('Puzzles', 'Puzzles come from the Lichess puzzle database. Your puzzle rating uses Glicko-2, like Lichess.', 'The numbers before you move show what you win or lose on this puzzle.', 'A hint, the solution or a wrong first try counts as a miss. Replays never change your rating.', '"Picked for you" aims at the themes behind your own blunders once your chess.com games are analysed.'))), sparkBox),
     stake,
     h('p', { class: 'muted small pz-lbl' }, 'Difficulty'), levelChips,
     h('p', { class: 'muted small pz-lbl' }, 'Focus'), focusSel, picked,

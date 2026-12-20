@@ -123,9 +123,11 @@ async function ccSyncRun(user, onProgress, months = 0) {
     out[i] = recs; done++; games += recs.length;
     onProgress(`${games.toLocaleString()} games`, done / (arch.length || 1), games);
   };
-  const worker = async () => { while (next < arch.length) await one(next++); };
-  // two at a time (one for a short recent window): more in a row sometimes trips chess.com's crawl limit
-  await Promise.all(months && months <= 13 ? [worker()] : [worker(), worker()]);
+  // newest months first (they matter most and are never cached), three at a time: a 429 or a "Blocked" note
+  // makes that one request wait and retry (ccFetch), so the others keep going
+  const order = arch.map((_, i) => i).reverse();
+  const worker = async () => { while (next < order.length) await one(order[next++]); };
+  await Promise.all([worker(), worker(), worker()]);
   const all = out.flat(); all.sort((a, b) => a.end - b.end);
   return all;
 }

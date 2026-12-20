@@ -2,6 +2,7 @@
 // The persona (their openings, level at each clock, speed) is built from their last 12 months of games by
 // brain/persona5.js and stored in this browser; the moves come from brain/clone5.js. Nothing here is Stockfish.
 import { h, fx, fint, toast, rnd, prefs, kv } from '../util.js';
+import { info } from '../info.js';
 import { S, ccSync } from '../data.js';
 import { START } from '../chesslib.js';
 import { Live } from '../board.js';
@@ -101,7 +102,7 @@ export async function render(root, preset) {
   const colours = h('div', { class: 'ch-cols sm' }, colBtn('b', 'Black'), colBtn('r', 'Random'), colBtn('w', 'White'));
   const go = h('button', { class: 'button big', disabled: true }, 'Play');
   tc.replaceChildren(...CLOCKS.bullet.map(t => h('option', { value: t }, clockName(t)))); tc.value = '60';
-  side.replaceChildren(h('h2', null, 'Clone'),
+  side.replaceChildren(h('h2', null, 'Clone', info('About clones', 'A clone plays like one real chess.com player: their openings, their speed at every clock, and their mistakes.', 'Only their last 12 months of games are used (up to 4,000 at one speed). Older games are ignored.', 'Games download from chess.com, newest first. Finished months are saved in this browser, so cloning the same player again is much faster.', 'The build runs on your device. A speed needs at least 20 games.', 'Match % = how often the clone picks their exact move in their newest games, which it never saw while learning.')),
     h('form', { class: 'row clone-form', onsubmit: e => { e.preventDefault(); const v = who.value.trim(); if (v) start(v); else who.focus(); } }, who, load), msg, bar, speeds, note, cardBox,
     h('div', { class: 'clone-play' }, tc, colours, go), rebuild, fb, status);
   rebuild.onclick = () => select(cls, { force: true });

@@ -1,5 +1,6 @@
 // hypechess — Play: quick pairing lobby and bot games (AGPL-3.0-or-later)
 import { TCS } from '../shared/config.js';
+import { info } from '../info.js';
 import { h, fx, kv, prefs, rnd, toast, now, go, bus } from '../util.js';
 import { Live } from '../board.js';
 import { Round, confirmBtn, resultText, winnerOf, reasonWord, icon } from '../round.js';
@@ -68,7 +69,7 @@ export async function render(root) {
   const onlineBox = ME.user ? h('div', { class: 'box online-box' }) : null, watchBox = h('div', { class: 'box watch-box', hidden: true });
   const drawOnline = () => {
     const me = ME.user.name, list = LOBBY.online.filter(p => p.name !== me);
-    onlineBox.replaceChildren(h('h2', null, 'Online now', h('span', { class: 'count' }, LOBBY.up ? String(list.length) : '')),
+    onlineBox.replaceChildren(h('h2', null, 'Online now', h('span', { class: 'count' }, LOBBY.up ? String(list.length) : ''), info('Playing people', 'Everyone with Hypechess open right now. Orange = in a game: press Watch.', 'Games against people are casual (no rating yet).', 'A challenge expires after 2 minutes. If someone declines you 3 times, your challenges stop reaching them for 10 minutes.', 'You can watch any game, even without an account.')),
       !LOBBY.up ? h('p', { class: 'muted small' }, 'Connecting…')
       : !list.length ? h('p', { class: 'muted small' }, 'Nobody else is online right now.')
       : h('div', { class: 'ol' }, ...list.map(p => h('div', { class: 'ol-row' + (p.playing ? ' busy' : '') },
@@ -86,7 +87,7 @@ export async function render(root) {
   if (ME.user) { drawOnline(); const off = bus.on('lobby', () => { if (!onlineBox.isConnected) return off(); drawOnline(); }); }
   root.replaceChildren(h('div', { class: 'lobby' },
     h('div', { class: 'page' },
-      h('div', { class: 'box' }, h('h2', null, 'Play a bot'), tiles,
+      h('div', { class: 'box' }, h('h2', null, 'Play a bot', info('Bot games', 'Bot games are casual while ratings are paused.', 'Before your first move you can abort; after it, resign.', 'Beginner to Expert play like humans of that level (the Maia model). Master is engine-backed and steers into your weak openings when it knows them.', 'Every finished game has a Game Review.')), tiles,
         h('div', { class: 'lob-row' }, h('div', { class: 'lob-bots' }, h('p', { class: 'lob-l' }, 'Opponent'), botCards), h('div', null, h('p', { class: 'lob-l' }, 'Colour'), seg)),
         again ? h('div', { class: 'row', style: 'margin-top:14px' }, again) : null)),
     h('div', { class: 'lobby-side' }, onlineBox, watchBox, cloneBox, recentBox)));

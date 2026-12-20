@@ -929,3 +929,10 @@ button.me-chip { background: none; border: 0; cursor: pointer; font: inherit; co
 .bot-face i { width: 7px; height: 7px; border-radius: 50%; background: #1d1c1a; box-shadow: inset 1px 1px 0 rgba(255,255,255,.5); }
 .lob-cols { justify-content: flex-start; }
 @media (max-width: 760px) { .lob-row { grid-template-columns: 1fr; } .bot-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* the ⓘ note */
+.ii { position: relative; display: inline-flex; vertical-align: middle; margin-left: 7px; font-weight: 400; text-transform: none; letter-spacing: 0; }
+.ii-btn { width: 17px; height: 17px; border-radius: 50%; border: 1.5px solid var(--dim); background: none; color: var(--dim); font: italic 700 10.5px/1 Georgia, 'Times New Roman', serif; cursor: pointer; display: grid; place-items: center; padding: 0; opacity: .8; }
+.ii-btn:hover { color: var(--clear); border-color: var(--clear); opacity: 1; }
+.ii-pop { position: absolute; top: calc(100% + 8px); left: -10px; width: 290px; background: var(--bg-top); border: 1px solid var(--line2); border-radius: 8px; padding: 11px 13px; box-shadow: 0 10px 30px rgba(0,0,0,.5); z-index: 80; font-size: 13px; line-height: 1.45; color: var(--font); text-align: left; }
+.ii-pop.left { left: auto; right: -10px; }
+.ii-pop b { display: block; color: var(--clear); font-size: 13.5px; margin-bottom: 4px; } .ii-pop p { margin: 4px 0 0; }
