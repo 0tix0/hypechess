@@ -49,9 +49,13 @@ export async function render(root) {
   const tiles = h('div', { class: 'pairing' }, ...pools.map(p => h('button', { class: 'pool k-' + p.pool.toLowerCase(), onclick: () => start(p.id) },
     h('span', { class: 'tc' }, p.label), h('span', { class: 'pk' }, p.pool))));
   const chip = (v, t, k, cur) => h('button', { class: 'chip', 'aria-pressed': String(v === cur), onclick: e => { prefs.set(k, v); e.target.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.target))); } }, t);
-  const LV = ['#7fb04f', '#3fa9dd', '#e3a33b', '#e0553f', '#a36ad6'];
-  const botCards = h('div', { class: 'bot-cards' }, ...bots.map((b, i) => h('button', { class: 'bot-card', 'aria-pressed': String(b.r === botR), style: `--lv:${LV[i % LV.length]}`, onclick: e => { prefs.set('botR', b.r); botCards.querySelectorAll('.bot-card').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); } },
-    h('span', { class: 'bot-face' }, h('i'), h('i')), h('b', null, b.name), h('span', null, BOT_NOTES[b.name] || ''))));
+  // Lichess-style level picker: a row of numbers, one plain line about the chosen level
+  const LEVEL_NOTE = ['Human-like · new player', 'Human-like · casual player', 'Human-like · club player', 'Human-like · strong player', 'Engine · plays into your weak openings'];
+  const sorted = bots.slice().sort((a, b) => a.r - b.r);
+  const levelNote = h('p', { class: 'lv-note' });
+  const setNote = r => { const i = sorted.findIndex(b => b.r === r); levelNote.textContent = LEVEL_NOTE[i] || ''; };
+  const botCards = h('div', { class: 'lv-row' }, ...sorted.map((b, i) => h('button', { class: 'lv-btn', 'aria-pressed': String(b.r === botR), title: botName(b.r), onclick: e => { prefs.set('botR', b.r); setNote(b.r); botCards.querySelectorAll('.lv-btn').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); } }, String(i + 1))));
+  setNote(botR);
   const colour = prefs.get('colour', 'r');
   const kingBtn = (c, t) => h('button', { class: 'ch-col sm ' + t.toLowerCase(), 'aria-pressed': String(c === colour), title: t, onclick: e => { prefs.set('colour', c); seg.querySelectorAll('.ch-col').forEach(x => x.setAttribute('aria-pressed', String(x === e.currentTarget))); } }, h('i', { class: 'ch-king' }));
   const seg = h('div', { class: 'ch-cols sm lob-cols' }, kingBtn('b', 'Black'), kingBtn('r', 'Random'), kingBtn('w', 'White'));
@@ -88,7 +92,7 @@ export async function render(root) {
   root.replaceChildren(h('div', { class: 'lobby' },
     h('div', { class: 'page' },
       h('div', { class: 'box' }, h('h2', null, 'Play a bot'), tiles,
-        h('div', { class: 'lob-row' }, h('div', { class: 'lob-bots' }, h('p', { class: 'lob-l' }, 'Opponent'), botCards), h('div', null, h('p', { class: 'lob-l' }, 'Colour'), seg)),
+        h('div', { class: 'lob-row' }, h('div', { class: 'lob-bots' }, h('p', { class: 'lob-l' }, 'Level'), botCards, levelNote), h('div', null, h('p', { class: 'lob-l' }, 'Side'), seg)),
         again ? h('div', { class: 'row', style: 'margin-top:14px' }, again) : null)),
     h('div', { class: 'lobby-side' }, onlineBox, watchBox, cloneBox, recentBox)));
   if (!ME.user) { recent.replaceChildren(h('p', { class: 'muted' }, 'Playing as a guest: games stay in this browser and are unrated. ', h('a', { href: '/signup?next=%2Fplay' }, 'Create a free account'), ' to keep them and get a rating.')); return; }

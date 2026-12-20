@@ -138,7 +138,16 @@ async function pageEnd(my) {
   if (my !== seq) return;
   const m = $('#main'); m.classList.remove('pg-out', 'pg-in'); void m.offsetWidth; m.classList.add('pg-in'); if (PG.bar) PG.bar.className = 'done';
 }
+// open tabs pick up a new site version on their next page change (a real reload), never in the middle of a game
+const VER = { v: null, at: 0 };
+const getVer = () => fetch('/version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(t => t && t.trim()).catch(() => null);
+getVer().then(v => { VER.v = v; VER.at = Date.now(); });
+async function stale() {
+  if (!VER.v || Date.now() - VER.at < 60000) return false; VER.at = Date.now();
+  const v = await getVer(); return !!v && v !== VER.v;
+}
 export async function route() {
+  if (!/^\/play\/(live|rated|game)/.test(location.pathname) && await stale()) { location.reload(); return; }
   const my = ++seq; pageStart();
   // old #/ links (bookmarks, shared links) become real paths
   if (location.hash.startsWith('#/')) { history.replaceState(null, '', location.hash.slice(1) || '/'); }
