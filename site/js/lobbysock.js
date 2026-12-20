@@ -33,9 +33,9 @@ function onMsg(m) {
       LOBBY.incoming = m.challenges.filter(c => c.to.name === me); LOBBY.outgoing = m.challenges.find(c => c.from.name === me) || null;
       if (LOBBY.outgoing) waiting(LOBBY.outgoing); break;
     case 'online': LOBBY.online = m.list; LOBBY.games = m.games || []; LOBBY.playing = (m.list.find(p => p.name === me) || {}).playing || null; break;
-    case 'challenge': LOBBY.incoming = LOBBY.incoming.filter(c => c.id !== m.c.id).concat(m.c); play('notify'); bus.emit('challenge-in', m.c); break;
+    case 'challenge': LOBBY.incoming = LOBBY.incoming.filter(c => c.id !== m.c.id).concat(m.c); play('challenge'); bus.emit('challenge-in', m.c); break;
     case 'sent': LOBBY.outgoing = m.c; waiting(m.c); break;
-    case 'declined': if (LOBBY.outgoing && LOBBY.outgoing.id === m.id) { LOBBY.outgoing = null; waiting(null, `${m.by} declined the challenge.`, DECLINE[m.reason] || DECLINE.generic); } break;
+    case 'declined': if (LOBBY.outgoing && LOBBY.outgoing.id === m.id) { play('notify'); LOBBY.outgoing = null; waiting(null, `${m.by} declined the challenge.`, DECLINE[m.reason] || DECLINE.generic); } break;
     case 'gone':
       LOBBY.incoming = LOBBY.incoming.filter(c => c.id !== m.id);
       if (LOBBY.outgoing && LOBBY.outgoing.id === m.id) { const c = LOBBY.outgoing; LOBBY.outgoing = null;

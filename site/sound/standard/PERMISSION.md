@@ -11,6 +11,6 @@ subject "Permission Granted to Use Lichess Sound Effects":
 
 Screenshot: permission-email.png (keep the original email too).
 
-Files from https://github.com/lichess-org/lila/tree/master/public/sound/standard (Move, Capture,
-GenericNotify, LowTime, Error). Victory, Defeat and Draw are copies of GenericNotify, as on Lichess.
+Files from https://github.com/lichess-org/lila/tree/master/public/sound/standard: Move, Capture, GenericNotify,
+LowTime, Error, Victory, Defeat, Draw, NewChallenge, NewPM, Confirmation, Check (copied 20 Dec 2026).
 This permission covers hypechess only; these files are not licensed under the site's AGPL.

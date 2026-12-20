@@ -18,6 +18,9 @@ export async function render(root, id) {
   cleanup(); alive = true; await (ME.ready || loadMe());
   let G = null, ch = new Chess(), me = null, over = false, lastMv = null, rtt = 120, retry = 0, chatLines = [], free = false;
   const plies = () => ui.list.length;
+  // every move we send must come back from the server; if it doesn't within 2 s, ask for the real game state
+  let waitFor = 0, waitT = 0;
+  const expect = n => { waitFor = n; clearTimeout(waitT); waitT = setTimeout(() => { if (alive && waitFor === n) send({ t: 'sync' }); }, 2000); };
   const ui = Round(root, { chat: true, onLive: () => sync() });
   const cg = ui.cg, clock = ui.clock;
   ui.notice('Connecting…');
@@ -102,7 +105,7 @@ export async function render(root, id) {
   let firstDeadline = 0, offset = 0; const serverNow = () => Date.now() + offset;
   function onMsg(m) {
     if (m.t === 'state') {
-      G = m; me = m.you === 'w' || m.you === 'b' ? m.you : null; over = m.status === 'over';
+      waitFor = 0; G = m; me = m.you === 'w' || m.you === 'b' ? m.you : null; over = m.status === 'over';
       ch = new Chess(); const list = []; lastMv = null;
       m.moves.forEach((u, i) => { let mv; if (u.endsWith('!')) { mv = freeMove(ch, u.slice(0, -1), i % 2 ? 'w' : 'b'); if (mv) mv.san = u.slice(0, 2) + '-' + u.slice(2, 4) + '!'; } else mv = ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); if (!mv) return; lastMv = mv; list.push({ san: mv.san, fen: ch.fen(), last: [mv.from, mv.to] }); });
       ui.orient(bottom()); ui.players(player(top()), player(bottom()));
@@ -120,6 +123,7 @@ export async function render(root, id) {
       G.offers = m.offers || G.offers; G.started = m.started;
       if (m.firstLeft != null) firstDeadline = now() + m.firstLeft;
       if (m.free) G.free = true;
+      if (m.ply === waitFor) waitFor = 0;
       if (m.ply === plies()) { /* our own move coming back */ setClocks(m.clocks); controls(); offers(); return; }
       let mv = null;
       if (m.free) { mv = freeMove(ch, m.uci.slice(0, -1), ch.turn() === 'w' ? 'b' : 'w'); if (mv) { mv.san = m.san; if (m.fen && ch.fen() !== m.fen) ch.load(m.fen, { skipValidation: true }); } }
@@ -131,11 +135,11 @@ export async function render(root, id) {
       if (isPlayer() && ((m.offers.draw === op && before.draw !== op) || (m.offers.takeback === op && before.takeback !== op) || (m.offers.rematch === op && before.rematch !== op))) play('notify');
       controls(); offers(); after();
     } else if (m.t === 'crowd') { G.here = m.here; G.gone = m.gone; ui.players(player(top()), player(bottom())); meta(); offers(); }
-    else if (m.t === 'chat') { chatLines.push(m.line); drawChat(); }
+    else if (m.t === 'chat') { chatLines.push(m.line); drawChat(); if (m.line.by !== me) play('chat'); }
     else if (m.t === 'chat-slow') { toast('Slow down a little.', 'bad'); }
     else if (m.t === 'end') { over = true; G.status = 'over'; G.winner = m.winner; G.reason = m.reason; setClocks(m.clocks, false); showEnd(true); }
-    else if (m.t === 'rematch') { if (isPlayer()) go('/play/live/' + m.id); else ui.after(h('a', { class: 'button', href: '/play/live/' + m.id }, 'Watch the rematch')); }
-    else if (m.t === 'pong') { rtt = Math.min(2000, Date.now() - m.at); }
+    else if (m.t === 'rematch') { if (isPlayer()) { play('start'); go('/play/live/' + m.id); } else ui.after(h('a', { class: 'button', href: '/play/live/' + m.id }, 'Watch the rematch')); }
+    else if (m.t === 'pong') { rtt = Math.min(2000, Date.now() - m.at); if (m.ply != null && m.ply !== plies() && !waitFor) send({ t: 'sync' }); } // out of step: fetch the real game
   }
   function showEnd(fresh) {
     clock.stop(); cg.set({ movable: { color: undefined, dests: new Map() } }); cg.cancelPremove();
@@ -148,7 +152,7 @@ export async function render(root, id) {
     if (free) { // founder: any piece anywhere; the server replays it the same way
       const mv = freeMove(ch, o + d, me === 'w' ? 'b' : 'w'); if (!mv) return sync();
       mv.san = o + '-' + d + '!'; lastMv = mv; G.free = true; ui.push(mv.san, ch.fen(), [o, d]);
-      send({ t: 'move', uci: o + d, free: true, ply: plies() - 1, lag: Math.round(rtt / 2) });
+      send({ t: 'move', uci: o + d, free: true, ply: plies() - 1, lag: Math.round(rtt / 2) }); expect(plies());
       if (G.started) { clock.stop(); clock.start('op'); }
       sync(); moveSound(mv); controls(); offers(); return;
     }
@@ -157,7 +161,7 @@ export async function render(root, id) {
     let mv = null; try { mv = ch.move({ from: o, to: d, promotion: promo }); } catch (e) {}
     if (!mv) return sync();
     lastMv = mv; ui.push(mv.san, ch.fen(), [mv.from, mv.to]);
-    send({ t: 'move', uci: mv.from + mv.to + (mv.promotion || ''), ply: plies() - 1, lag: Math.round(rtt / 2) });
+    send({ t: 'move', uci: mv.from + mv.to + (mv.promotion || ''), ply: plies() - 1, lag: Math.round(rtt / 2) }); expect(plies());
     if (G.started) { clock.stop(); clock.start('op'); }
     sync(); moveSound(mv); controls();
   }

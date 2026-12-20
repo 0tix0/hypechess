@@ -1,6 +1,9 @@
-// hypechess — low-latency sounds (WebAudio) Hypechess's own synthesised sounds (tools/make-sounds.py) (AGPL-3.0-or-later)
+// hypechess — low-latency sounds (WebAudio) (AGPL-3.0-or-later; the Lichess standard set is used with Lichess's permission)
 import { prefs } from './util.js';
-const NAMES = { move: 'Move', capture: 'Capture', low: 'LowTime', notify: 'GenericNotify', start: 'GenericNotify', win: 'Victory', loss: 'Defeat', draw: 'Draw', error: 'Error' };
+const NAMES = { move: 'Move', capture: 'Capture', low: 'LowTime', notify: 'GenericNotify', start: 'GenericNotify', win: 'Victory', loss: 'Defeat', draw: 'Draw', error: 'Error',
+  challenge: 'NewChallenge', chat: 'NewPM', confirm: 'Confirmation' };
+// sounds a set may not have (challenges, chat, confirmations) come from the Lichess standard set, as on Lichess
+const EXTRA = new Set(['challenge', 'chat', 'confirm']);
 let ctx = null; let buf = {}; let loading = null;
 // sound sets: Lichess standard (default, used with Lichess's permission: site/sound/standard/PERMISSION.md),
 // Hypechess's own, or one of Lichess's free sets (AGPL, by Enigmahack)
@@ -13,7 +16,7 @@ function init() {
   if (ctx) return loading;
   try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
   loading = Promise.all(Object.entries(NAMES).map(async ([k, f]) => {
-    try { const r = await fetch(dir() + f + '.mp3?v=2'); buf[k] = await ctx.decodeAudioData(await r.arrayBuffer()); } catch (e) {}
+    try { const r = await fetch((EXTRA.has(k) ? '/sound/standard/' : dir()) + f + '.mp3?v=3'); buf[k] = await ctx.decodeAudioData(await r.arrayBuffer()); } catch (e) {}
   }));
   return loading;
 }

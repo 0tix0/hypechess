@@ -187,14 +187,15 @@ export class PvpRoom extends DurableObject {
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     const a = ws.deserializeAttachment() || {}; if (!(await this.load())) return;
     const s = this.s, me = a.role;
-    if (m.t === 'ping') return send(ws, { t: 'pong', at: m.at, clocks: this.clocks() });
+    if (m.t === 'ping') return send(ws, { t: 'pong', at: m.at, clocks: this.clocks(), ply: s.moves.length });
+    if (m.t === 'sync') return send(ws, this.pub(a.role === 'w' || a.role === 'b' ? a.role : null, a.founder));
     if (me !== 'w' && me !== 'b') return; // spectators only listen
     const op = other(me), playing = s.status === 'playing';
     switch (m.t) {
       case 'move': {
         if (!playing || this.turn() !== me || m.ply !== s.moves.length) return send(ws, this.pub(me, a.founder));
         const u = String(m.uci || '').slice(0, 5), free = !!m.free; let mv = null;
-        if (free) { if (!a.founder) return; mv = freeMove(this.ch, u, op); if (mv) mv.san = u.slice(0, 2) + '-' + u.slice(2, 4) + '!'; }
+        if (free) { if (!a.founder) return send(ws, this.pub(me, false)); mv = freeMove(this.ch, u, op); if (mv) mv.san = u.slice(0, 2) + '-' + u.slice(2, 4) + '!'; }
         else { try { mv = this.ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); } catch (e) {} }
         if (!mv) { this.rebuild(); return send(ws, this.pub(me, a.founder)); }
         const t = Date.now();
