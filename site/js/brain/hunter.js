@@ -118,9 +118,9 @@ export function steerBook(ch, book, P) {
 // one line for the end of the game: what the bot did to you
 export function huntSummary(whys, hasPersona) {
   const traps = whys.filter(w => w.startsWith('trap')).length, steer = whys.filter(w => w.startsWith('opening')).length;
-  if (!traps && !steer) return hasPersona ? '' : 'Tip: build your profile on the Clone page and the bots will aim at your own weak spots.';
+  if (!traps && !steer) return '';
   const parts = []; if (steer) parts.push(`steered into ${steer === 1 ? 'an opening' : steer + ' opening moves'} you score badly in`); if (traps) parts.push(`set ${traps} trap${traps > 1 ? 's' : ''} aimed at how you play`);
-  return 'This bot ' + parts.join(' and ') + '.' + (hasPersona ? '' : ' (Using a typical player model: build your profile on the Clone page to make it personal.)');
+  return 'Bot ' + parts.join(' and ') + '.';
 }
 
 // ---------- human-level bots (Beginner .. Expert) ----------

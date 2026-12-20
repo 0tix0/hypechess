@@ -80,7 +80,10 @@ export class Live {
     play('start');
     if (this.ch.turn() === this.me) this.clock.start('me'); else this.oppMove();
   }
+  // isPast(): the player is looking at an older move, so leave the board alone until they come back
+  resync() { this.sync(this.lastMv); }
   sync(mv) {
+    this.lastMv = mv; if (this.isPast && this.isPast()) return;
     this.cg.set({ fen: this.ch.fen(), turnColor: col(this.ch.turn()), lastMove: mv ? [mv.from, mv.to] : undefined, check: this.ch.inCheck() ? col(this.ch.turn()) : false,
       movable: { color: col(this.me), dests: this.ch.turn() === this.me ? dests(this.ch) : new Map() } });
   }

@@ -1,7 +1,8 @@
 // hypechess — Play: quick pairing lobby and bot games (AGPL-3.0-or-later)
 import { TCS } from '../shared/config.js';
 import { h, fx, kv, prefs, rnd, toast, now, go } from '../util.js';
-import { makeBoard, Clock, Live } from '../board.js';
+import { Live } from '../board.js';
+import { Round, confirmBtn, resultText, winnerOf, reasonWord } from '../round.js';
 import { Chess, START, mating } from '../chesslib.js';
 import { analyse } from '../chesslib.js';
 import { Eng, analyseGame } from '../engine.js';
@@ -116,51 +117,46 @@ export async function game(root, poolId = '30', botR = '1200', colour) {
   cleanup();
   const P = poolOf(poolId), R = Math.max(400, Math.min(3000, +botR || 1200));
   const me = colour === 'w' || colour === 'b' ? colour : (prefs.get('colour', 'r') === 'r' ? rnd(['w', 'b']) : prefs.get('colour', 'r'));
-  const boardEl = h('div', { class: 'cg-board-el' });
-  const opRow = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, h('b', null, botName(R))), h('span', { class: 'clock', role: 'timer' }, '—'));
-  const meRow = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, h('b', null, meName())), h('span', { class: 'clock', role: 'timer' }, '—'));
-  const moves = h('div', { class: 'moves', 'aria-label': 'Moves' });
-  const status = h('p', { class: 'fb', 'aria-live': 'polite' });
-  const ctl = h('div', { class: 'row' });
-  const post = h('div', { class: 'postgame' });
-  const side = h('div', { class: 'box side' }, h('h2', null, `${P.label} · ${P.pool}`), h('p', { class: 'muted small' }, `vs Bot ${R} · casual`), moves, status, ctl, post);
-  root.replaceChildren(h('div', { class: 'play-grid' }, h('div', null, opRow, h('div', { class: 'board-wrap' }, boardEl), meRow), side));
-  const cg = makeBoard(boardEl);
-  const clock = new Clock(meRow.querySelector('.clock'), opRow.querySelector('.clock'));
+  const ui = Round(root, { orientation: me, onLive: () => live && live.resync && live.resync() });
+  const cg = ui.cg, clock = ui.clock; ui.orient(me);
+  const meP = { name: meName() }, botP = { name: botName(R) };
+  ui.players({ ...botP, bot: true }, meP);
+  ui.meta({ tc: P.label, kind: P.pool.charAt(0).toUpperCase() + P.pool.slice(1), mode: 'Casual', white: me === 'w' ? meP : botP, black: me === 'w' ? botP : meP });
+  const post = ui.post;
   Eng.init();
   let persona = null; loadPersona(ME.user && ME.user.chesscom || S.user).then(p => { persona = p; }); Maia.load().catch(() => {});
   const myR = () => (ME.user && ME.user.ratings && ME.user.ratings[POOL[P.base]] ? ME.user.ratings[POOL[P.base]].r : 1500);
   const bot = makeBot(R, P.base, () => ({ persona, elo: persona ? persona.elo : myR(), left: clock.left('me') }));
   const drawMoves = gm => {
-    const hist = gm.ch.history(); moves.replaceChildren();
-    for (let i = 0; i < hist.length; i += 2) moves.append(h('span', { class: 'mn' }, i / 2 + 1), h('span', { class: 'mv' }, hist[i]), h('span', { class: 'mv' }, hist[i + 1] || ''));
-    moves.scrollTop = moves.scrollHeight;
+    const hist = gm.ch.history({ verbose: true }), m = hist.at(-1);
+    if (m && hist.length === ui.list.length + 1) return ui.push(m.san, gm.ch.fen(), [m.from, m.to]);
+    if (hist.length === ui.list.length) return;
+    const c = new Chess(); ui.reset(c.fen(), hist.map(x => { c.move(x.san); return { san: x.san, fen: c.fen(), last: [x.from, x.to] }; }));
   };
   const start = Date.now();
   live = new Live({ cg, clock, fen: START, me, myTime: P.base, opTime: P.base,
     pick: ch => bot.pick(ch, clock.left('op')), delay: ch => bot.delay(ch, clock.left('op')),
-    onMove: gm => { drawMoves(gm); ctl.replaceChildren(resignBtn()); if (!gm.over) status.textContent = (gm.ch.turn() === me) ? 'Your move.' : 'Bot to move.'; },
-    onEnd: (res, why, gm, kind) => finished(res, why, gm, kind) });
+    onMove: gm => { drawMoves(gm); if (!gm.over) ui.controls(resignBtn()); },
+    onEnd: (res, why, gm, kind) => finished(res, why, gm, kind), isPast: () => !ui.live });
+  ui.reset(START, []);
   const resignBtn = () => {
     const mine = live.log.filter(l => l.by === 'me').length;
-    return mine < 1 ? h('button', { class: 'button button-empty', onclick: () => live.finish('abort', 'Game aborted.') }, 'Abort')
-      : h('button', { class: 'button button-empty', onclick: () => live.finish('loss', 'You resigned.', 'resign') }, 'Resign');
+    return mine < 1 ? confirmBtn('x', 'Abort game', () => live.finish('abort', 'Game aborted.'))
+      : confirmBtn('flag', 'Resign', () => live.finish('loss', 'You resigned.', 'resign'));
   };
-  ctl.replaceChildren(resignBtn());
-  status.textContent = me === 'w' ? 'Your move.' : 'Bot to move.';
+  ui.controls(resignBtn());
   live.begin();
   // abort if the player never makes a first move
   abortTimer = setTimeout(() => { if (live && !live.over && !live.log.some(l => l.by === 'me')) live.finish('abort', 'Aborted: no first move in 15 seconds.'); }, 15000 + (me === 'b' ? 3000 : 0));
 
   async function finished(res, why, gm, kind) {
     clearTimeout(abortTimer);
-    const head = { win: 'You won', loss: 'You lost', draw: 'Draw', abort: 'Aborted' }[res];
-    status.className = 'fb ' + (res === 'win' ? 'good' : res === 'loss' ? 'bad' : '');
-    status.textContent = res === 'abort' ? why : `${head}. ${why}`;
+    const [score, line] = resultText(winnerOf(res, me), res === 'abort' ? '' : reasonWord(kind === 'resign' ? (me === 'w' ? 'White resigned' : 'Black resigned') : why));
+    ui.result(score, line); ui.controls();
     if (res !== 'abort') { const hs = huntSummary(bot.whys, !!persona); if (hs) post.append(h('p', { class: 'muted small' }, hs)); }
-    ctl.replaceChildren(
+    ui.after(
       h('button', { class: 'button', onclick: () => game2(me === 'w' ? 'b' : 'w') }, 'Rematch'),
-      h('a', { class: 'button button-empty', href: '/play' }, 'New game'));
+      h('a', { class: 'button button-empty', href: '/play' }, 'New opponent'));
     if (res === 'abort') return;
     const hist = gm.ch.history({ verbose: true });
     const g = { id: 'bot:' + start, site: 'bot', c: me, tc: String(P.base), san: hist.map(m => m.san), clk: hist.map((m, i) => gm.log[i] ? +gm.log[i].left.toFixed(2) : null),
