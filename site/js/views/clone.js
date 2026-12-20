@@ -1,15 +1,15 @@
 // hypechess — Play the clone: a bot that plays like one specific person (AGPL-3.0-or-later)
-// The persona (their openings, speed, style, mistakes) is built from their real games by brain/persona.js
-// and stored in this browser; the moves come from brain/clone.js. Nothing here is Stockfish.
+// The persona (their openings, level at each clock, speed) is built from their last 12 months of games by
+// brain/persona5.js and stored in this browser; the moves come from brain/clone5.js. Nothing here is Stockfish.
 import { h, fx, fint, toast, rnd, prefs, kv } from '../util.js';
 import { S, ccSync } from '../data.js';
 import { START } from '../chesslib.js';
 import { makeBoard, Clock, Live } from '../board.js';
 import { ME, POOL } from '../account.js';
-import { Maia, BUCKET_NAMES } from '../brain/maia.js';
-import { loadPersona, speedCounts, trimForBuild, MIN_GAMES, SPEEDS } from '../brain/persona.js';
-import { ClonePlayer } from '../brain/clone.js';
-import { TRAITS } from '../brain/features.js';
+import { Maia } from '../brain/maia.js';
+import { speedCounts, trimForBuild, MIN_GAMES, SPEEDS } from '../brain/persona.js';
+import { loadPersona5 as loadPersona } from '../brain/persona5.js';
+import { ClonePlayer5 } from '../brain/clone5.js';
 
 let game = null;
 const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]);
@@ -21,7 +21,7 @@ function gamesOf(name) {
   if (!dl.has(k)) {
     const st = { f: 0, n: 0, subs: new Set() };
     st.p = (S.user && k === S.user.toLowerCase() && S.games.length ? Promise.resolve(S.games)
-      : ccSync(name, (t, f, n) => { st.f = f; st.n = n; for (const s of st.subs) s(st); }))
+      : ccSync(name, (t, f, n) => { st.f = f; st.n = n; for (const s of st.subs) s(st); }, { months: 13 }))
       .catch(e => { dl.delete(k); throw e; });
     dl.set(k, st);
   }
@@ -63,23 +63,17 @@ const short = t => t.replace(/\s*[:(].*$/, '').replace(/…$/, '');
 const CLOCKS = { bullet: ['15', '30', '60', '60+1', '120+1'], blitz: ['180', '180+2', '300', '300+3'], rapid: ['600', '600+5', '900+10'] };
 const clockName = tc => { const [b, i] = tc.split('+').map(Number); const m = b >= 60 ? `${b / 60} min` : `${b} sec`; return i ? `${b / 60}+${i}` : m; };
 const SPEED_NAME = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid' };
-// plain-language summary of a persona
+// plain-language summary of a persona: the real player's habits, then how well the clone matches them
 function card(P) {
-  const fw = top(P.firsts.w), fb = top(P.firsts.b), tw = fw.reduce((s, x) => s + x[1], 0), tb = fb.reduce((s, x) => s + x[1], 0);
-  const pct = (x, t) => `${x[0]} ${Math.round(100 * x[1] / t)}%`;
-  const traits = P.style.map((w, i) => [i, w]).filter(([, w]) => Math.abs(w) >= 0.15).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 4)
-    .map(([i, w]) => TRAITS[i][w > 0 ? 0 : 1] + (Math.abs(w) > 0.4 ? ' (a lot)' : ''));
-  const errs = P.err.mult.map((m, b) => P.err.n[b] >= 15 ? `${BUCKET_NAMES[b]}: ${m >= 1 ? fx(m, 1) + '× as many' : fx(1 / m, 1) + '× fewer'}` : null).filter(Boolean);
-  const c = P.check;
+  const st = P.stats, fw = top(st.firsts.w), fb = top(st.firsts.b), tw = fw.reduce((s, x) => s + x[1], 0), tb = fb.reduce((s, x) => s + x[1], 0);
+  const pct = (x, t) => `${x[0]} ${Math.round(100 * x[1] / t)}%`, c = P.check, sec = v => v == null ? '—' : fx(v, 1) + 's';
   return h('div', { class: 'clone-card' },
-    h('h3', null, P.name, h('span', { class: 'muted' }, ` · ${SPEED_NAME[P.cls] || 'Bullet'} ~${P.rating} · ${fint(P.games)} games`)),
+    h('h3', null, P.name, h('span', { class: 'muted' }, ` · ${SPEED_NAME[P.cls] || 'Bullet'} ~${P.rating} · their last ${fint(P.games)} games`)),
     h('p', null, h('b', null, 'As White: '), fw.slice(0, 3).map(x => pct(x, tw)).join(', ') || '—'),
     h('p', null, h('b', null, 'As Black: '), fb.slice(0, 3).map(x => pct(x, tb)).join(', ') || '—'),
-    h('p', null, h('b', null, 'Speed: '), `opening ${fx(P.stats.open ?? 0, 2)}s a move, middlegame ${fx(P.stats.mid ?? 0, 2)}s, scramble ${fx(P.stats.low ?? 0, 2)}s · premoves ${Math.round(P.stats.premove * 100)}%`),
-    h('p', null, h('b', null, 'Style vs typical players at their level: '), traits.join(', ') || 'very close to typical'),
-    h('p', null, h('b', null, 'Mistakes vs typical: '), errs.join(' · ') || 'not enough data'),
-    h('p', null, h('b', null, 'Results: '), `wins ${Math.round(100 * P.stats.wins / P.games)}% · flags opponents in ${Math.round(100 * P.stats.flagWins / P.games)}% · gets flagged in ${Math.round(100 * P.stats.flagLosses / P.games)}%`),
-    h('p', { class: 'muted small' }, `Accuracy test on their ${c.positions} newest positions (games the clone never saw): the clone's top guess is their exact move ${Math.round(c.clone * 100)}% of the time, and it's in its top 3 ${Math.round(c.top3Clone * 100)}% (a plain human model at their rating: ${Math.round(c.maia * 100)}% / ${Math.round(c.top3Maia * 100)}%)${c.open ? `; openings ${Math.round(c.open[2] * 100)}%, middlegames ${Math.round(c.mid[2] * 100)}%` : ''}. It gives their real moves ${Math.round(100 * (Math.exp(c.llClone - c.llMaia) - 1))}% more probability on average. ${fint(Object.keys(P.tree).length)} opening positions memorised.`));
+    h('p', null, h('b', null, 'Speed: '), `opening ${sec(st.open)} a move, middlegame ${sec(st.mid)}, low clock ${sec(st.low)} · premoves ${Math.round(st.premove * 100)}%`),
+    h('p', null, h('b', null, 'Results: '), `wins ${Math.round(100 * st.won / st.games)}% · flags opponents in ${Math.round(100 * st.flagWins / st.games)}% · gets flagged in ${Math.round(100 * st.flagLosses / st.games)}%`),
+    c && c.positions ? h('p', { class: 'muted small' }, `Accuracy test on ${fint(c.positions)} positions from their newest games (the clone was built without them): the clone's first choice is their exact move ${Math.round(c.cloneTop1)}% of the time (a plain human model at their rating: ${Math.round(c.maiaTop1)}%)${c.openingTop1 != null ? `, ${Math.round(c.openingTop1)}% in the opening` : ''}.`) : null);
 }
 
 export async function render(root, preset) {
@@ -186,20 +180,22 @@ export async function render(root, preset) {
   function show(p) {
     P = p; setBar(1); msg.textContent = ''; setTimeout(() => { if (P === p) bar.hidden = true; }, 500);
     cardBox.replaceChildren(card(P)); rebuild.hidden = false; go.disabled = false;
+    // start on the clock they play now
+    if (P.tc && [...tc.options].some(o => o.value === P.tc && !o.disabled)) tc.value = P.tc;
   }
   go.onclick = () => {
     if (!P) return; if (game) game.kill();
     const me = color.value === 'r' ? rnd(['w', 'b']) : color.value, [T, inc] = tc.value.split('+').map(Number);
     const pool = POOL[T];
-    const myR = ME.user && ME.user.ratings && pool && ME.user.ratings[pool] ? ME.user.ratings[pool].r : P.elo;
-    const bot = new ClonePlayer(P);
+    const myR = ME.user && ME.user.ratings && pool && ME.user.ratings[pool] ? ME.user.ratings[pool].r : P.rating;
+    const bot = new ClonePlayer5(P);
     topRow.querySelector('.who').textContent = `${P.name} (clone)`; fb.className = 'fb'; fb.textContent = 'Go.'; status.textContent = '';
     game = new Live({ cg, clock, fen: START, me, myTime: T, opTime: T, inc: inc || 0,
-      pick: async ch => { const r = await bot.pick(ch, { left: clock.left('op'), oppLeft: clock.left('me'), base: T, oppElo: myR }); status.textContent = r.why.startsWith('book') ? `Book: ${r.why.slice(6)}.` : ''; return r.move; },
+      pick: async ch => { const r = await bot.pick(ch, { left: clock.left('op'), oppLeft: clock.left('me'), base: T, inc: inc || 0, oppElo: myR }); status.textContent = r.why === 'their repertoire' ? `From ${P.name}'s own games.` : ''; return r.move; },
       delay: () => bot.last ? bot.last.ms : 300,
       onEnd: (res, why) => {
         fb.className = 'fb ' + (res === 'win' ? 'good' : res === 'loss' ? 'bad' : ''); fb.textContent = { win: 'You beat the clone. ', draw: 'Draw. ', loss: 'The clone won. ' }[res] + why;
-        const s = bot.stats; status.textContent = `The clone played ${s.book} moves from ${P.name}'s own opening choices and ${s.human} in their style${s.errorsTilted ? `, with their clock-pressure mistake rate applied ${s.errorsTilted} times` : ''}.`;
+        const s = bot.stats; status.textContent = `The clone played ${s.book} moves from ${P.name}'s own games and ${s.human} the way they play at that clock.`;
         go.textContent = 'Rematch'; } });
     game.begin();
   };

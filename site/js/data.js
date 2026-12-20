@@ -98,15 +98,18 @@ export async function ccProfile(user) {
 // onProgress(text, fraction 0..1, gamesSoFar)
 // one download per player at a time: the Analysis page and the Clone page asking for the same player share it
 const SYNCS = new Map();
-export function ccSync(user, onProgress = () => {}) {
-  const me = user.toLowerCase(); let run = SYNCS.get(me);
-  if (!run) { run = { subs: new Set() }; run.p = ccSyncRun(user, (...a) => { for (const f of run.subs) f(...a); }).finally(() => SYNCS.delete(me)); SYNCS.set(me, run); }
+// months: only the newest N monthly archives (the clone reads the last 12 months only; for players with a long
+// history, e.g. 15 years of archives, downloading everything would be slow and trip chess.com's crawl limit)
+export function ccSync(user, onProgress = () => {}, { months = 0 } = {}) {
+  const me = user.toLowerCase(), k = me + (months ? ':' + months : ''); let run = SYNCS.get(k);
+  if (!run) { run = { subs: new Set() }; run.p = ccSyncRun(user, (...a) => { for (const f of run.subs) f(...a); }, months).finally(() => SYNCS.delete(k)); SYNCS.set(k, run); }
   run.subs.add(onProgress); run.p.finally(() => run.subs.delete(onProgress)).catch(() => {});
   return run.p;
 }
-async function ccSyncRun(user, onProgress) {
+async function ccSyncRun(user, onProgress, months = 0) {
   const me = user.toLowerCase();
-  const arch = (await ccFetch(`https://api.chess.com/pub/player/${encodeURIComponent(me)}/games/archives`)).archives || [];
+  let arch = (await ccFetch(`https://api.chess.com/pub/player/${encodeURIComponent(me)}/games/archives`)).archives || [];
+  if (months) arch = arch.slice(-months);
   const out = new Array(arch.length); let done = 0, games = 0, next = 0;
   const one = async i => {
     const url = arch[i], mkey = 'ccm:' + me + ':' + url.split('/games/')[1];
@@ -121,7 +124,8 @@ async function ccSyncRun(user, onProgress) {
     onProgress(`${games.toLocaleString()} games`, done / (arch.length || 1), games);
   };
   const worker = async () => { while (next < arch.length) await one(next++); };
-  await Promise.all([worker(), worker()]); // two at a time: three in a row sometimes trips chess.com's crawl limit
+  // two at a time (one for a short recent window): more in a row sometimes trips chess.com's crawl limit
+  await Promise.all(months && months <= 13 ? [worker()] : [worker(), worker()]);
   const all = out.flat(); all.sort((a, b) => a.end - b.end);
   return all;
 }

@@ -1,0 +1,189 @@
+// hypechess — clone v5: building a clone of one player from their games (AGPL-3.0-or-later)
+//
+// Four parts, each learned from the player's own games at this speed and each checked on their newest games,
+// which the clone never sees while it is built:
+//  1. Openings and habits (book5.js): their repertoire, their own rate of trying something new, their habits
+//     when the opponent leaves their book.
+//  2. Their level at each clock: Maia (a human-move model) is asked to play as a player of rating X with
+//     randomness τ, with X and τ fitted separately for plenty of time / tight / scramble / last seconds — players
+//     are often far weaker in a scramble than with time on the clock.
+//  3. Their speed (time5.js): premoves, think times and rhythm, by clock.
+//  4. The honest check: how often the clone picks their real move, how often it plays something they never
+//     play, and how close its timing is, on their newest games.
+// Hand-made "style" nudges and the old mistake multiplier are gone: measured on real players they made the
+// clone LESS like the person (see the test bench in the repo's history).
+import { Chess } from '../chesslib.js';
+import { tick as pageTick, kv } from '../util.js';
+import { MaiaOne, softmax, uciOf } from './maia.js';
+import * as B5 from './book5.js';
+import { fitTime } from './time5.js';
+import { speedOf } from './persona.js';
+
+const IN_WORKER = typeof document === 'undefined';
+const tick = IN_WORKER ? () => null : pageTick;
+export const PERSONA5 = 5;
+export const MAX_GAMES = 4000, MAX_AGE = 365 * 86400, MIN_GAMES = 20;
+const usable = g => !g.init && g.san && g.san.length >= 8 && !String(g.tc).includes('/');
+// mix in the slip share: e of the time, any legal move
+export const withSlips = (p, e) => e ? p.map(x => (1 - e) * x + e / p.length) : p;
+export const bucketOf = (left, base) => { const f = left / base; return f > 0.5 ? 0 : f > 0.2 ? 1 : f > 0.05 ? 2 : 3; };
+function rng(s) { return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const pickN = (a, n, r) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
+
+// the games a clone reads: this speed (newest 4,000, at most a year old) and their other speeds of the same year
+export function gamesFor(games, cls) {
+  const ok = games.filter(usable).sort((a, b) => a.end - b.end), newest = ok.length ? ok.at(-1).end : 0;
+  const recent = ok.filter(g => newest - g.end <= MAX_AGE);
+  const mine = recent.filter(g => speedOf(g) === cls).slice(-MAX_GAMES), from = mine.length ? mine[0].end : 0;
+  return { mine, hist: recent.filter(g => speedOf(g) === cls ? g.end >= from : true) };
+}
+
+// moments (own moves) of games, from move text and clocks only: no board needed
+export function momentsOf(games, tree) {
+  const out = [];
+  for (const g of games) {
+    const base = +String(g.tc).split('+')[0], inc = +String(g.tc).split('+')[1] || 0, mine = g.c === 'w' ? 0 : 1, line = B5.lineOf(g);
+    const clk = [base, base]; let prev = null, prev2 = null, opPrev = null;
+    for (let i = 0; i < g.san.length; i++) {
+      const side = i % 2, c = g.clk[i], s = g.san[i], spent = c == null ? null : Math.max(0, clk[side] - c + (i > 1 ? inc : 0));
+      if (side === mine) {
+        const ls = i ? g.san[i - 1] : '', dest = x => (x.replace(/[+#]$/, '').replace(/=[QRBN]$/, '').match(/[a-h][1-8]$/) || [''])[0];
+        let book = false; if (i < line.keys.length && tree) { const n = tree[line.keys[i]], e = n && n[line.ucis[i]]; book = !!(e && e[1] >= 3); }
+        if (spent != null && i >= 2) out.push({ clk: clk[side], opp: clk[1 - side], base, ply: i, prev, prev2, opPrev, inCheck: /[+#]$/.test(ls),
+          recap: s.includes('x') && ls.includes('x') && dest(s) === dest(ls), capture: s.includes('x'), check: /[+#]$/.test(s), book, spent, end: g.end });
+        prev2 = prev; prev = spent;
+      } else opPrev = spent;
+      if (c != null) clk[side] = c;
+    }
+  }
+  return out;
+}
+
+// boards for sampled positions: each game replayed once
+function positionsOf(g) {
+  const out = [], ch = new Chess(), fens = [ch.fen()], mine = g.c === 'w' ? 0 : 1, base = +String(g.tc).split('+')[0], inc = +String(g.tc).split('+')[1] || 0, clk = [base, base];
+  for (let i = 0; i < g.san.length; i++) {
+    const side = i % 2, moves = side === mine ? ch.moves({ verbose: true }) : null;
+    let mv; try { mv = ch.move(g.san[i]); } catch (e) { break; }
+    if (side === mine) out.push({ g, ply: i, hist: fens.slice(-8), moves, ucis: moves.map(uciOf), sans: moves.map(m => m.san), after: moves.map(m => B5.posKey(m.after)), played: uciOf(mv),
+      key: B5.posKey(fens.at(-1)), clk: clk[side], base, self: g.r || 1500, oppo: g.or || g.r || 1500,
+      ctx: { op: i ? g.san[i - 1].replace(/[+#]/g, '') : '^', prev: i > 1 ? g.san[i - 2].replace(/[+#]/g, '') : '^', ply: i } });
+    fens.push(ch.fen()); const c = g.clk[i]; if (c != null) clk[side] = c; void inc;
+  }
+  return out;
+}
+
+export async function buildPersona5(name, games, onProgress = () => {}, { cls = 'bullet', M = MaiaOne } = {}) {
+  const { mine, hist } = gamesFor(games, cls);
+  if (mine.length < MIN_GAMES) throw new Error(`Only ${mine.length} ${cls} games found; need at least ${MIN_GAMES}.`);
+  const loading = M.load(); loading.catch(() => {});
+  const r = rng(mine.length * 7919 + mine.at(-1).end);
+  const tcs = {}; for (const g of mine) tcs[g.tc] = (tcs[g.tc] || 0) + 1;
+  // the time control they play NOW (players switch, e.g. from 1 min to 30 s): most common in their newest 300 games
+  const recent = {}; for (const g of mine.slice(-300)) recent[g.tc] = (recent[g.tc] || 0) + 1;
+  const tc = Object.entries(recent).sort((a, b) => b[1] - a[1])[0][0], who = { cls, tc };
+  const rating = mine.slice(-30).reduce((s, g) => s + (g.r || 1500), 0) / Math.min(30, mine.length) | 0;
+  // newest 12% of games: the honest check, never seen while fitting. Of the rest, the newest 10% choose the knobs.
+  const cut = Math.floor(mine.length * 0.88), fitMine = mine.slice(0, cut), check = mine.slice(cut), cutEnd = check.length ? check[0].end : Infinity;
+  const fitHist = hist.filter(g => g.end < cutEnd), vcut = fitMine[Math.floor(fitMine.length * 0.9)].end;
+  const before = fitHist.filter(g => g.end < vcut), val = fitMine.filter(g => g.end >= vcut);
+  onProgress('Reading their games…', 0.02); await tick();
+
+  // ---- 1. openings: raw counts for the knob search ----
+  const rawB = B5.collect(before, who), habitsB = B5.habitsOf(rawB), nuB = B5.noveltyRate(before.filter(g => speedOf(g) === cls));
+  await loading;
+
+  // ---- 2. their level at each clock (fit games, positions outside well-known book) ----
+  onProgress('Finding their level', 0.06); await tick();
+  const treeB = B5.weigh(rawB, 60);
+  // low-clock moments are rare, so the fit scans more games for them (the last seconds decide many bullet games)
+  const pool = [[], [], [], []], CAP = [200, 200, 300, 400];
+  for (const g of pickN(fitMine.slice(-1500), 900, r)) {
+    if (pool.every((a, b) => a.length >= CAP[b] * 3)) break;
+    for (const p of positionsOf(g)) { const n = treeB[p.key]; let A = 0; if (n) for (const e of Object.values(n)) A += e[1]; if (A < 3 && p.moves.length > 1) pool[bucketOf(p.clk, p.base)].push(p); }
+  }
+  const byB = pool.map((a, b) => pickN(a, CAP[b], r));
+  const cal = byB.flat(), TS = [0.7, 0.85, 1, 1.15, 1.3, 1.5, 1.75, 2];
+  const llAt = async (d, list) => { const out = await M.run(list.map(p => ({ hist: p.hist, self: p.self + d, oppo: p.oppo + d, moves: p.ucis }))); return out.map((o, i) => TS.map(T => Math.log(softmax(o.logits, T)[list[i].ucis.indexOf(list[i].played)] + 1e-9))); };
+  // coarse-to-fine over the rating offset, all clock levels at once (each level keeps its own best)
+  const tried = new Map(); let step = 0;
+  const probe = async d => { if (!tried.has(d)) { tried.set(d, await llAt(d, cal)); step++; onProgress(`Finding their level (${step})`, 0.06 + Math.min(0.3, 0.03 * step)); } return tried.get(d); };
+  for (const d of [-600, -300, 0, 300]) await probe(d);
+  // slips: in the last seconds people also play moves a human-move model finds very unlikely (a hung piece, a
+  // random shuffle to save time). e = share of such moves, fitted like the rest (likelihood on their own games).
+  const ES = [0, 0.01, 0.02, 0.04, 0.07, 0.11, 0.16];
+  // ok(d, t, e): optional limit — less time never makes a human play better (lower or equal rating, equal or more
+  // randomness, equal or more slips)
+  const bestFor = (b, ok = () => true) => {
+    let best = null; const ix = cal.map((p, i) => i).filter(i => bucketOf(cal[i].clk, cal[i].base) === b); if (!ix.length) return null;
+    for (const [d, rows] of tried) for (let t = 0; t < TS.length; t++) for (const e of ES) {
+      if (!ok(d, TS[t], e)) continue;
+      const s = ix.reduce((a, i) => a + Math.log((1 - e) * Math.exp(rows[i][t]) + e / cal[i].ucis.length), 0) / ix.length;
+      if (!best || s > best.ll) best = { d, t: TS[t], e, ll: s, n: ix.length };
+    }
+    return best;
+  };
+  for (let round = 0; round < 2; round++) { const ds = new Set(); for (let b = 0; b < 4; b++) { const x = bestFor(b); if (x) { const s = round ? 75 : 150; ds.add(x.d - s); ds.add(x.d + s); } } for (const d of ds) await probe(d); }
+  const level = [bestFor(0)];
+  for (let b = 1; b < 4; b++) {
+    const up = level[b - 1], x = bestFor(b, (d, t, e) => d <= up.d && t >= up.t && e >= up.e);
+    // too few positions at a clock level (or nothing fits the limit) → same as the level above
+    level[b] = x && x.n >= 40 ? x : { ...up, n: x ? x.n : 0 };
+  }
+  const elo = level.map(x => rating + x.d), temp = level.map(x => x.t);
+
+  // ---- 1b. opening knobs on their newer games (val), with Maia at their fitted level ----
+  onProgress('Learning their openings', 0.42); await tick();
+  const vpos = []; for (const g of val) for (const p of positionsOf(g)) if (p.ply < B5.BOOK_PLIES) vpos.push(p);
+  const vs = pickN(vpos, 1400, r), vout = await M.run(vs.map(p => { const b = bucketOf(p.clk, p.base); return { hist: p.hist, self: p.self + level[b].d, oppo: p.oppo + level[b].d, moves: p.ucis }; }), (d, n) => onProgress('Learning their openings', 0.42 + 0.18 * d / n));
+  vs.forEach((p, i) => { p.pm = softmax(vout[i].logits, temp[bucketOf(p.clk, p.base)]); p.hb = B5.habitScores(habitsB, p.sans, p.ctx); p.seenAfter = p.after.map(k => rawB.seen.has(k) ? 1 : 0); p.y = p.ucis.indexOf(p.played); });
+  const trees = Object.fromEntries([14, 30, 60, 120, 365].map(h => [h, B5.weigh(rawB, h)]));
+  const nllOf = k => { const t = trees[k.h]; let s = 0; for (const p of vs) { if (p.y < 0) continue; const node = t[p.key]; s -= Math.log(B5.openingDistFast(k, { pm: p.pm, hb: p.hb, seenAfter: p.seenAfter, known: p.ucis.map(u => node && node[u] || null) })[p.y] + 1e-9); } return s; };
+  const grid = { h: [14, 30, 60, 120, 365], alpha: [0.1, 0.3, 1, 3], a: [0, 0.3, 0.6, 1, 1.5, 2], b: [0, 0.5, 1, 1.5, 2.5] };
+  let knobs = { h: 60, alpha: 1, a: 0.6, b: 0.5, nu: nuB }; knobs.nll = nllOf(knobs);
+  for (let pass = 0; pass < 3; pass++) for (const [key, vals] of Object.entries(grid)) for (const v of vals) { const k = { ...knobs, [key]: v }; const n = nllOf(k); if (n < knobs.nll) knobs = { ...k, nll: n }; }
+  await tick();
+
+  // ---- 3. speed ----
+  onProgress('Learning their speed', 0.62); await tick();
+  const rawAll = B5.collect(hist, who), tree = B5.weigh(rawAll, knobs.h);
+  const fitMoments = momentsOf(fitMine.slice(-3000), B5.weigh(B5.collect(fitHist, who), knobs.h)), timeFit = fitTime(fitMoments);
+
+  // ---- 4. the honest check on the newest games (clone built WITHOUT them) ----
+  onProgress('Checking it against their newest games', 0.7); await tick();
+  const rawF = B5.collect(fitHist, who), Bf = { tree: B5.weigh(rawF, knobs.h), habits: B5.habitsOf(rawF), seen: rawF.seen, nu: B5.noveltyRate(fitHist.filter(g => speedOf(g) === cls)), ...knobs };
+  const cpos = pickN(check.flatMap(g => positionsOf(g)), 900, r);
+  const cout = await M.run(cpos.flatMap(p => { const b = bucketOf(p.clk, p.base); return [{ hist: p.hist, self: p.self, oppo: p.oppo, moves: p.ucis }, { hist: p.hist, self: p.self + level[b].d, oppo: p.oppo + level[b].d, moves: p.ucis }]; }), (d, n) => onProgress('Checking it against their newest games', 0.7 + 0.25 * d / n));
+  const c = { n: 0, maia1: 0, clone1: 0, maiaNll: 0, cloneNll: 0, openN: 0, open1: 0 };
+  cpos.forEach((p, i) => {
+    const y = p.ucis.indexOf(p.played); if (y < 0) return; const b = bucketOf(p.clk, p.base);
+    const p0 = softmax(cout[2 * i].logits); let p1 = softmax(cout[2 * i + 1].logits, temp[b]);
+    if (p.ply < B5.BOOK_PLIES) p1 = B5.openingDist(Bf, p.key, p.ucis, p.sans, p1, p.ctx, p.after).p;
+    p1 = withSlips(p1, level[b].e);
+    const am = a => a.indexOf(Math.max(...a));
+    c.n++; if (am(p0) === y) c.maia1++; if (am(p1) === y) c.clone1++; c.maiaNll -= Math.log(p0[y] + 1e-9); c.cloneNll -= Math.log(p1[y] + 1e-9);
+    if (p.ply < B5.BOOK_PLIES) { c.openN++; if (am(p1) === y) c.open1++; }
+  });
+  const pct = (a, n) => n ? +(100 * a / n).toFixed(1) : null;
+  const checkRes = { positions: c.n, maiaTop1: pct(c.maia1, c.n), cloneTop1: pct(c.clone1, c.n), openingTop1: pct(c.open1, c.openN), maiaNll: +(c.maiaNll / c.n).toFixed(3), cloneNll: +(c.cloneNll / c.n).toFixed(3) };
+
+  // the saved clone uses ALL their games
+  const nuAll = B5.noveltyRate(hist.filter(g => speedOf(g) === cls));
+  const book = { tree, habits: B5.habitsOf(rawAll), seen: knobs.b > 0 ? [...rawAll.seen] : [], nu: nuAll, alpha: knobs.alpha, a: knobs.a, b: knobs.b, h: knobs.h };
+  const time = fitTime(momentsOf(mine.slice(-3000), tree));
+  // a plain summary of the real player for the card (their real games, not the model)
+  const firsts = { w: {}, b: {} };
+  for (const g of mine.slice(-1500)) { const k = g.c === 'w' ? g.san[0] : g.san[0] + ' ' + g.san[1]; if (k && !k.includes('undefined')) firsts[g.c][k] = (firsts[g.c][k] || 0) + 1; }
+  const mo = momentsOf(mine.slice(-800), tree), med = a => { a = a.slice().sort((x, y) => x - y); return a.length ? +a[a.length >> 1].toFixed(2) : null; };
+  const s = { games: mine.length, won: mine.filter(g => g.s === 1).length, lost: mine.filter(g => g.s === 0).length,
+    flagWins: mine.filter(g => g.s === 1 && g.how === 'timeout').length, flagLosses: mine.filter(g => g.s === 0 && g.how === 'timeout').length, firsts,
+    open: med(mo.filter(m => m.ply < 20).map(m => m.spent)), mid: med(mo.filter(m => m.ply >= 20 && m.clk / m.base > 0.2).map(m => m.spent)),
+    low: med(mo.filter(m => m.clk / m.base <= 0.2).map(m => m.spent)), premove: mo.length ? +(mo.filter(m => m.spent <= 0.12).length / mo.length).toFixed(3) : 0 };
+  onProgress('Done', 1);
+  return { v: PERSONA5, name, cls, tc, tcs, built: Date.now(), games: mine.length, rating, elo, temp, level: level.map(x => ({ d: x.d, t: x.t, e: x.e, n: x.n })),
+    book, time, timeCheck: { n: timeFit.n, halfLife: timeFit.halfLife }, check: checkRes, stats: s };
+}
+
+const pkey = (name, cls) => 'persona:v' + PERSONA5 + ':' + name.toLowerCase() + ':' + (cls || 'bullet');
+export const savePersona5 = p => kv.set(pkey(p.name, p.cls), p);
+export const loadPersona5 = (name, cls) => name ? kv.get(pkey(name, cls), null) : Promise.resolve(null);
