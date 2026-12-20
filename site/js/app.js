@@ -24,8 +24,6 @@ const ROUTES = {
   'puzzles/storm': ['puzzles', () => import('./views/puzzles.js').then(m => root => m.render(root, 'storm'))],
   'puzzles/streak': ['puzzles', () => import('./views/puzzles.js').then(m => root => m.render(root, 'streak'))],
   'bullet': ['bullet', v('bullet')],
-  'bullet/flag': ['bullet', () => import('./views/bullet.js').then(m => root => m.render(root, 'flag'))],
-  'bullet/scramble': ['bullet', () => import('./views/bullet.js').then(m => root => m.render(root, 'scramble'))],
   'puzzles/themes': ['puzzles', () => import('./views/puzzles.js').then(m => root => m.render(root, 'themes'))],
   'play/rated': ['play', v('rated')],
   'play/replay': ['play', () => import('./views/convert.js').then(m => root => m.render(root, 'replay'))],

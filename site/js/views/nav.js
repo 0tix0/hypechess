@@ -3,7 +3,7 @@ import { h } from '../util.js';
 export const SECTIONS = {
   play: [],
   clone: [],
-  bullet: [['bullet', 'Premove'], ['bullet/flag', 'Flag'], ['bullet/scramble', 'Scramble']],
+  bullet: [],
   puzzles: [['puzzles', 'Rated'], ['puzzles/storm', 'Storm'], ['puzzles/streak', 'Streak'], ['puzzles/themes', 'Your themes']],
   train: [['train/daily', 'Daily 5'], ['train/fix', 'Blunders'], ['train/recap', 'Recaptures'], ['train/won', 'Won positions'], ['train/mates', 'Mates'], ['train/speedrun', 'Openings']],
   analysis: [['analysis', 'Overview'], ['analysis/games', 'Games'], ['analysis/import', 'Review a PGN']],
