@@ -1,7 +1,7 @@
 // Hypechess — Game Review page (AGPL-3.0-or-later)
 // /review/<source>/<id>: bot (server games), live (games vs people), cc (loaded chess.com games),
 // pgn and tmp (pasted or just-played games kept in this browser).
-import { h, s, kv, go, fx, toast } from '../util.js';
+import { h, s, kv, go, fx, toast, prefs } from '../util.js';
 import { info } from '../info.js';
 import { makeBoard, col, clockText } from '../board.js';
 import { Chess, dests } from '../chesslib.js';
@@ -9,7 +9,7 @@ import { Eng } from '../engine.js';
 import { moveSound } from '../sound.js';
 import { api } from '../account.js';
 import { botName } from '../config.js';
-import { S } from '../data.js';
+import { S, loadLocal } from '../data.js';
 import { TCS, tcOf } from '../shared/config.js';
 import { review, KINDS, ORDER, coach, scoreText, whiteEp, ep, perfFromAcc, evalPos } from '../review/core.js';
 import { icon } from '../round.js';
@@ -32,7 +32,12 @@ async function loadGame(src, id) {
     return { key: 'live:' + id, white: p(a.w), black: p(a.b), moves: a.moves, clocks: a.clocks, tc: a.tc, result: a.winner === 'w' ? '1-0' : a.winner === 'b' ? '0-1' : a.winner === 'd' ? '½-½' : '*', reason: a.reason, back: '/play/live/' + id };
   }
   if (src === 'cc') {
-    const g = (S.games || []).find(x => String(x.id) === String(id)); if (!g) throw new Error('Load that player in Analysis first.');
+    let g = (S.games || []).find(x => String(x.id) === String(id));
+    if (!g) { // after a reload the games are only in this browser's storage: load the last analysed player
+      if (!S.user) { S.site = prefs.get('site', 'cc'); S.user = prefs.get('user', ''); }
+      if (S.user) { await loadLocal(); g = S.games.find(x => String(x.id) === String(id)); }
+    }
+    if (!g) throw new Error('Open Analysis and load the player first.');
     const me = { name: S.user, rating: g.r }, op = { name: g.opp, rating: g.or };
     return { key: 'cc:' + id, white: g.c === 'w' ? me : op, black: g.c === 'w' ? op : me, moves: g.san, clocks: g.clk, tc: g.tc, result: g.s === 0.5 ? '½-½' : (g.s === 1) === (g.c === 'w') ? '1-0' : '0-1', reason: g.how, orient: g.c, back: '/analysis/games', url: g.url };
   }
