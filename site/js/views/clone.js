@@ -123,10 +123,10 @@ export async function render(root, preset) {
     speeds.replaceChildren(...SPEEDS.map(s => {
       const n = counts[s].n, okS = n >= MIN_GAMES;
       return h('button', { type: 'button', 'aria-pressed': String(s === cls), disabled: !okS, title: okS ? `${fint(n)} ${s} games` : `Not enough ${s} games`,
-        onclick: () => { if (s !== cls) select(s); } }, SPEED_NAME[s], h('small', null, okS ? fint(n) : '—'));
+        onclick: () => { if (s !== cls) select(s); } }, h('span', null, SPEED_NAME[s]), h('small', null, okS ? (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n)) + ' games' : 'too few'));
     }));
     const missing = SPEEDS.filter(s => counts[s].n < MIN_GAMES);
-    note.textContent = missing.length && fav ? `${name} doesn't play much ${missing.join(' or ')}, so ${missing.length > 1 ? 'those aren\'t' : 'that isn\'t'} available. They mostly play ${fav}.` : '';
+    note.textContent = '';
   }
   // one clock list for every speed, so bullet is always one click away; speeds they don't play are greyed out
   const speedOfTc = t => { const [b, i] = t.split('+').map(Number), e = b + 40 * (i || 0); return e < 180 ? 'bullet' : e < 600 ? 'blitz' : 'rapid'; };
@@ -152,7 +152,7 @@ export async function render(root, preset) {
     if (job && job.name.toLowerCase() !== nm.toLowerCase()) stopJob(); // a different player: drop the old build at once
     try {
       const st = gamesOf(nm);
-      const tickDl = s => { if (now(my)) { setBar(0.3 * s.f); msg.textContent = s.n ? `Downloading ${nm}'s games · ${fint(s.n)}` : `Finding ${nm}…`; } };
+      const tickDl = s => { if (now(my)) { setBar(0.3 * s.f); msg.textContent = s.n ? `Downloading games · ${fint(s.n)}` : `Finding ${nm}…`; } };
       st.subs.add(tickDl); tickDl(st);
       try { games = await st.p; } finally { st.subs.delete(tickDl); }
       if (!now(my)) return;
@@ -170,9 +170,9 @@ export async function render(root, preset) {
     try {
       if (!force) { const p = await loadPersona(name, s); if (!now(my)) return; if (p) { if (job && job.name.toLowerCase() === name.toLowerCase() && job.cls !== s) stopJob(); return show(p); } }
       games = games || await gamesOf(name).p; if (!now(my)) return;
-      if (shown >= 1) resetBar(); setBar(0.3); msg.textContent = `Learning how ${name} plays ${s}…`;
+      if (shown >= 1) resetBar(); setBar(0.3); msg.textContent = `Building ${SPEED_NAME[s].toLowerCase()} clone…`;
       const j = buildJob(name, s, trimForBuild(games, s));
-      const sub = x => { if (now(my)) { setBar(0.3 + 0.7 * x.f); msg.textContent = `${name} · ${s} · ${short(x.text)}…`; } };
+      const sub = x => { if (now(my)) { setBar(0.3 + 0.7 * x.f); msg.textContent = `Building ${SPEED_NAME[s].toLowerCase()} clone · ${Math.round(100 * x.f)}%`; } };
       const off = () => j.subs.delete(sub);
       j.subs.add(sub); sub(j); detach = off;
       let p; try { p = await j.p; } finally { off(); if (detach === off) detach = null; }

@@ -120,8 +120,21 @@ let userReady = Promise.resolve();
 // pages anyone can see; everything else asks visitors to sign up first
 const PUBLIC = new Set(['', 'play', 'members', 'players', 'about', 'login', 'signup', 'forgot', 'reset', 'game']);
 let LANDING = null;
+// page changes feel like real pages: a loading bar runs, the old page dims, the new one settles in
+const PG = { bar: null, t0: 0, first: true };
+function pageStart() {
+  if (PG.first) return; const b = PG.bar || (PG.bar = document.body.appendChild(h('div', { id: 'pg-bar' })));
+  PG.t0 = performance.now(); b.className = ''; void b.offsetWidth; b.className = 'run'; $('#main').classList.add('pg-out');
+  const my = seq; setTimeout(() => { if (my === seq && $('#main').classList.contains('pg-out')) pageEnd(my); }, 1200); // pages that redirect or bail out early
+}
+async function pageEnd(my) {
+  if (PG.first) { PG.first = false; return; }
+  const wait = 180 - (performance.now() - PG.t0); if (wait > 0) await new Promise(r => setTimeout(r, wait)); // never a jarring instant swap
+  if (my !== seq) return;
+  const m = $('#main'); m.classList.remove('pg-out', 'pg-in'); void m.offsetWidth; m.classList.add('pg-in'); if (PG.bar) PG.bar.className = 'done';
+}
 export async function route() {
-  const my = ++seq;
+  const my = ++seq; pageStart();
   // old #/ links (bookmarks, shared links) become real paths
   if (location.hash.startsWith('#/')) { history.replaceState(null, '', location.hash.slice(1) || '/'); }
   let path = decodeURI(location.pathname).replace(/^\/+/, '').replace(/\/+$/, '');
@@ -142,7 +155,7 @@ export async function route() {
   if (!ME.user && !ME.offline && (!PUBLIC.has(top) || key === 'play/rated' || key === 'play/replay') && key !== 'play/live') { go('/signup?next=' + encodeURIComponent('/' + path), true); return; }
   if (!ME.user && key === '') { document.body.dataset.section = 'landing'; // visitors: the landing page (also in index.html for search engines)
     await cleanup(); document.querySelectorAll('#nav a').forEach(a => a.classList.remove('active'));
-    document.documentElement.classList.remove('signed-in'); $('#main').replaceChildren(LANDING.cloneNode(true)); import('./views/landing.js').then(m => { if (my === seq) m.mount($('#main')); }); document.title = 'Hypechess · fast chess, played properly'; window.scrollTo({ top: 0 }); return;
+    document.documentElement.classList.remove('signed-in'); $('#main').replaceChildren(LANDING.cloneNode(true)); import('./views/landing.js').then(m => { if (my === seq) m.mount($('#main')); }); document.title = 'Hypechess · fast chess, played properly'; window.scrollTo({ top: 0 }); pageEnd(my); return;
   }
   // each public page names its own address for search engines (index.html ships with the home page's)
   { const c = document.querySelector('link[rel="canonical"]'); if (c) c.href = 'https://hypechess.pro/' + path; }
@@ -160,9 +173,11 @@ export async function route() {
     if (needsPlayer && !S.user) { const m = await import('./views/start.js'); if (my === seq) await m.render(root); return; }
     const fn = await loader();
     if (my !== seq) return; // a newer navigation started while this one loaded
-    await fn(root, ...args.map(decodeURIComponent));
+    const shown = fn(root, ...args.map(decodeURIComponent));
+    await Promise.race([shown, new Promise(r => setTimeout(r, 900))]); // long loaders show their own progress
+    pageEnd(my); await shown;
     window.scrollTo({ top: 0 });
-  } catch (e) { console.error(e); main.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Something went wrong'), h('pre', null, String(e && e.message || e)), h('a', { class: 'button', href: '/' }, 'Back to Play'))); }
+  } catch (e) { console.error(e); pageEnd(my); main.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Something went wrong'), h('pre', null, String(e && e.message || e)), h('a', { class: 'button', href: '/' }, 'Back to Play'))); }
 }
 async function cleanup() { await Promise.all(CLEANUPS.map(f => import(`./views/${f}.js`).then(m => m.cleanup?.()).catch(() => {}))); }
 
