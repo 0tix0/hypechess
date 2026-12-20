@@ -66,7 +66,7 @@ export async function render(root) {
         h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Colour'), seg,
         again ? h('div', { class: 'row', style: 'margin-top:14px' }, again) : null)),
     h('div', { class: 'lobby-side' }, h('div', { class: 'box' }, h('h2', null, 'Puzzles'), h('p', { class: 'muted small' }, 'Rated puzzles picked for the mistakes you make.'), h('a', { class: 'button', href: '/puzzles' }, 'Solve puzzles')), cloneBox, recentBox)));
-  if (!ME.user) { recent.replaceChildren(h('p', { class: 'muted' }, 'Sign in to keep your games.')); return; }
+  if (!ME.user) { recent.replaceChildren(h('p', { class: 'muted' }, 'Playing as a guest: games stay in this browser and are unrated. ', h('a', { href: '/signup?next=%2Fplay' }, 'Create a free account'), ' to keep them and get a rating.')); return; }
   try {
     const { api } = await import('../account.js'); const p = await api('/user/' + encodeURIComponent(ME.user.name));
     const games = (p.games || []).filter(g => g.result !== 'abort').slice(0, 6);
@@ -160,7 +160,7 @@ export async function game(root, poolId = '30', botR = '1200', colour) {
     if (res !== 'abort') { const hs = huntSummary(bot.whys, !!persona); if (hs) post.append(h('p', { class: 'muted small' }, hs)); }
     ctl.replaceChildren(
       h('button', { class: 'button', onclick: () => game2(me === 'w' ? 'b' : 'w') }, 'Rematch'),
-      h('a', { class: 'button button-empty', href: '/' }, 'New game'));
+      h('a', { class: 'button button-empty', href: '/play' }, 'New game'));
     if (res === 'abort') return;
     const hist = gm.ch.history({ verbose: true });
     const g = { id: 'bot:' + start, site: 'bot', c: me, tc: String(P.base), san: hist.map(m => m.san), clk: hist.map((m, i) => gm.log[i] ? +gm.log[i].left.toFixed(2) : null),

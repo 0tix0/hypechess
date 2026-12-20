@@ -15,6 +15,7 @@ const v = (file, fn = 'render') => () => import(`./views/${file}.js`).then(m => 
 // each route: [section, loader, ...fixed args]; the router wraps section pages with their tabs
 const ROUTES = {
   '': ['play', v('lobby')],
+  'play': ['play', v('lobby')], // the same lobby at a public address: visitors can play bots without an account
   'play/game': ['play', v('lobby', 'game')],
   'clone': ['clone', v('clone')],
   'puzzles': ['puzzles', v('puzzles')],
@@ -50,8 +51,8 @@ const ROUTES = {
 };
 // old links keep working
 const LEGACY = { '@': 'members', dash: 'analysis/insights', games: 'analysis/games', review: 'analysis/review', 'drills/fix': 'train/fix', 'drills/recap': 'train/recap', drills: 'train/fix',
-  'convert/won': 'train/won', 'convert/mates': 'train/mates', convert: 'train/won', 'openings/tree': 'analysis/openings', 'openings/drill': 'train/speedrun', openings: 'analysis/openings', start: 'analysis', play: '', 'play/clone': 'clone' };
-const NAV = [['', 'Play', 'play'], ['puzzles', 'Puzzles', 'puzzles'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis'], ['profile', 'Profile', 'profile']];
+  'convert/won': 'train/won', 'convert/mates': 'train/mates', convert: 'train/won', 'openings/tree': 'analysis/openings', 'openings/drill': 'train/speedrun', openings: 'analysis/openings', start: 'analysis', 'play/clone': 'clone' };
+const NAV = [['play', 'Play', 'play'], ['puzzles', 'Puzzles', 'puzzles'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis'], ['profile', 'Profile', 'profile']];
 
 function header() {
   const tc = h('select', { class: 'select tc', 'aria-label': 'Time control filter for analysis', title: 'Which games Analysis and Train use' }, ...Object.entries(tcLabel).map(([val, t]) => h('option', { value: val }, t)));
@@ -115,7 +116,7 @@ const CLEANUPS = ['landing', 'gameview', 'puzzles', 'convert', 'openings', 'clon
 let seq = 0;
 let userReady = Promise.resolve();
 // pages anyone can see; everything else asks visitors to sign up first
-const PUBLIC = new Set(['', 'members', 'players', 'about', 'login', 'signup', 'forgot', 'reset', 'game']);
+const PUBLIC = new Set(['', 'play', 'members', 'players', 'about', 'login', 'signup', 'forgot', 'reset', 'game']);
 let LANDING = null;
 export async function route() {
   const my = ++seq;
@@ -135,11 +136,15 @@ export async function route() {
   if (isHidden(key)) { go('/', true); return; } // paused features (see features.js)
   await (ME.ready || loadMe()); if (my !== seq) return;
   const top = key.split('/')[0];
-  if (!ME.user && !ME.offline && !PUBLIC.has(top)) { go('/signup?next=' + encodeURIComponent('/' + path), true); return; }
+  // visitors may play bots (unrated, kept in this browser); rated games and replays need an account
+  if (!ME.user && !ME.offline && (!PUBLIC.has(top) || key === 'play/rated' || key === 'play/replay')) { go('/signup?next=' + encodeURIComponent('/' + path), true); return; }
   if (!ME.user && key === '') { document.body.dataset.section = 'landing'; // visitors: the landing page (also in index.html for search engines)
     await cleanup(); document.querySelectorAll('#nav a').forEach(a => a.classList.remove('active'));
     document.documentElement.classList.remove('signed-in'); $('#main').replaceChildren(LANDING.cloneNode(true)); import('./views/landing.js').then(m => { if (my === seq) m.mount($('#main')); }); document.title = 'Hypechess · fast chess, played properly'; window.scrollTo({ top: 0 }); return;
   }
+  // each public page names its own address for search engines (index.html ships with the home page's)
+  { const c = document.querySelector('link[rel="canonical"]'); if (c) c.href = 'https://hypechess.pro/' + path; }
+  if (key === 'play' && !ME.user) document.title = 'Play bullet chess against bots, no account · Hypechess';
   const [section, loader, needsPlayer] = ROUTES[key];
   document.body.dataset.section = section || key.split('/')[0] || 'play';
   const navKey = section || ({ members: 'profile', settings: 'profile', game: 'profile' })[key.split('/')[0]] || key.split('/')[0];
