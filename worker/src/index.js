@@ -123,7 +123,7 @@ async function lobbySocket(req, env) {
 async function liveSocket(req, env, id) {
   if (req.headers.get('upgrade') !== 'websocket') return bad('WebSocket only', 426);
   const s = await A.session(req, env).catch(() => null), h = new Headers(req.headers); // anyone can watch
-  h.set('x-user', String(s && !A.isBanned(s) ? s.id : 0));
+  h.set('x-user', String(s && !A.isBanned(s) ? s.id : 0)); h.set('x-founder', s && s.role === 'admin' ? '1' : '0');
   return env.PVP.get(env.PVP.idFromName(id)).fetch(new Request('https://g/ws', { headers: h }));
 }
 async function liveInfo(req, env, id) {

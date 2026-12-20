@@ -9,13 +9,15 @@ import { ME, loadMe } from '../account.js';
 import { TCS } from '../shared/config.js';
 import { Round, confirmBtn, plainBtn, resultText } from '../round.js';
 import { flairUrl } from '../lobbysock.js';
+import { freeMove } from '../shared/freemove.js';
 
 let ws = null, alive = false, timers = [], ticker = 0, pings = 0;
 export function cleanup() { alive = false; timers.forEach(clearTimeout); timers = []; clearInterval(ticker); if (ws) { try { ws.close(); } catch (e) {} ws = null; } }
 
 export async function render(root, id) {
   cleanup(); alive = true; await (ME.ready || loadMe());
-  let G = null, ch = new Chess(), me = null, over = false, lastMv = null, rtt = 120, retry = 0, chatLines = [];
+  let G = null, ch = new Chess(), me = null, over = false, lastMv = null, rtt = 120, retry = 0, chatLines = [], free = false;
+  const plies = () => ui.list.length;
   const ui = Round(root, { chat: true, onLive: () => sync() });
   const cg = ui.cg, clock = ui.clock;
   ui.notice('Connecting…');
@@ -27,9 +29,9 @@ export async function render(root, id) {
 
   function sync() {
     if (!ui.live || !G) return;
-    const mine = isPlayer() && !over;
+    const mine = isPlayer() && !over, myTurn = mine && ch.turn() === me;
     cg.set({ fen: ch.fen(), turnColor: col(ch.turn()), lastMove: lastMv ? [lastMv.from, lastMv.to] : undefined, check: ch.inCheck() ? col(ch.turn()) : false,
-      movable: { free: false, color: mine ? col(me) : undefined, dests: mine && ch.turn() === me ? dests(ch) : new Map() } });
+      movable: free && myTurn ? { free: true, color: 'both', dests: new Map() } : { free: false, color: mine ? col(me) : undefined, dests: myTurn ? dests(ch) : new Map() } });
   }
   function setClocks(c, running = !over && G.started) {
     clock.stop(); clock.t = { me: c[bottom()] / 1000, op: c[top()] / 1000 }; clock.draw();
@@ -43,15 +45,17 @@ export async function render(root, id) {
   // ---------- controls and offers ----------
   function controls() {
     if (!isPlayer() || over) return ui.controls();
-    if (!G.started) return ui.controls(confirmBtn('x', 'Abort game', () => send({ t: 'abort' })));
+    const wand = G.youFounder ? plainBtn('wand', free ? 'Free moves: ON (founder). Your opponent sees them.' : 'Free moves: off (founder)', () => { free = !free; controls(); sync(); }, free ? 'on' : '') : null;
+    if (!G.started) return ui.controls(wand, confirmBtn('x', 'Abort game', () => send({ t: 'abort' })));
     const tbSent = G.offers.takeback === me, drawSent = G.offers.draw === me;
     const tb = plainBtn('back', tbSent ? 'Takeback sent' : 'Propose a takeback', () => { if (!tbSent) send({ t: 'tb-offer' }); }, tbSent ? 'on' : '');
-    tb.disabled = tbSent || ch.history().length < (me === 'w' ? 1 : 2);
+    tb.disabled = tbSent || plies() < (me === 'w' ? 1 : 2);
     const draw = drawSent ? plainBtn('half', 'Draw offer sent', () => {}, 'on') : confirmBtn('half', 'Offer draw', () => send({ t: 'draw-offer' }));
-    ui.controls(tb, draw, confirmBtn('flag', 'Resign', () => send({ t: 'resign' })));
+    ui.controls(wand, tb, draw, confirmBtn('flag', 'Resign', () => send({ t: 'resign' })));
   }
   function offers() {
     const op = me === 'w' ? 'b' : 'w', o = G.offers || {}, kids = [];
+    if (G.free) kids.push(h('div', { class: 'r-offer warn' }, 'Founder free moves were used in this game (marked !).'));
     const ask = (text, yes, no) => h('div', { class: 'r-offer' }, h('span', null, text), h('button', { class: 'r-btn yes', title: 'Accept', onclick: yes }, '✓'), h('button', { class: 'r-btn no', title: 'Decline', onclick: no }, '✕'));
     if (isPlayer() && !over) {
       if (o.draw === op) kids.push(ask('Your opponent offers a draw', () => send({ t: 'draw-offer' }), () => send({ t: 'draw-no' })));
@@ -73,11 +77,11 @@ export async function render(root, id) {
   function after() {
     if (!over) return ui.after();
     const op = me === 'w' ? 'b' : 'w', o = G.offers || {};
-    if (!isPlayer()) return ui.after(G.winner && ch.history().length > 1 ? h('a', { class: 'button review-btn', href: '/review/live/' + encodeURIComponent(id) }, 'Game Review') : null, h('a', { class: 'button button-empty', href: '/play' }, 'Watch other games'));
+    if (!isPlayer()) return ui.after(G.winner && !G.free && plies() > 1 ? h('a', { class: 'button review-btn', href: '/review/live/' + encodeURIComponent(id) }, 'Game Review') : null, h('a', { class: 'button button-empty', href: '/play' }, 'Watch other games'));
     const rm = o.rematch === me ? h('button', { class: 'button', onclick: () => send({ t: 'rematch-no' }) }, 'Rematch offer sent · Cancel')
       : o.rematch === op ? h('button', { class: 'button glow', onclick: () => send({ t: 'rematch' }) }, 'Accept rematch')
       : h('button', { class: 'button', onclick: () => send({ t: 'rematch' }) }, 'Rematch');
-    const rv = G.winner && ch.history().length > 1 ? h('a', { class: 'button review-btn', href: '/review/live/' + encodeURIComponent(id) }, 'Game Review') : null;
+    const rv = G.winner && !G.free && plies() > 1 ? h('a', { class: 'button review-btn', href: '/review/live/' + encodeURIComponent(id) }, 'Game Review') : null;
     ui.after(rv, rm, o.rematch === op ? h('button', { class: 'button button-empty', onclick: () => send({ t: 'rematch-no' }) }, 'Decline rematch') : null, h('a', { class: 'button button-empty', href: '/play' }, 'New opponent'));
   }
   // ---------- chat (preset messages only) ----------
@@ -100,7 +104,7 @@ export async function render(root, id) {
     if (m.t === 'state') {
       G = m; me = m.you === 'w' || m.you === 'b' ? m.you : null; over = m.status === 'over';
       ch = new Chess(); const list = []; lastMv = null;
-      for (const u of m.moves) { const mv = ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); lastMv = mv; list.push({ san: mv.san, fen: ch.fen(), last: [mv.from, mv.to] }); }
+      m.moves.forEach((u, i) => { let mv; if (u.endsWith('!')) { mv = freeMove(ch, u.slice(0, -1), i % 2 ? 'w' : 'b'); if (mv) mv.san = u.slice(0, 2) + '-' + u.slice(2, 4) + '!'; } else mv = ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); if (!mv) return; lastMv = mv; list.push({ san: mv.san, fen: ch.fen(), last: [mv.from, mv.to] }); });
       ui.orient(bottom()); ui.players(player(top()), player(bottom()));
       cg.set({ premovable: { enabled: true, showDests: true, castle: true }, movable: { free: false, showDests: true, events: { after: userMove } }, viewOnly: !isPlayer() });
       ui.reset(new Chess().fen(), list); clock.t0me = m.base; chatLines = m.chat || [];
@@ -115,8 +119,12 @@ export async function render(root, id) {
     if (m.t === 'move') {
       G.offers = m.offers || G.offers; G.started = m.started;
       if (m.firstLeft != null) firstDeadline = now() + m.firstLeft;
-      if (m.ply === ch.history().length) { /* our own move coming back */ setClocks(m.clocks); controls(); offers(); return; }
-      const mv = ch.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] || 'q' }); if (!mv) return send({ t: 'ping', at: Date.now() });
+      if (m.free) G.free = true;
+      if (m.ply === plies()) { /* our own move coming back */ setClocks(m.clocks); controls(); offers(); return; }
+      let mv = null;
+      if (m.free) { mv = freeMove(ch, m.uci.slice(0, -1), ch.turn() === 'w' ? 'b' : 'w'); if (mv) { mv.san = m.san; if (m.fen && ch.fen() !== m.fen) ch.load(m.fen, { skipValidation: true }); } }
+      else { try { mv = ch.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] || 'q' }); } catch (e) {} }
+      if (!mv) return location.reload();
       lastMv = mv; ui.push(mv.san, ch.fen(), [mv.from, mv.to]); sync(); moveSound(mv); setClocks(m.clocks); controls(); offers();
       if (isPlayer() && ch.turn() === me && ui.live) cg.playPremove();
     } else if (m.t === 'offers') { const before = G.offers || {}; G.offers = m.offers; const op = me === 'w' ? 'b' : 'w';
@@ -137,12 +145,19 @@ export async function render(root, id) {
   }
   async function userMove(o, d, meta2) {
     if (over || !isPlayer() || ch.turn() !== me) return sync();
+    if (free) { // founder: any piece anywhere; the server replays it the same way
+      const mv = freeMove(ch, o + d, me === 'w' ? 'b' : 'w'); if (!mv) return sync();
+      mv.san = o + '-' + d + '!'; lastMv = mv; G.free = true; ui.push(mv.san, ch.fen(), [o, d]);
+      send({ t: 'move', uci: o + d, free: true, ply: plies() - 1, lag: Math.round(rtt / 2) });
+      if (G.started) { clock.stop(); clock.start('op'); }
+      sync(); moveSound(mv); controls(); offers(); return;
+    }
     let promo = 'q';
     if (needsPromo(ch, o, d) && !(meta2 && meta2.premove)) promo = await pickPromotion(cg.state.dom.elements.board, col(me), d, me === 'b');
     let mv = null; try { mv = ch.move({ from: o, to: d, promotion: promo }); } catch (e) {}
     if (!mv) return sync();
     lastMv = mv; ui.push(mv.san, ch.fen(), [mv.from, mv.to]);
-    send({ t: 'move', uci: mv.from + mv.to + (mv.promotion || ''), ply: ch.history().length - 1, lag: Math.round(rtt / 2) });
+    send({ t: 'move', uci: mv.from + mv.to + (mv.promotion || ''), ply: plies() - 1, lag: Math.round(rtt / 2) });
     if (G.started) { clock.stop(); clock.start('op'); }
     sync(); moveSound(mv); controls();
   }

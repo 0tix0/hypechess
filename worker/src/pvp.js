@@ -10,6 +10,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Chess } from 'chess.js';
 import { PVP_TCS, TCS } from '../../site/js/shared/config.js';
+import { freeMove } from '../../site/js/shared/freemove.js';
 
 export const CHAT = ['Hello', 'Good luck', 'Have fun!', 'You too!', 'Good game', 'Well played', 'Thank you', "I've got to go", 'Bye!'];
 const CHALLENGE_MS = 120000, DECLINE_WINDOW = 600000, DECLINE_BLOCK = 600000;
@@ -144,16 +145,17 @@ export class PvpRoom extends DurableObject {
     if (!this.s) { this.s = await this.ctx.storage.get('g'); if (this.s) this.rebuild(); }
     return this.s;
   }
-  rebuild() { this.ch = new Chess(); for (const u of this.s.moves) this.ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); }
+  // founder free moves are stored with a trailing '!' and replayed without the rules
+  rebuild() { this.ch = new Chess(); this.s.moves.forEach((u, i) => { if (u.endsWith('!')) freeMove(this.ch, u.slice(0, -1), i % 2 ? 'w' : 'b'); else this.ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); }); }
   save() { return this.ctx.storage.put('g', this.s); }
   all(m) { for (const ws of this.ctx.getWebSockets()) send(ws, m); }
   turn() { return this.s.moves.length % 2 === 0 ? 'w' : 'b'; }
   started() { return this.s.moves.length >= 2; }
   clocks() { const s = this.s, c = { ...s.clk }; if (s.status === 'playing' && this.started()) c[this.turn()] = Math.max(0, c[this.turn()] - (Date.now() - s.turnStart)); return c; }
   here() { const r = { w: false, b: false, spec: 0 }; for (const ws of this.ctx.getWebSockets()) { const a = ws.deserializeAttachment() || {}; if (a.role === 'w' || a.role === 'b') r[a.role] = true; else r.spec++; } return r; }
-  pub(role) {
+  pub(role, founder = false) {
     const s = this.s, h = this.here();
-    return { t: 'state', id: s.id, you: role, w: s.w.name, b: s.b.name, wf: s.w.flair || null, bf: s.b.flair || null, tc: s.tcId, base: s.base, inc: s.inc, moves: s.moves, clocks: this.clocks(), turn: this.turn(),
+    return { t: 'state', id: s.id, you: role, youFounder: !!founder && (role === 'w' || role === 'b'), free: !!s.free, w: s.w.name, b: s.b.name, wf: s.w.flair || null, bf: s.b.flair || null, tc: s.tcId, base: s.base, inc: s.inc, moves: s.moves, clocks: this.clocks(), turn: this.turn(),
       started: this.started(), status: s.status, winner: s.winner || null, reason: s.reason || null, offers: s.offers, gone: s.gone, here: h, chat: s.chat.slice(-40),
       firstLeft: !this.started() && s.status === 'playing' ? Math.max(0, s.turnStart + firstMoveMs(s.tcId) - Date.now()) : null, goneMs: goneMs(s.tcId), rematch: s.rematchId || null, presets: CHAT };
   }
@@ -172,9 +174,10 @@ export class PvpRoom extends DurableObject {
     if (url.pathname === '/ws') {
       const uid = +(req.headers.get('x-user') || 0), s = this.s;
       const role = uid && uid === s.w.uid ? 'w' : uid && uid === s.b.uid ? 'b' : 's';
-      const pair = new WebSocketPair(); this.ctx.acceptWebSocket(pair[1], [role]); pair[1].serializeAttachment({ role, uid });
+      const founder = req.headers.get('x-founder') === '1';
+      const pair = new WebSocketPair(); this.ctx.acceptWebSocket(pair[1], [role]); pair[1].serializeAttachment({ role, uid, founder });
       if (role !== 's' && s.gone[role]) { s.gone[role] = null; await this.save(); }
-      send(pair[1], this.pub(role));
+      send(pair[1], this.pub(role, founder));
       this.all({ t: 'crowd', here: this.here(), gone: s.gone });
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
@@ -189,22 +192,24 @@ export class PvpRoom extends DurableObject {
     const op = other(me), playing = s.status === 'playing';
     switch (m.t) {
       case 'move': {
-        if (!playing || this.turn() !== me || m.ply !== s.moves.length) return send(ws, this.pub(me));
-        const u = String(m.uci || ''); let mv = null;
-        try { mv = this.ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); } catch (e) {}
-        if (!mv) return send(ws, this.pub(me));
+        if (!playing || this.turn() !== me || m.ply !== s.moves.length) return send(ws, this.pub(me, a.founder));
+        const u = String(m.uci || '').slice(0, 5), free = !!m.free; let mv = null;
+        if (free) { if (!a.founder) return; mv = freeMove(this.ch, u, op); if (mv) mv.san = u.slice(0, 2) + '-' + u.slice(2, 4) + '!'; }
+        else { try { mv = this.ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); } catch (e) {} }
+        if (!mv) { this.rebuild(); return send(ws, this.pub(me, a.founder)); }
         const t = Date.now();
         if (this.started()) { // the clock was running for this move
           const spent = t - s.turnStart, comp = Math.min(Math.max(0, +m.lag || 0), LAGCAP, s.quota[me], spent);
           s.quota[me] = Math.min(QUOTA_MAX, s.quota[me] - comp + QUOTA_GAIN);
           s.clk[me] -= spent - comp;
-          if (s.clk[me] <= 0) { this.ch.undo(); s.clk[me] = 0; return this.flag(me); }
+          if (s.clk[me] <= 0) { this.rebuild(); s.clk[me] = 0; return this.flag(me); }
           s.clk[me] += s.inc * 1000;
         }
-        s.moves.push(mv.from + mv.to + (mv.promotion || '')); s.clocksLog.push(Math.round(s.clk[me] / 10)); s.turnStart = t;
+        s.moves.push(free ? mv.from + mv.to + '!' : mv.from + mv.to + (mv.promotion || '')); if (free) s.free = true;
+        s.clocksLog.push(Math.round(s.clk[me] / 10)); s.turnStart = t;
         if (s.offers.draw === op) s.offers.draw = null; if (s.offers.takeback) s.offers.takeback = null;
         this.all({ t: 'move', uci: s.moves.at(-1), san: mv.san, ply: s.moves.length, clocks: this.clocks(), offers: s.offers, started: this.started(),
-          firstLeft: !this.started() ? firstMoveMs(s.tcId) : null });
+          firstLeft: !this.started() ? firstMoveMs(s.tcId) : null, free: free || undefined, fen: free ? this.ch.fen() : undefined });
         if (await this.checkEnd()) return;
         await this.save(); return this.arm();
       }
@@ -220,9 +225,9 @@ export class PvpRoom extends DurableObject {
       case 'tb-yes': {
         if (!playing || s.offers.takeback !== op) return;
         // undo back to the proposer's turn
-        const n = this.turn() === op ? 2 : 1; for (let i = 0; i < n && s.moves.length; i++) { s.moves.pop(); s.clocksLog.pop(); this.ch.undo(); }
+        const n = this.turn() === op ? 2 : 1; for (let i = 0; i < n && s.moves.length; i++) { s.moves.pop(); s.clocksLog.pop(); } this.rebuild();
         s.offers.takeback = null; s.turnStart = Date.now(); await this.save(); await this.arm();
-        for (const w of this.ctx.getWebSockets()) send(w, this.pub((w.deserializeAttachment() || {}).role));
+        for (const w of this.ctx.getWebSockets()) { const x = w.deserializeAttachment() || {}; send(w, this.pub(x.role, x.founder)); }
         return;
       }
       case 'claim': {
@@ -295,7 +300,7 @@ export class PvpRoom extends DurableObject {
     await this.ctx.storage.deleteAlarm(); await this.save();
     this.all({ t: 'end', winner, reason, clocks: { ...s.clk } });
     if (winner) await this.env.DB.prepare('INSERT OR REPLACE INTO pvp_games (id, white_id, black_id, tc, moves, clocks, result, reason, created_at, ended_at, chat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(s.id, s.w.uid, s.b.uid, +s.tcId, s.moves.join(' '), s.clocksLog.join(' '), winner, reason, s.created, s.ended, JSON.stringify(s.chat)).run().catch(e => console.error(e));
+      .bind(s.id, s.w.uid, s.b.uid, +s.tcId, s.moves.join(' '), s.clocksLog.join(' '), winner, s.free ? reason + ' • founder free moves' : reason, s.created, s.ended, JSON.stringify(s.chat)).run().catch(e => console.error(e));
     await this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby')).fetch('https://l/playing', { method: 'POST', body: JSON.stringify({ uids: [s.w.uid, s.b.uid], ended: s.id }) }).catch(() => {});
   }
 }
