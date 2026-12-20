@@ -774,3 +774,19 @@ button.me-chip { background: none; border: 0; cursor: pointer; font: inherit; co
 .chat-in { width: 100%; border: 0; background: var(--box2); color: var(--clear); padding: 9px 12px; font: inherit; font-size: 13.5px; outline: none; border-radius: 0 0 var(--radius) var(--radius); }
 .chat-in:focus { box-shadow: inset 0 0 0 1px var(--primary); }
 .r-chat { max-height: 380px; }
+/* clone page on the game screen */
+.clone-setup { padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.clone-setup h2 { margin: 0; }
+.clone-setup .clone-form { margin: 0; flex-wrap: nowrap; } .clone-setup .clone-form .input { flex: 1; min-width: 0; }
+.clone-setup .clone-msg:empty, .clone-setup p:empty { display: none; }
+.clone-setup.playing .clone-play, .clone-setup.playing .clone-form, .clone-setup.playing .clone-speeds { display: none; }
+.clone-play { display: flex; flex-direction: column; gap: 8px; } .clone-play .select { width: 100%; }
+.clone-play .button.big { width: 100%; justify-content: center; }
+.ch-cols.sm { margin: 0; gap: 8px; } .ch-col.sm, .ch-col.sm.random { width: 46px; height: 46px; } .ch-col.sm .ch-king { width: 32px; height: 32px; }
+.ch-col.sm.random .ch-king, .ch-col.sm.random::after { width: 38px; height: 38px; }
+.ch-col[aria-pressed=true] { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); background: #2b3a33; }
+.clone-card { display: flex; flex-direction: column; gap: 3px; font-size: 13px; padding: 8px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.cc-head { display: flex; flex-direction: column; margin-bottom: 4px; } .cc-head b { color: var(--clear); font-size: 15px; } .cc-head .muted { font-size: 12px; }
+.cc-row { display: grid; grid-template-columns: 52px 1fr; gap: 6px; } .cc-k { color: var(--dim); } .cc-v { color: var(--clear); } .cc-v em { color: var(--dim); font-style: normal; }
+.clone-speeds { display: flex; } .clone-speeds button { flex: 1; }
+.clone-bar[hidden] { display: none !important; }

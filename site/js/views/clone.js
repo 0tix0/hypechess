@@ -4,7 +4,8 @@
 import { h, fx, fint, toast, rnd, prefs, kv } from '../util.js';
 import { S, ccSync } from '../data.js';
 import { START } from '../chesslib.js';
-import { makeBoard, Clock, Live } from '../board.js';
+import { Live } from '../board.js';
+import { Round, confirmBtn, resultText, winnerOf, reasonWord } from '../round.js';
 import { ME, POOL } from '../account.js';
 import { Maia } from '../brain/maia.js';
 import { speedCounts, trimForBuild, MIN_GAMES, SPEEDS } from '../brain/persona.js';
@@ -66,25 +67,25 @@ const SPEED_NAME = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid' };
 // plain-language summary of a persona: the real player's habits, then how well the clone matches them
 function card(P) {
   const st = P.stats, fw = top(st.firsts.w), fb = top(st.firsts.b), tw = fw.reduce((s, x) => s + x[1], 0), tb = fb.reduce((s, x) => s + x[1], 0);
-  const pct = (x, t) => `${x[0]} ${Math.round(100 * x[1] / t)}%`, c = P.check, sec = v => v == null ? '—' : fx(v, 1) + 's';
+  const pct = (x, t) => h('span', null, x[0], h('em', null, ` ${Math.round(100 * x[1] / t)}%`)), c = P.check, sec = v => v == null ? '—' : fx(v, 1) + 's';
+  const row = (k, ...v) => h('div', { class: 'cc-row' }, h('span', { class: 'cc-k' }, k), h('span', { class: 'cc-v' }, ...v));
+  const join = (xs, t) => xs.slice(0, 3).flatMap((x, i) => i ? [' · ', pct(x, t)] : [pct(x, t)]);
   return h('div', { class: 'clone-card' },
-    h('h3', null, P.name, h('span', { class: 'muted' }, ` · ${SPEED_NAME[P.cls] || 'Bullet'} ~${P.rating} · their last ${fint(P.games)} games`)),
-    h('p', null, h('b', null, 'As White: '), fw.slice(0, 3).map(x => pct(x, tw)).join(', ') || '—'),
-    h('p', null, h('b', null, 'As Black: '), fb.slice(0, 3).map(x => pct(x, tb)).join(', ') || '—'),
-    h('p', null, h('b', null, 'Speed: '), `opening ${sec(st.open)} a move, middlegame ${sec(st.mid)}, low clock ${sec(st.low)} · premoves ${Math.round(st.premove * 100)}%`),
-    h('p', null, h('b', null, 'Results: '), `wins ${Math.round(100 * st.won / st.games)}% · flags opponents in ${Math.round(100 * st.flagWins / st.games)}% · gets flagged in ${Math.round(100 * st.flagLosses / st.games)}%`),
-    c && c.positions ? h('p', { class: 'muted small' }, `Accuracy test on ${fint(c.positions)} positions from their newest games (the clone was built without them): the clone's first choice is their exact move ${Math.round(c.cloneTop1)}% of the time (a plain human model at their rating: ${Math.round(c.maiaTop1)}%)${c.openingTop1 != null ? `, ${Math.round(c.openingTop1)}% in the opening` : ''}.`) : null);
+    h('div', { class: 'cc-head' }, h('b', null, P.name), h('span', { class: 'muted' }, `${SPEED_NAME[P.cls] || 'Bullet'} ~${P.rating} · ${fint(P.games)} games`)),
+    row('White', ...(fw.length ? join(fw, tw) : ['—'])), row('Black', ...(fb.length ? join(fb, tb) : ['—'])),
+    row('Speed', `${sec(st.open)} / ${sec(st.mid)} / ${sec(st.low)}`, h('em', null, ' open / mid / low clock')),
+    row('Wins', `${Math.round(100 * st.won / st.games)}%`, h('em', null, ` · flags ${Math.round(100 * st.flagWins / st.games)}% · flagged ${Math.round(100 * st.flagLosses / st.games)}%`)),
+    c && c.positions ? row('Match', `${Math.round(c.cloneTop1)}%`, h('em', null, ` exact moves (human model ${Math.round(c.maiaTop1)}%)`)) : null);
 }
 
 export async function render(root, preset) {
   if (game) game.kill(); if (detach) { detach(); detach = null; }
   const vid = ++liveView;
-  const boardEl = h('div', { class: 'cg-board-el' });
-  const topRow = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, 'Clone'), h('span', { class: 'clock' }, '—'));
-  const botRow = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, 'You'), h('span', { class: 'clock' }, '—'));
-  const side = h('div', { class: 'box side' });
-  root.replaceChildren(h('div', { class: 'page' }, h('div', { class: 'play-grid' }, h('div', null, topRow, h('div', { class: 'board-wrap' }, boardEl), botRow), side)));
-  const cg = makeBoard(boardEl); const clock = new Clock(botRow.querySelector('.clock'), topRow.querySelector('.clock'));
+  const ui = Round(root, { onLive: () => game && game.resync() });
+  const cg = ui.cg, clock = ui.clock, side = h('div', { class: 'box clone-setup' });
+  ui.metaEl.hidden = true; ui.side.insertBefore(side, ui.post);
+  const meP = () => ({ name: ME.user ? ME.user.name : 'You' });
+  ui.players({ name: 'Clone', bot: true }, meP()); cg.set({ viewOnly: false, movable: { color: undefined } });
   Maia.load().catch(() => {}); // get the human-move model ready while they type
 
   const pending = job ? { name: job.name, cls: job.cls } : prefs.get('cloneJob', null);
@@ -95,12 +96,14 @@ export async function render(root, preset) {
   const fb = h('p', { class: 'fb' }), status = h('p', { class: 'muted small' });
   const speeds = h('div', { class: 'seg clone-speeds' }), note = h('p', { class: 'muted small' });
   const tc = h('select', { class: 'select' });
-  const color = h('select', { class: 'select' }, h('option', { value: 'r' }, 'Random colour'), h('option', { value: 'w' }, 'I play White'), h('option', { value: 'b' }, 'I play Black'));
-  const go = h('button', { class: 'button', disabled: true }, 'Play');
+  let colour = prefs.get('cloneColour', 'r');
+  const colBtn = (c, t) => h('button', { type: 'button', class: 'ch-col sm ' + t.toLowerCase(), 'aria-pressed': String(c === colour), title: t, onclick: e => { colour = c; prefs.set('cloneColour', c); colours.querySelectorAll('.ch-col').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } }, h('i', { class: 'ch-king' }));
+  const colours = h('div', { class: 'ch-cols sm' }, colBtn('b', 'Black'), colBtn('r', 'Random'), colBtn('w', 'White'));
+  const go = h('button', { class: 'button big', disabled: true }, 'Play');
   tc.replaceChildren(...CLOCKS.bullet.map(t => h('option', { value: t }, clockName(t)))); tc.value = '60';
-  side.replaceChildren(h('h2', null, 'Play the clone'),
-    h('p', null, 'A bot that plays like one real person: their openings move for move, their habits, the mistakes they make when their clock runs low, and their real speed. Scout an opponent, or play yourself.'),
-    h('form', { class: 'row', onsubmit: e => { e.preventDefault(); const v = who.value.trim(); if (v) start(v); else who.focus(); } }, who, load), msg, bar, speeds, note, cardBox, rebuild, h('div', { class: 'row' }, tc, color, go), fb, status);
+  side.replaceChildren(h('h2', null, 'Clone'),
+    h('form', { class: 'row clone-form', onsubmit: e => { e.preventDefault(); const v = who.value.trim(); if (v) start(v); else who.focus(); } }, who, load), msg, bar, speeds, note, cardBox,
+    h('div', { class: 'clone-play' }, tc, colours, go), rebuild, fb, status);
   rebuild.onclick = () => select(cls, { force: true });
 
   // the progress bar only ever moves forward, and glides
@@ -185,18 +188,25 @@ export async function render(root, preset) {
   }
   go.onclick = () => {
     if (!P) return; if (game) game.kill();
-    const me = color.value === 'r' ? rnd(['w', 'b']) : color.value, [T, inc] = tc.value.split('+').map(Number);
+    const me = colour === 'r' ? rnd(['w', 'b']) : colour, [T, inc] = tc.value.split('+').map(Number);
     const pool = POOL[T];
     const myR = ME.user && ME.user.ratings && pool && ME.user.ratings[pool] ? ME.user.ratings[pool].r : P.rating;
     const bot = new ClonePlayer5(P);
-    topRow.querySelector('.who').textContent = `${P.name} (clone)`; fb.className = 'fb'; fb.textContent = 'Go.'; status.textContent = '';
-    game = new Live({ cg, clock, fen: START, me, myTime: T, opTime: T, inc: inc || 0,
-      pick: async ch => { const r = await bot.pick(ch, { left: clock.left('op'), oppLeft: clock.left('me'), base: T, inc: inc || 0, oppElo: myR }); status.textContent = r.why === 'their repertoire' ? `From ${P.name}'s own games.` : ''; return r.move; },
+    const cloneP = { name: `${P.name} (clone)`, bot: true };
+    ui.orient(me); ui.players(cloneP, meP()); ui.reset(START, []); ui.result('', ''); ui.after(); fb.textContent = ''; status.textContent = '';
+    ui.metaEl.hidden = false; ui.meta({ tc: clockName(tc.value), kind: SPEED_NAME[speedOfTc(tc.value)], mode: 'Casual', white: me === 'w' ? meP() : cloneP, black: me === 'w' ? cloneP : meP() });
+    side.classList.add('playing');
+    const resign = () => game.log.filter(l => l.by === 'me').length < 1 ? confirmBtn('x', 'Abort game', () => game.finish('abort', 'Game aborted.')) : confirmBtn('flag', 'Resign', () => game.finish('loss', 'You resigned.', 'resign'));
+    game = new Live({ cg, clock, fen: START, me, myTime: T, opTime: T, inc: inc || 0, isPast: () => !ui.live,
+      pick: async ch => { const r = await bot.pick(ch, { left: clock.left('op'), oppLeft: clock.left('me'), base: T, inc: inc || 0, oppElo: myR }); return r.move; },
       delay: () => bot.last ? bot.last.ms : 300,
-      onEnd: (res, why) => {
-        fb.className = 'fb ' + (res === 'win' ? 'good' : res === 'loss' ? 'bad' : ''); fb.textContent = { win: 'You beat the clone. ', draw: 'Draw. ', loss: 'The clone won. ' }[res] + why;
-        const s = bot.stats; status.textContent = `The clone played ${s.book} moves from ${P.name}'s own games and ${s.human} the way they play at that clock.`;
-        go.textContent = 'Rematch'; } });
+      onMove: g => { const hist = g.ch.history({ verbose: true }), m = hist.at(-1); if (m && hist.length === ui.list.length + 1) ui.push(m.san, g.ch.fen(), [m.from, m.to]); if (!g.over) ui.controls(resign()); },
+      onEnd: (res, why, g, kind) => {
+        const [score, line] = resultText(winnerOf(res, me), res === 'abort' ? '' : reasonWord(kind === 'resign' ? (me === 'w' ? 'White resigned' : 'Black resigned') : why));
+        ui.result(score, line); ui.controls(); side.classList.remove('playing');
+        const s = bot.stats; if (res !== 'abort') status.textContent = `${s.book} moves from ${P.name}'s own games, ${s.human} in their style.`;
+        ui.after(h('button', { class: 'button', onclick: () => { colour = me === 'w' ? 'b' : 'w'; go.onclick(); } }, 'Rematch'), h('button', { class: 'button button-empty', onclick: () => { ui.after(); ui.result('', ''); who.focus(); } }, 'New clone')); } });
+    ui.controls(resign());
     game.begin();
   };
 
