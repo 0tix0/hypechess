@@ -10,6 +10,7 @@ import { CFG, ready as cfgReady } from './config.js';
 import { ME, loadMe, ratingText } from './account.js';
 import { F, isHidden } from './features.js';
 import { fixPiece, fixBoard } from './themes.js';
+import { startLobby, challengeButton } from './lobbysock.js';
 
 const v = (file, fn = 'render') => () => import(`./views/${file}.js`).then(m => m[fn]);
 // each route: [section, loader, ...fixed args]; the router wraps section pages with their tabs
@@ -17,6 +18,7 @@ const ROUTES = {
   '': ['play', v('lobby')],
   'play': ['play', v('lobby')], // the same lobby at a public address: visitors can play bots without an account
   'play/game': ['play', v('lobby', 'game')],
+  'play/live': ['play', v('live')],
   'clone': ['clone', v('clone')],
   'puzzles': ['puzzles', v('puzzles')],
   'puzzles/storm': ['puzzles', () => import('./views/puzzles.js').then(m => root => m.render(root, 'storm'))],
@@ -97,7 +99,7 @@ function header() {
   return h('header', { id: 'top' },
     h('div', { class: 'site-title' }, h('a', { href: '/', 'aria-label': 'Hypechess home' }, h('img', { src: '/img/logo.svg', alt: '' }), h('b', { style: 'font-weight:400' }, 'Hype', h('span', null, 'chess')))),
     h('nav', { id: 'nav', 'aria-label': 'Main' }, ...NAV.map(([k, t, sec]) => h('a', { href: '/' + k, dataset: { k: sec } }, t)), adminTab),
-    h('div', { class: 'site-buttons' }, form, tc, editButton(), gear, acct));
+    h('div', { class: 'site-buttons' }, form, tc, editButton(), challengeButton(), gear, acct));
 }
 
 // shareable player links: /u/<chess.com username> opens their Analysis
@@ -112,7 +114,7 @@ async function openPlayer(main, name) {
   go('/analysis', true);
 }
 
-const CLEANUPS = ['landing', 'gameview', 'puzzles', 'convert', 'openings', 'clone', 'lobby', 'drills', 'daily', 'rated', 'admin'];
+const CLEANUPS = ['landing', 'gameview', 'puzzles', 'convert', 'openings', 'clone', 'lobby', 'drills', 'daily', 'rated', 'admin', 'live'];
 let seq = 0;
 let userReady = Promise.resolve();
 // pages anyone can see; everything else asks visitors to sign up first
@@ -137,7 +139,7 @@ export async function route() {
   await (ME.ready || loadMe()); if (my !== seq) return;
   const top = key.split('/')[0];
   // visitors may play bots (unrated, kept in this browser); rated games and replays need an account
-  if (!ME.user && !ME.offline && (!PUBLIC.has(top) || key === 'play/rated' || key === 'play/replay')) { go('/signup?next=' + encodeURIComponent('/' + path), true); return; }
+  if (!ME.user && !ME.offline && (!PUBLIC.has(top) || key === 'play/rated' || key === 'play/replay') && key !== 'play/live') { go('/signup?next=' + encodeURIComponent('/' + path), true); return; }
   if (!ME.user && key === '') { document.body.dataset.section = 'landing'; // visitors: the landing page (also in index.html for search engines)
     await cleanup(); document.querySelectorAll('#nav a').forEach(a => a.classList.remove('active'));
     document.documentElement.classList.remove('signed-in'); $('#main').replaceChildren(LANDING.cloneNode(true)); import('./views/landing.js').then(m => { if (my === seq) m.mount($('#main')); }); document.title = 'Hypechess · fast chess, played properly'; window.scrollTo({ top: 0 }); return;
@@ -191,7 +193,7 @@ async function boot() {
   bus.on('rerender', () => { if (!/^\/(play|train|clone|game|puzzles)/.test(location.pathname)) route(); });
   Eng.init();
   initTexts();
-  loadMe();
+  loadMe(); startLobby();
   if (S.user) userReady = loadUser({}).then(() => bus.emit('user')).catch(e => toast(e.message, 'bad'));
   route(); // Play renders at once; Analysis and Train wait for the player's games
 }

@@ -82,7 +82,7 @@ export function Round(root, opts = {}) {
     controls(...btns) { ctl.replaceChildren(...btns.filter(Boolean)); },
     after(...btns) { follow.replaceChildren(...btns.filter(Boolean)); },
     // Lichess result block: "1-0" then "Checkmate • White is victorious"
-    result(score, line) { resultEl.hidden = !score; resultEl.replaceChildren(h('div', { class: 'r-score' }, score), h('div', { class: 'r-why' }, line)); movesEl.scrollTop = movesEl.scrollHeight; },
+    result(score, line) { resultEl.hidden = !score && !line; resultEl.replaceChildren(score ? h('div', { class: 'r-score' }, score) : null, h('div', { class: 'r-why' }, line)); movesEl.scrollTop = movesEl.scrollHeight; },
     meta(info) { metaEl.replaceChildren(gameMeta(info)); },
     destroy() { removeEventListener('keydown', onKey); },
   };

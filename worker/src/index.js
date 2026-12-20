@@ -11,6 +11,7 @@ import { getConfig, saveConfig } from './config.js';
 import { TCS, publicView } from '../../site/js/shared/config.js';
 import { G2 } from '../../site/js/shared/glicko2.js';
 export { GameRoom } from './game.js';
+export { Lobby, PvpRoom } from './pvp.js';
 export { KeyStore, RateLimiter } from './lib.js';
 
 const POOL_OF = Object.fromEntries(Object.entries(TCS).map(([k, v]) => [k, v.pool]));
@@ -52,6 +53,10 @@ export default {
       let x;
       if ((x = p.match(/^\/api\/game\/([A-Za-z0-9_-]{16})\/ws$/))) return await gameSocket(req, env, x[1]);
       if ((x = p.match(/^\/api\/game\/([A-Za-z0-9_-]{16})$/))) return await gameInfo(req, env, x[1]);
+      if (p === '/api/lobby/ws') return await lobbySocket(req, env);
+      if (p === '/api/lobby/games') return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://l/games');
+      if ((x = p.match(/^\/api\/live\/([A-Za-z0-9_-]{16})\/ws$/))) return await liveSocket(req, env, x[1]);
+      if ((x = p.match(/^\/api\/live\/([A-Za-z0-9_-]{16})$/))) return await liveInfo(req, env, x[1]);
       if (p === '/api/leaderboard') return await leaderboard(req, env, url, ctx);
       if ((x = p.match(/^\/api\/user\/([A-Za-z0-9_-]{3,30})$/))) return await profile(req, env, x[1]);
       if ((x = p.match(/^\/api\/avatar\/([A-Za-z0-9_-]{3,30})$/))) return await PR.serveAvatar(req, env, x[1]);
@@ -107,6 +112,25 @@ async function gameSocket(req, env, id) {
   const s = await A.requireUser(req, env);
   const h = new Headers(req.headers); h.set('x-user', String(s.id));
   return env.GAME.get(env.GAME.idFromName(id)).fetch(new Request('https://game/ws', { headers: h }));
+}
+// live games between people (see pvp.js)
+async function lobbySocket(req, env) {
+  if (req.headers.get('upgrade') !== 'websocket') return bad('WebSocket only', 426);
+  const s = await A.requireUser(req, env), h = new Headers(req.headers);
+  h.set('x-user', String(s.id)); h.set('x-name', s.name); if (s.flair) h.set('x-flair', s.flair);
+  return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch(new Request('https://l/ws', { headers: h }));
+}
+async function liveSocket(req, env, id) {
+  if (req.headers.get('upgrade') !== 'websocket') return bad('WebSocket only', 426);
+  const s = await A.session(req, env).catch(() => null), h = new Headers(req.headers); // anyone can watch
+  h.set('x-user', String(s && !A.isBanned(s) ? s.id : 0));
+  return env.PVP.get(env.PVP.idFromName(id)).fetch(new Request('https://g/ws', { headers: h }));
+}
+async function liveInfo(req, env, id) {
+  const r = await env.PVP.get(env.PVP.idFromName(id)).fetch('https://g/state');
+  if (r.ok) return json(await r.json());
+  const g = await env.DB.prepare('SELECT p.*, w.name AS w, b.name AS b FROM pvp_games p JOIN users w ON w.id = p.white_id JOIN users b ON b.id = p.black_id WHERE p.id = ?').bind(id).first();
+  return g ? json({ archived: g }) : bad('No such game', 404);
 }
 async function gameInfo(req, env, id) {
   const g = await env.DB.prepare('SELECT g.id, g.pool, g.tc, g.colour, g.bot_r, g.moves, g.clocks, g.result, g.reason, g.rated, g.r_before, g.r_after, g.created_at, u.name FROM games g JOIN users u ON u.id = g.user_id WHERE g.id = ?').bind(id).first();

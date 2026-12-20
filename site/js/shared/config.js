@@ -8,14 +8,19 @@ export const TCS = {
   30: { base: 30, inc: 0, label: '30s', kind: 'Hyperbullet', pool: 'hyper' },
   60: { base: 60, inc: 0, label: '1+0', kind: 'Bullet', pool: 'bullet' },
   120: { base: 120, inc: 0, label: '2+0', kind: 'Bullet', pool: 'bullet' },
+  121: { base: 120, inc: 1, label: '2+1', kind: 'Bullet', pool: 'bullet' },
   180: { base: 180, inc: 0, label: '3+0', kind: 'Blitz', pool: 'blitz' },
   182: { base: 180, inc: 2, label: '3+2', kind: 'Blitz', pool: 'blitz' },
   300: { base: 300, inc: 0, label: '5+0', kind: 'Blitz', pool: 'blitz' },
+  600: { base: 600, inc: 0, label: '10+0', kind: 'Rapid', pool: 'rapid' },
+  910: { base: 900, inc: 10, label: '15+10', kind: 'Rapid', pool: 'rapid' },
 };
+// time controls offered when you challenge a person (3×3 grid: bullet, blitz, rapid)
+export const PVP_TCS = ['15', '30', '60', '121', '180', '182', '300', '600', '910'];
 export const tcOf = id => TCS[id] || { base: +id || 60, inc: 0, label: (+id || 60) + 's', kind: '', pool: 'bullet' };
 export const DEFAULTS = {
   play: {
-    timeControls: { 15: true, 30: true, 60: true, 120: true, 180: true, 182: true, 300: true },
+    timeControls: { 15: true, 30: true, 60: true, 120: true, 121: true, 180: true, 182: true, 300: true, 600: true, 910: true },
     bots: [[800, 'Beginner'], [1200, 'Casual'], [1600, 'Club'], [2000, 'Expert'], [2500, 'Master']].map(([r, name]) => ({ r, name })),
     rated: false, // ratings are paused (see site/js/features.js)
   },

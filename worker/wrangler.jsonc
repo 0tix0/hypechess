@@ -18,10 +18,13 @@
     "bindings": [
       { "name": "GAME", "class_name": "GameRoom" },
       { "name": "LIMIT", "class_name": "RateLimiter" },
-      { "name": "KEYS", "class_name": "KeyStore" }
+      { "name": "KEYS", "class_name": "KeyStore" },
+      { "name": "LOBBY", "class_name": "Lobby" },
+      { "name": "PVP", "class_name": "PvpRoom" }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["GameRoom", "RateLimiter", "KeyStore"] }
+    { "tag": "v1", "new_sqlite_classes": ["GameRoom", "RateLimiter", "KeyStore"] },
+    { "tag": "v2", "new_sqlite_classes": ["Lobby", "PvpRoom"] }
   ]
 }

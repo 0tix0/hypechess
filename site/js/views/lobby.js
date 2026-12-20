@@ -1,8 +1,9 @@
 // hypechess — Play: quick pairing lobby and bot games (AGPL-3.0-or-later)
 import { TCS } from '../shared/config.js';
-import { h, fx, kv, prefs, rnd, toast, now, go } from '../util.js';
+import { h, fx, kv, prefs, rnd, toast, now, go, bus } from '../util.js';
 import { Live } from '../board.js';
-import { Round, confirmBtn, resultText, winnerOf, reasonWord } from '../round.js';
+import { Round, confirmBtn, resultText, winnerOf, reasonWord, icon } from '../round.js';
+import { LOBBY, challengeDialog, flairUrl } from '../lobbysock.js';
 import { Chess, START, mating } from '../chesslib.js';
 import { analyse } from '../chesslib.js';
 import { Eng, analyseGame } from '../engine.js';
@@ -60,13 +61,33 @@ export async function render(root) {
     C.content.dailyClone ? h('p', { class: 'small' }, 'Today: ', h('a', { href: '/clone/' + encodeURIComponent(C.content.dailyClone) }, C.content.dailyClone)) : null);
   const recent = h('div', { class: 'recent' }, h('p', { class: 'muted small' }, 'Loading…'));
   const recentBox = h('div', { class: 'box' }, h('h2', null, 'Recent games'), recent, ME.user ? h('p', { class: 'small' }, h('a', { href: '/members/' + encodeURIComponent(ME.user.name) }, 'All games')) : null);
+  // people online right now: challenge them, or watch their game (Lichess-style lobby)
+  const onlineBox = ME.user ? h('div', { class: 'box online-box' }) : null, watchBox = h('div', { class: 'box watch-box', hidden: true });
+  const drawOnline = () => {
+    const me = ME.user.name, list = LOBBY.online.filter(p => p.name !== me);
+    onlineBox.replaceChildren(h('h2', null, 'Online now', h('span', { class: 'count' }, LOBBY.up ? String(list.length) : '')),
+      !LOBBY.up ? h('p', { class: 'muted small' }, 'Connecting…')
+      : !list.length ? h('p', { class: 'muted small' }, 'Nobody else is online right now.')
+      : h('div', { class: 'ol' }, ...list.map(p => h('div', { class: 'ol-row' + (p.playing ? ' busy' : '') },
+          h('i', { class: 'ol-dot', title: p.playing ? 'Playing' : 'Online' }),
+          h('a', { class: 'ol-name', href: '/members/' + encodeURIComponent(p.name) }, p.name, p.flair ? h('img', { class: 'flair', src: flairUrl(p.flair), alt: '' }) : null),
+          p.playing ? h('a', { class: 'ol-act', href: '/play/live/' + p.playing, title: 'Watch ' + p.name }, icon('eye'), 'Watch')
+            : h('button', { class: 'ol-act go', title: 'Challenge ' + p.name, onclick: () => challengeDialog(p.name) }, 'Challenge')))));
+    const games = LOBBY.games;
+    watchBox.hidden = !games.length;
+    watchBox.replaceChildren(h('h2', null, 'Watch', h('span', { class: 'count' }, String(games.length))),
+      h('div', { class: 'ol' }, ...games.slice(0, 12).map(g => h('a', { class: 'wg-row', href: '/play/live/' + g.id },
+        h('span', { class: 'wg-p' }, h('i', { class: 'r-col white' }), g.w.name), h('span', { class: 'wg-p' }, h('i', { class: 'r-col black' }), g.b.name),
+        h('span', { class: 'muted small wg-tc' }, (TCS[g.tc] || {}).label || g.tc), icon('eye')))));
+  };
+  if (ME.user) { drawOnline(); const off = bus.on('lobby', () => { if (!onlineBox.isConnected) return off(); drawOnline(); }); }
   root.replaceChildren(h('div', { class: 'lobby' },
     h('div', { class: 'page' },
-      h('div', { class: 'box' }, h('h2', null, 'Quick pairing'), tiles,
+      h('div', { class: 'box' }, h('h2', null, 'Play a bot'), tiles,
         h('p', { class: 'muted small', style: 'margin-top:12px' }, 'Opponent'), botCards,
         h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Colour'), seg,
         again ? h('div', { class: 'row', style: 'margin-top:14px' }, again) : null)),
-    h('div', { class: 'lobby-side' }, h('div', { class: 'box' }, h('h2', null, 'Puzzles'), h('p', { class: 'muted small' }, 'Rated puzzles picked for the mistakes you make.'), h('a', { class: 'button', href: '/puzzles' }, 'Solve puzzles')), cloneBox, recentBox)));
+    h('div', { class: 'lobby-side' }, onlineBox, watchBox, cloneBox, recentBox)));
   if (!ME.user) { recent.replaceChildren(h('p', { class: 'muted' }, 'Playing as a guest: games stay in this browser and are unrated. ', h('a', { href: '/signup?next=%2Fplay' }, 'Create a free account'), ' to keep them and get a rating.')); return; }
   try {
     const { api } = await import('../account.js'); const p = await api('/user/' + encodeURIComponent(ME.user.name));
