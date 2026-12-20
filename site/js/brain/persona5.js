@@ -99,15 +99,17 @@ export async function buildPersona5(name, games, onProgress = () => {}, { cls = 
   onProgress('Finding their level', 0.06); await tick();
   const treeB = B5.weigh(rawB, 60);
   // low-clock moments are rare, so the fit scans more games for them (the last seconds decide many bullet games)
-  const pool = [[], [], [], []], CAP = [200, 200, 300, 400];
-  for (const g of pickN(fitMine.slice(-1500), 900, r)) {
-    if (pool.every((a, b) => a.length >= CAP[b] * 3)) break;
+  const pool = [[], [], [], []], CAP = [150, 150, 200, 250];
+  let gi = 0;
+  for (const g of pickN(fitMine.slice(-1500), 400, r)) {
+    if (pool.every((a, b) => a.length >= CAP[b] * 2)) break;
+    if (++gi % 25 === 0) { onProgress('Finding their level', 0.06 + 0.04 * gi / 400); await tick(); }
     for (const p of positionsOf(g)) { const n = treeB[p.key]; let A = 0; if (n) for (const e of Object.values(n)) A += e[1]; if (A < 3 && p.moves.length > 1) pool[bucketOf(p.clk, p.base)].push(p); }
   }
   const byB = pool.map((a, b) => pickN(a, CAP[b], r));
   const cal = byB.flat(), TS = [0.7, 0.85, 1, 1.15, 1.3, 1.5, 1.75, 2];
   const logitsAt = new Map(); // d → logits for every probed position (the style fit reuses them)
-  const llAt = async (d, list) => { const out = await M.run(list.map(p => ({ hist: p.hist, self: p.self + d, oppo: p.oppo + d, moves: p.ucis }))); out.forEach((o, i) => { const m = logitsAt.get(d) || logitsAt.set(d, new Map()).get(d); m.set(list[i], o.logits); }); return out.map((o, i) => TS.map(T => Math.log(softmax(o.logits, T)[list[i].ucis.indexOf(list[i].played)] + 1e-9))); };
+  const llAt = async (d, list) => { const out = await M.run(list.map(p => ({ hist: p.hist, self: p.self + d, oppo: p.oppo + d, moves: p.ucis })), (k, n) => onProgress(`Finding their level (${step + 1})`, 0.1 + Math.min(0.26, 0.04 * (step + k / n)))); out.forEach((o, i) => { const m = logitsAt.get(d) || logitsAt.set(d, new Map()).get(d); m.set(list[i], o.logits); }); return out.map((o, i) => TS.map(T => Math.log(softmax(o.logits, T)[list[i].ucis.indexOf(list[i].played)] + 1e-9))); };
   // coarse-to-fine over the rating offset; each clock level is refined only around its own best (the model work
   // is the slow part of the whole build, so no position is run at an offset its level doesn't need)
   const tried = [new Map(), new Map(), new Map(), new Map()]; let step = 0;
@@ -115,9 +117,9 @@ export async function buildPersona5(name, games, onProgress = () => {}, { cls = 
     bs = bs.filter(b => byB[b].length && !tried[b].has(d)); if (!bs.length) return;
     const list = bs.flatMap(b => byB[b]), rows = await llAt(d, list); let k = 0;
     for (const b of bs) { tried[b].set(d, rows.slice(k, k + byB[b].length)); k += byB[b].length; }
-    step++; onProgress(`Finding their level (${step})`, 0.06 + Math.min(0.3, 0.03 * step));
+    step++;
   };
-  for (const d of [-700, -350, 0]) await probe(d, [0, 1, 2, 3]);
+  for (const d of [-650, -250]) await probe(d, [0, 1, 2, 3]);
   // slips: in the last seconds people also play moves a human-move model finds very unlikely (a hung piece, a
   // random shuffle to save time). e = share of such moves, fitted like the rest (likelihood on their own games).
   const ES = [0, 0.01, 0.02, 0.04, 0.07, 0.11, 0.16];
@@ -132,7 +134,7 @@ export async function buildPersona5(name, games, onProgress = () => {}, { cls = 
     }
     return best;
   };
-  for (const st of [160, 80]) for (let b = 0; b < 4; b++) { const x = bestFor(b); if (x) { await probe(x.d - st, [b]); await probe(x.d + st, [b]); } }
+  for (const st of [200, 100]) for (let b = 0; b < 4; b++) { const x = bestFor(b); if (x) { await probe(x.d - st, [b]); await probe(x.d + st, [b]); } }
   const level = [bestFor(0)];
   for (let b = 1; b < 4; b++) {
     const up = level[b - 1], x = bestFor(b, (d, t, e) => d <= up.d && t >= up.t && e >= up.e);
@@ -169,7 +171,7 @@ export async function buildPersona5(name, games, onProgress = () => {}, { cls = 
   // ---- 4. the honest check on the newest games (clone built WITHOUT them) ----
   onProgress('Checking it against their newest games', 0.7); await tick();
   const rawF = B5.collect(fitHist, who), Bf = { tree: B5.weigh(rawF, knobs.h), habits: B5.habitsOf(rawF), seen: rawF.seen, nu: B5.noveltyRate(fitHist.filter(g => speedOf(g) === cls)), ...knobs };
-  const cpos = pickN(check.flatMap(g => positionsOf(g)), 900, r);
+  const cpos = pickN(pickN(check, 120, r).flatMap(g => positionsOf(g)), 600, r);
   const cout = await M.run(cpos.flatMap(p => { const b = bucketOf(p.clk, p.base); return [{ hist: p.hist, self: p.self, oppo: p.oppo, moves: p.ucis }, { hist: p.hist, self: p.self + level[b].d, oppo: p.oppo + level[b].d, moves: p.ucis }]; }), (d, n) => onProgress('Checking it against their newest games', 0.7 + 0.25 * d / n));
   const c = { n: 0, maia1: 0, clone1: 0, maiaNll: 0, cloneNll: 0, openN: 0, open1: 0 };
   cpos.forEach((p, i) => {
