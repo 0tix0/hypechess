@@ -82,7 +82,9 @@ async function ccFetch(url) {
     if (r.status === 429) { await sleep(1500 * (i + 1)); continue; }
     if (r.status === 404) throw new Error('Player not found on chess.com');
     if (!r.ok) throw new Error('chess.com error ' + r.status);
-    return r.json();
+    // when downloads come too fast, chess.com answers with a plain-text "Blocked" note instead of the games: slow down
+    const text = await r.text();
+    try { return JSON.parse(text); } catch (e) { await sleep(4000 * (i + 1)); continue; }
   }
   throw new Error('chess.com is rate-limiting; try again in a minute');
 }
@@ -92,9 +94,17 @@ export async function ccProfile(user) {
   return { name: p.username || user, avatar: p.avatar, country: (p.country || '').split('/').pop(), joined: p.joined, url: p.url, stats: st };
 }
 // Sync all monthly archives; closed months are cached forever, the last two are refetched.
-// Downloads 3 months at a time (chess.com allows it; on a 429 that request waits and retries).
+// Downloads 2 months at a time (on a 429 or a "Blocked" note, that request waits and retries).
 // onProgress(text, fraction 0..1, gamesSoFar)
-export async function ccSync(user, onProgress = () => {}) {
+// one download per player at a time: the Analysis page and the Clone page asking for the same player share it
+const SYNCS = new Map();
+export function ccSync(user, onProgress = () => {}) {
+  const me = user.toLowerCase(); let run = SYNCS.get(me);
+  if (!run) { run = { subs: new Set() }; run.p = ccSyncRun(user, (...a) => { for (const f of run.subs) f(...a); }).finally(() => SYNCS.delete(me)); SYNCS.set(me, run); }
+  run.subs.add(onProgress); run.p.finally(() => run.subs.delete(onProgress)).catch(() => {});
+  return run.p;
+}
+async function ccSyncRun(user, onProgress) {
   const me = user.toLowerCase();
   const arch = (await ccFetch(`https://api.chess.com/pub/player/${encodeURIComponent(me)}/games/archives`)).archives || [];
   const out = new Array(arch.length); let done = 0, games = 0, next = 0;
@@ -111,7 +121,7 @@ export async function ccSync(user, onProgress = () => {}) {
     onProgress(`${games.toLocaleString()} games`, done / (arch.length || 1), games);
   };
   const worker = async () => { while (next < arch.length) await one(next++); };
-  await Promise.all([worker(), worker(), worker()]);
+  await Promise.all([worker(), worker()]); // two at a time: three in a row sometimes trips chess.com's crawl limit
   const all = out.flat(); all.sort((a, b) => a.end - b.end);
   return all;
 }

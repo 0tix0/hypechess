@@ -183,7 +183,7 @@ async function boot() {
   let wasIn = null; // re-route only when someone signs in or out, never mid-game
   bus.on('me', () => { const now = !!ME.user; if (wasIn !== null && now !== wasIn) route(); wasIn = now; });
   // background updates refresh only pages that show data, never a game or drill in progress
-  bus.on('rerender', () => { if (!/^\/(play|train)/.test(location.pathname)) route(); });
+  bus.on('rerender', () => { if (!/^\/(play|train|clone|game|puzzles)/.test(location.pathname)) route(); });
   Eng.init();
   initTexts();
   loadMe();

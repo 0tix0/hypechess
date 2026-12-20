@@ -1,5 +1,5 @@
 // hypechess — accounts: email/password ("server relief"), Sign in with Lichess (OAuth2 PKCE), sessions (AGPL-3.0-or-later)
-import { json, bad, body, HttpError, cookies, cookie, ipPrefix, randomB64, sha256, hmac, b64u, hashPassword, checkPassword, keys, limit, now, safeEqual } from './lib.js';
+import { json, bad, body, HttpError, cookies, cookie, ipPrefix, randomB64, sha256, hmac, b64u, hashPassword, checkPassword, keys, limit, limitCheck, limitAdd, now, safeEqual } from './lib.js';
 import { G2 } from '../../site/js/shared/glicko2.js';
 import { getConfig } from './config.js';
 import { publicView, activeScheduled } from '../../site/js/shared/config.js';
@@ -81,19 +81,44 @@ export async function signup(req, env) {
   if (email && await env.DB.prepare('SELECT 1 FROM users WHERE email_lc = ?').bind(email.toLowerCase()).first()) return bad('That email is already used.');
   const pw = await hashPassword(b.hash, (await keys(env)).pepper);
   const id = await createUser(env, { name, email, pw, saltC: b.salt });
-  return json({ ok: true, name }, 200, { 'set-cookie': await startSession(req, env, id) });
+  const h = new Headers({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  h.append('set-cookie', await startSession(req, env, id)); h.append('set-cookie', await deviceCookie(await keys(env), name.toLowerCase()));
+  return new Response(JSON.stringify({ ok: true, name }), { status: 200, headers: h });
+}
+// "this browser has signed in to this account before": the account name, signed with the server's key, kept a year
+const DEVICE = '__Host-hc_d', FAIL_ALL = 30;
+const deviceCookie = async (k, n) => cookie(DEVICE, n + '.' + await hmac(k.session, 'device:' + n), 365 * 86400);
+async function knownDevice(req, k, n) {
+  const v = cookies(req)[DEVICE]; if (!v || v.length > 200) return false;
+  const i = v.lastIndexOf('.'); if (v.slice(0, i) !== n) return false;
+  return safeEqual(v.slice(i + 1), await hmac(k.session, 'device:' + n));
 }
 export async function login(req, env) {
   const b = await body(req); const n = String(b.name || '').toLowerCase().slice(0, 40);
   const cfg = await getConfig(env);
-  await limit(env, 'loginip:' + ipPrefix(req), cfg.safety.loginPerIp, 3600);
-  await limit(env, 'login:' + n, cfg.safety.loginPerAccount, 900);
+  // Password guessing is slowed down without letting a stranger lock the real owner out:
+  //  · each network gets loginPerIp tries an hour (any account);
+  //  · only WRONG passwords count against an account, and per network: someone spamming your name from
+  //    their connection blocks themselves, not you;
+  //  · a cap on wrong passwords from everywhere stops guessing spread over many networks, and a browser
+  //    that has signed in to this account before (device cookie) is never held back by it.
+  const ip = ipPrefix(req), k = await keys(env);
+  await limit(env, 'loginip:' + ip, cfg.safety.loginPerIp, 3600);
+  await limitCheck(env, 'loginfail:' + n + ':' + ip, cfg.safety.loginPerAccount, 900);
+  const known = await knownDevice(req, k, n);
+  if (!known) await limitCheck(env, 'loginfailall:' + n, FAIL_ALL, 3600);
   await ipBanned(req, env);
   const u = await env.DB.prepare('SELECT id, pw, closed, banned_until, ban_reason FROM users WHERE name_lc = ?').bind(n).first();
-  const ok = u && !u.closed && u.pw && /^[0-9a-f]{64}$/.test(b.hash || '') && await checkPassword(b.hash, u.pw, (await keys(env)).pepper);
-  if (!ok) { await env.DB.prepare('INSERT INTO auth_events (user_id, kind, ip, at) VALUES (?, ?, ?, ?)').bind(u ? u.id : null, 'login_fail', ipPrefix(req), now()).run(); return bad('Wrong username or password.', 401); }
+  const ok = u && !u.closed && u.pw && /^[0-9a-f]{64}$/.test(b.hash || '') && await checkPassword(b.hash, u.pw, k.pepper);
+  if (!ok) {
+    await Promise.all([limitAdd(env, 'loginfail:' + n + ':' + ip, cfg.safety.loginPerAccount, 900).catch(() => {}), known ? null : limitAdd(env, 'loginfailall:' + n, FAIL_ALL, 3600).catch(() => {})]);
+    await env.DB.prepare('INSERT INTO auth_events (user_id, kind, ip, at) VALUES (?, ?, ?, ?)').bind(u ? u.id : null, 'login_fail', ip, now()).run();
+    return bad('Wrong username or password.', 401);
+  }
   if (isBanned(u)) return bad(banText(u), 403);
-  return json({ ok: true }, 200, { 'set-cookie': await startSession(req, env, u.id) });
+  const h = new Headers({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  h.append('set-cookie', await startSession(req, env, u.id)); h.append('set-cookie', await deviceCookie(k, n));
+  return new Response(JSON.stringify({ ok: true }), { status: 200, headers: h });
 }
 export async function logout(req, env, all = false) {
   const s = await session(req, env);
@@ -102,7 +127,7 @@ export async function logout(req, env, all = false) {
 }
 export async function changePassword(req, env) {
   const s = await requireUser(req, env); const b = await body(req);
-  await limit(env, 'login:' + s.name.toLowerCase(), 5, 900);
+  await limit(env, 'pwchange:' + s.id, 5, 900); // its own counter, so it can't be used to block the account's sign-ins
   const u = await env.DB.prepare('SELECT pw FROM users WHERE id = ?').bind(s.id).first();
   const pep = (await keys(env)).pepper;
   if (u.pw && !(await checkPassword(String(b.old || ''), u.pw, pep))) return bad('Current password is wrong.', 401);

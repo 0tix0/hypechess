@@ -7,7 +7,7 @@ import { START } from '../chesslib.js';
 import { makeBoard, Clock, Live } from '../board.js';
 import { ME, POOL } from '../account.js';
 import { Maia, BUCKET_NAMES } from '../brain/maia.js';
-import { buildPersona, loadPersona, savePersona, speedCounts, MIN_GAMES, SPEEDS } from '../brain/persona.js';
+import { loadPersona, speedCounts, trimForBuild, MIN_GAMES, SPEEDS } from '../brain/persona.js';
 import { ClonePlayer } from '../brain/clone.js';
 import { TRAITS } from '../brain/features.js';
 
@@ -27,6 +27,39 @@ function gamesOf(name) {
   }
   return dl.get(k);
 }
+
+// ---- the build: one at a time, in its own worker, alive while you visit other pages of the site ----
+// Changing player or speed stops the old build at once. If the page is reloaded mid-build, the clone page
+// starts it again by itself (cloneJob remembers what was being built).
+let job = null, detach = null, liveView = 0; // liveView: only the clone page on screen reacts (an earlier copy of the page may still be waiting)
+const cancelled = () => Object.assign(new Error('cancelled'), { cancelled: true });
+function buildJob(name, cls, games) {
+  const key = name.toLowerCase() + ':' + cls;
+  if (job && job.key === key) return job;
+  stopJob();
+  const w = new Worker(new URL('../brain/clone-build-worker.js', import.meta.url), { type: 'module' });
+  const j = { key, name, cls, f: 0, text: 'Starting', subs: new Set() };
+  const end = () => { w.terminate(); if (job === j) { job = null; prefs.set('cloneJob', null); } };
+  j.p = new Promise((res, rej) => {
+    w.onmessage = e => {
+      const m = e.data;
+      if (m.t === 'progress') { j.f = m.f; j.text = m.text; for (const s of j.subs) s(j); }
+      else if (m.t === 'done') { end(); res(m.P); }
+      else if (m.t === 'error') { end(); rej(new Error(m.error)); }
+    };
+    w.onerror = e => { e.preventDefault(); end(); rej(new Error('The clone builder stopped unexpectedly' + (e.message ? ` (${e.message})` : '') + '. Try again.')); };
+    j.stop = () => { w.terminate(); rej(cancelled()); };
+  });
+  j.p.catch(() => {});
+  const tries = prefs.get('cloneJob', null)?.key === key ? (prefs.get('cloneJob').tries || 0) : 0;
+  prefs.set('cloneJob', { key, name, cls, tries });
+  // one core is left for the page; the rest share the model work
+  w.postMessage({ name, cls, games, workers: Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) });
+  return (job = j);
+}
+function stopJob() { if (job) { const j = job; job = null; j.stop(); } prefs.set('cloneJob', null); }
+const short = t => t.replace(/\s*[:(].*$/, '').replace(/…$/, '');
+
 const CLOCKS = { bullet: ['15', '30', '60', '60+1', '120+1'], blitz: ['180', '180+2', '300', '300+3'], rapid: ['600', '600+5', '900+10'] };
 const clockName = tc => { const [b, i] = tc.split('+').map(Number); const m = b >= 60 ? `${b / 60} min` : `${b} sec`; return i ? `${b / 60}+${i}` : m; };
 const SPEED_NAME = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid' };
@@ -50,7 +83,8 @@ function card(P) {
 }
 
 export async function render(root, preset) {
-  if (game) game.kill();
+  if (game) game.kill(); if (detach) { detach(); detach = null; }
+  const vid = ++liveView;
   const boardEl = h('div', { class: 'cg-board-el' });
   const topRow = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, 'Clone'), h('span', { class: 'clock' }, '—'));
   const botRow = h('div', { class: 'clock-row' }, h('span', { class: 'who' }, 'You'), h('span', { class: 'clock' }, '—'));
@@ -59,7 +93,8 @@ export async function render(root, preset) {
   const cg = makeBoard(boardEl); const clock = new Clock(botRow.querySelector('.clock'), topRow.querySelector('.clock'));
   Maia.load().catch(() => {}); // get the human-move model ready while they type
 
-  const who = h('input', { class: 'input', placeholder: 'any chess.com username', value: preset || prefs.get('cloneLast', S.user || ''), 'aria-label': 'Player to clone', autocomplete: 'off', spellcheck: 'false' });
+  const pending = job ? { name: job.name, cls: job.cls } : prefs.get('cloneJob', null);
+  const who = h('input', { class: 'input', placeholder: 'any chess.com username', value: preset || (pending && pending.name) || prefs.get('cloneLast', S.user || ''), 'aria-label': 'Player to clone', autocomplete: 'off', spellcheck: 'false' });
   const load = h('button', { class: 'button', type: 'submit' }, 'Clone');
   const rebuild = h('button', { class: 'button small button-empty', type: 'button', hidden: true }, 'Rebuild from newest games');
   const msg = h('p', { class: 'muted small clone-msg' }), bar = h('div', { class: 'tbar clone-bar', hidden: true }, h('i')), cardBox = h('div');
@@ -71,15 +106,17 @@ export async function render(root, preset) {
   tc.replaceChildren(...CLOCKS.bullet.map(t => h('option', { value: t }, clockName(t)))); tc.value = '60';
   side.replaceChildren(h('h2', null, 'Play the clone'),
     h('p', null, 'A bot that plays like one real person: their openings move for move, their habits, the mistakes they make when their clock runs low, and their real speed. Scout an opponent, or play yourself.'),
-    h('form', { class: 'row', onsubmit: e => { e.preventDefault(); start(); } }, who, load), msg, bar, speeds, note, cardBox, rebuild, h('div', { class: 'row' }, tc, color, go), fb, status);
-  rebuild.onclick = () => build(cls, true);
+    h('form', { class: 'row', onsubmit: e => { e.preventDefault(); const v = who.value.trim(); if (v) start(v); else who.focus(); } }, who, load), msg, bar, speeds, note, cardBox, rebuild, h('div', { class: 'row' }, tc, color, go), fb, status);
+  rebuild.onclick = () => select(cls, { force: true });
 
   // the progress bar only ever moves forward, and glides
   let shown = 0;
   const setBar = f => { f = Math.max(shown, Math.min(1, f)); shown = f; bar.hidden = false; bar.firstChild.style.width = (100 * f).toFixed(1) + '%'; };
   const resetBar = () => { shown = 0; bar.firstChild.style.width = '0%'; };
 
-  let P = null, cls = null, name = '', counts = null, run = 0;
+  // view counts every new request; anything that finishes for an older request is ignored
+  let P = null, cls = null, name = '', counts = null, games = null, view = 0;
+  const now = my => my === view && vid === liveView; // is this request still the one on screen?
   // quietly start downloading while they type
   let typing = null;
   who.oninput = () => { clearTimeout(typing); const v = who.value.trim(); if (v.length >= 3) typing = setTimeout(() => gamesOf(v).p.catch(() => {}), 900); };
@@ -89,14 +126,14 @@ export async function render(root, preset) {
     speeds.replaceChildren(...SPEEDS.map(s => {
       const n = counts[s].n, okS = n >= MIN_GAMES;
       return h('button', { type: 'button', 'aria-pressed': String(s === cls), disabled: !okS, title: okS ? `${fint(n)} ${s} games` : `Not enough ${s} games`,
-        onclick: () => { if (s !== cls) build(s); } }, SPEED_NAME[s], h('small', null, okS ? fint(n) : '—'));
+        onclick: () => { if (s !== cls) select(s); } }, SPEED_NAME[s], h('small', null, okS ? fint(n) : '—'));
     }));
     const missing = SPEEDS.filter(s => counts[s].n < MIN_GAMES);
     note.textContent = missing.length && fav ? `${name} doesn't play much ${missing.join(' or ')}, so ${missing.length > 1 ? 'those aren\'t' : 'that isn\'t'} available. They mostly play ${fav}.` : '';
   }
   // one clock list for every speed, so bullet is always one click away; speeds they don't play are greyed out
   const speedOfTc = t => { const [b, i] = t.split('+').map(Number), e = b + 40 * (i || 0); return e < 180 ? 'bullet' : e < 600 ? 'blitz' : 'rapid'; };
-  function setClocks() {
+  function setClocks(keep) {
     const groups = SPEEDS.map(s => {
       const mine = Object.entries(counts[s].tcs).sort((a, b) => b[1] - a[1]).map(x => x[0]), okS = counts[s].n >= MIN_GAMES;
       const list = CLOCKS[s].slice(); for (const t of mine.slice(0, 2)) if (!list.includes(t) && +t.split('+')[0] <= 1800 && speedOfTc(t) === s) list.push(t);
@@ -105,41 +142,50 @@ export async function render(root, preset) {
     });
     tc.replaceChildren(...groups);
     const mine = Object.entries(counts[cls].tcs).sort((a, b) => b[1] - a[1]).map(x => x[0]);
-    tc.value = [...tc.options].some(o => o.value === mine[0]) && speedOfTc(mine[0]) === cls ? mine[0] : CLOCKS[cls][1] || CLOCKS[cls][0];
+    tc.value = keep && speedOfTc(keep) === cls ? keep : [...tc.options].some(o => o.value === mine[0]) && speedOfTc(mine[0]) === cls ? mine[0] : CLOCKS[cls][1] || CLOCKS[cls][0];
   }
-  tc.onchange = () => { if (counts && speedOfTc(tc.value) !== cls) { const keep = tc.value; build(speedOfTc(keep)).then(() => { tc.value = keep; }); } };
-  async function start() {
-    name = who.value.trim(); if (!name) return who.focus();
-    const my = ++run; load.disabled = true; go.disabled = true; rebuild.hidden = true; cardBox.replaceChildren(); speeds.replaceChildren(); note.textContent = ''; P = null; resetBar();
+  tc.onchange = () => { if (counts && speedOfTc(tc.value) !== cls) select(speedOfTc(tc.value), { keep: tc.value }); };
+  const busy = () => { go.disabled = true; rebuild.hidden = true; cardBox.replaceChildren(); P = null; };
+  const fail = e => { msg.textContent = e.message; bar.hidden = true; };
+
+  // a player: download their games (months already downloaded come from this browser), then their main speed
+  async function start(nm, want = null) {
+    const my = ++view; name = nm; counts = null; games = null; busy(); speeds.replaceChildren(); note.textContent = ''; resetBar();
+    if (detach) { detach(); detach = null; }
+    if (job && job.name.toLowerCase() !== nm.toLowerCase()) stopJob(); // a different player: drop the old build at once
     try {
-      const st = gamesOf(name);
-      const tickDl = s => { if (my === run) { setBar(0.3 * s.f); msg.textContent = s.n ? `Reading ${name}'s games · ${fint(s.n)}` : `Finding ${name}…`; } };
+      const st = gamesOf(nm);
+      const tickDl = s => { if (now(my)) { setBar(0.3 * s.f); msg.textContent = s.n ? `Downloading ${nm}'s games · ${fint(s.n)}` : `Finding ${nm}…`; } };
       st.subs.add(tickDl); tickDl(st);
-      const games = await st.p; st.subs.delete(tickDl); if (my !== run) return;
+      try { games = await st.p; } finally { st.subs.delete(tickDl); }
+      if (!now(my)) return;
       counts = speedCounts(games);
       const fav = SPEEDS.filter(s => counts[s].n >= MIN_GAMES).sort((a, b) => counts[b].n - counts[a].n)[0];
-      if (!fav) throw new Error(`${name} has fewer than ${MIN_GAMES} games at every speed, not enough to clone.`);
-      prefs.set('cloneLast', name); kv.set('clonemeta:' + name.toLowerCase(), counts);
-      await build(fav, false, games, my);
-    } catch (e) { if (my === run) { msg.textContent = e.message; bar.hidden = true; toast(e.message, 'bad'); } }
-    finally { load.disabled = false; }
+      if (!fav) throw new Error(`${nm} has fewer than ${MIN_GAMES} games at every speed, not enough to clone.`);
+      prefs.set('cloneLast', nm); kv.set('clonemeta:' + nm.toLowerCase(), counts);
+      await select(want && counts[want] && counts[want].n >= MIN_GAMES ? want : fav, { my });
+    } catch (e) { if (now(my) && !e.cancelled) { fail(e); toast(e.message, 'bad'); } }
   }
-  async function build(s, force = false, games = null, my = ++run) {
-    cls = s; prefs.set('cloneSpeed', s); setSpeeds(); setClocks(); go.disabled = true; rebuild.hidden = true; cardBox.replaceChildren();
+  // a speed: the saved clone if there is one, otherwise build it (stopping a build of another speed)
+  async function select(s, { force = false, keep = null, my = ++view } = {}) {
+    cls = s; prefs.set('cloneSpeed', s); setSpeeds(); setClocks(keep); busy();
+    if (detach) { detach(); detach = null; }
     try {
-      P = force ? null : await loadPersona(name, cls);
-      if (!P) {
-        games = games || await gamesOf(name).p;
-        if (shown >= 1) resetBar(); setBar(0.3);
-        msg.textContent = `Learning how ${name} plays ${cls}…`;
-        await Maia.load();
-        P = await buildPersona(name, games, (t, f) => { if (my === run) { setBar(0.3 + 0.7 * f); msg.textContent = `${name} · ${cls} · ${t.replace(/\s*[:(].*$/, '').replace(/…$/, '')}…`; } }, { cls });
-        await savePersona(P);
-      }
-      if (my !== run) return;
-      setBar(1); msg.textContent = ''; setTimeout(() => { if (my === run) bar.hidden = true; }, 500);
-      cardBox.replaceChildren(card(P)); rebuild.hidden = false; go.disabled = false;
-    } catch (e) { if (my === run) { msg.textContent = e.message; bar.hidden = true; P = null; } }
+      if (!force) { const p = await loadPersona(name, s); if (!now(my)) return; if (p) { if (job && job.name.toLowerCase() === name.toLowerCase() && job.cls !== s) stopJob(); return show(p); } }
+      games = games || await gamesOf(name).p; if (!now(my)) return;
+      if (shown >= 1) resetBar(); setBar(0.3); msg.textContent = `Learning how ${name} plays ${s}…`;
+      const j = buildJob(name, s, trimForBuild(games, s));
+      const sub = x => { if (now(my)) { setBar(0.3 + 0.7 * x.f); msg.textContent = `${name} · ${s} · ${short(x.text)}…`; } };
+      const off = () => j.subs.delete(sub);
+      j.subs.add(sub); sub(j); detach = off;
+      let p; try { p = await j.p; } finally { off(); if (detach === off) detach = null; }
+      if (!now(my)) return;
+      show(p);
+    } catch (e) { if (now(my) && !e.cancelled) fail(e); }
+  }
+  function show(p) {
+    P = p; setBar(1); msg.textContent = ''; setTimeout(() => { if (P === p) bar.hidden = true; }, 500);
+    cardBox.replaceChildren(card(P)); rebuild.hidden = false; go.disabled = false;
   }
   go.onclick = () => {
     if (!P) return; if (game) game.kill();
@@ -157,6 +203,13 @@ export async function render(root, preset) {
         go.textContent = 'Rematch'; } });
     game.begin();
   };
+
+  if (job) return start(job.name, job.cls); // a build still running from before: show it
+  if (pending && pending.name && !preset) {
+    // the page was reloaded mid-build: carry on by itself (twice at most, in case the build itself is what crashes the tab)
+    if ((pending.tries || 0) < 2) { prefs.set('cloneJob', { ...pending, tries: (pending.tries || 0) + 1 }); msg.textContent = `Carrying on with ${pending.name}…`; return start(pending.name, pending.cls); }
+    prefs.set('cloneJob', null);
+  }
   // opening the page never downloads or rebuilds: it just brings back the last clone, if it was built here before
   if (who.value) {
     const nm = who.value.trim(), meta = await kv.get('clonemeta:' + nm.toLowerCase(), null);
@@ -164,8 +217,9 @@ export async function render(root, preset) {
       name = nm; counts = meta; const want = prefs.get('cloneSpeed', null);
       cls = want && counts[want] && counts[want].n >= MIN_GAMES ? want : SPEEDS.filter(s => counts[s].n >= MIN_GAMES).sort((a, b) => counts[b].n - counts[a].n)[0];
       const p = cls && await loadPersona(name, cls);
-      if (p) { P = p; setSpeeds(); setClocks(); cardBox.replaceChildren(card(P)); rebuild.hidden = false; go.disabled = false; }
+      if (p) { setSpeeds(); setClocks(); show(p); }
     }
   }
 }
-export function cleanup() { if (game) game.kill(); }
+// leaving the page stops a game in progress; a build keeps going (it is in its own worker) and is shown again on return
+export function cleanup() { if (game) game.kill(); if (detach) { detach(); detach = null; } }

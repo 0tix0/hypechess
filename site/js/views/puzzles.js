@@ -78,7 +78,7 @@ async function loadState(force) {
 class PuzzleBoard {
   constructor(el) { this.cg = makeBoard(el, { movable: { free: false, showDests: true, events: { after: (o, d) => this.user(o, d) } }, premovable: { enabled: false }, drawable: { enabled: true } }); }
   load(p, opts) {
-    clearTimeout(this.t); this.p = p; this.o = opts; this.ch = new Chess(p.fen); this.step = 0; this.done = false; this.hints = 0;
+    clearTimeout(this.t); this.p = p; this.o = opts; this.ch = new Chess(p.fen); this.step = 0; this.done = false; this.hints = 0; this.line = [];
     this.side = this.ch.turn() === 'w' ? 'b' : 'w';
     this.cg.set({ fen: p.fen, orientation: col(this.side), lastMove: undefined, check: false, turnColor: col(this.ch.turn()), movable: { color: undefined, dests: new Map() }, drawable: { autoShapes: [] } });
     this.t = setTimeout(() => { this.reply(); this.start = performance.now(); }, opts.firstMs ?? 420);
@@ -100,7 +100,7 @@ class PuzzleBoard {
     const promo = piece && piece.type === 'p' && (d[1] === '8' || d[1] === '1') ? (want && want.slice(0, 4) === o + d && want[4] ? want[4] : 'q') : '';
     const u = o + d + promo, test = new Chess(this.ch.fen()); let m = null; try { m = test.move({ from: o, to: d, promotion: promo || 'q' }); } catch (e) {}
     if (u === want || (m && test.isCheckmate())) {
-      this.apply(u); this.step++;
+      this.apply(u); this.step++; this.line.push(u); // the server checks these moves before a solve counts
       if (this.step >= this.p.moves.length || this.ch.isCheckmate()) return this.finish();
       this.o.onStatus && this.o.onStatus('Best move! Keep going.', 'good');
       this.cg.set({ movable: { color: undefined, dests: new Map() } });
@@ -190,7 +190,7 @@ async function rated(root, I, st) {
   async function report(win) {
     st.ids.add(cur.id); prefs.set('pzSeen', [...st.ids].slice(-3000));
     try {
-      const r = await api('/puzzle/result', { id: cur.id, rating: cur.rating, win, themes: cur.themes.join(' ') });
+      const r = await api('/puzzle/result', { id: cur.id, rating: cur.rating, win, line: win ? board.line : [] });
       if (!r.repeat) {
         Object.assign(me, { r: r.r, rd: r.rd, vol: r.vol ?? me.vol, n: (me.n || 0) + 1 }); rating.textContent = r.r;
         delta.textContent = (r.delta >= 0 ? '+' : '') + r.delta; delta.className = 'pz-delta ' + (r.delta >= 0 ? 'good' : 'bad');

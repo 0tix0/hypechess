@@ -61,16 +61,22 @@ export async function keys(env) {
 // ---- rate limits (sliding window per key) ----
 export class RateLimiter extends DurableObject {
   async fetch(req) {
-    const { limit, window } = await req.json();
+    // mode: 'take' (check, then count this one), 'check' (only check), 'add' (only count)
+    const { limit, window, mode = 'take' } = await req.json();
     const t = Date.now(); let hits = (await this.ctx.storage.get('h')) || [];
     hits = hits.filter(x => x > t - window * 1000);
-    if (hits.length >= limit) return Response.json({ ok: false, retry: Math.ceil((hits[0] + window * 1000 - t) / 1000) });
-    hits.push(t); await this.ctx.storage.put('h', hits);
+    if (mode !== 'add' && hits.length >= limit) return Response.json({ ok: false, retry: Math.ceil((hits[0] + window * 1000 - t) / 1000) });
+    if (mode !== 'check') { hits.push(t); await this.ctx.storage.put('h', hits.slice(-1000)); }
     return Response.json({ ok: true });
   }
 }
-export async function limit(env, key, max, windowSec) {
-  const r = await env.LIMIT.get(env.LIMIT.idFromName(key)).fetch('https://limit/', { method: 'POST', body: JSON.stringify({ limit: max, window: windowSec }) });
+async function limitCall(env, key, max, windowSec, mode) {
+  const r = await env.LIMIT.get(env.LIMIT.idFromName(key)).fetch('https://limit/', { method: 'POST', body: JSON.stringify({ limit: max, window: windowSec, mode }) });
   const j = await r.json();
   if (!j.ok) throw new HttpError(429, `Too many attempts. Try again in ${j.retry}s.`);
 }
+// every call counts
+export const limit = (env, key, max, windowSec) => limitCall(env, key, max, windowSec, 'take');
+// only what is recorded with limitAdd counts (e.g. failed logins), limitCheck refuses once there are too many
+export const limitCheck = (env, key, max, windowSec) => limitCall(env, key, max, windowSec, 'check');
+export const limitAdd = (env, key, max, windowSec) => limitCall(env, key, max, windowSec, 'add');

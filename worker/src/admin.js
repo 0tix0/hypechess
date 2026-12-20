@@ -1,5 +1,5 @@
 // hypechess — moderation and site health, for admins and mods only (AGPL-3.0-or-later)
-import { json, bad, body, HttpError, now } from './lib.js';
+import { json, bad, body, HttpError, now, limit } from './lib.js';
 import { requireUser, validName } from './auth.js';
 import { getConfig, saveConfig as saveCfg } from './config.js';
 import { rate } from '../../site/js/shared/glicko2.js';
@@ -243,6 +243,12 @@ export async function report(req, env, me) {
   const b = await body(req);
   const u = await env.DB.prepare('SELECT id FROM users WHERE name_lc = ?').bind(String(b.target || '').toLowerCase()).first();
   if (!u) return bad('No such player', 404);
+  if (u.id === me.id) return bad("You can't report yourself.");
+  // no flooding the queue: 10 reports a day per player, 3 a minute, and one open report per player you report
+  await limit(env, 'reportmin:' + me.id, 3, 60);
+  const open = await env.DB.prepare("SELECT 1 FROM reports WHERE target_id = ? AND source = ? AND status = 'open' LIMIT 1").bind(u.id, 'user:' + me.name).first();
+  if (open) return json({ ok: true, already: true });
+  await limit(env, 'report:' + me.id, 10, 86400);
   await env.DB.prepare('INSERT INTO reports (target_id, game_id, kind, score, source, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(u.id, b.game ? String(b.game).slice(0, 40) : null, ['cheat', 'abuse', 'other'].includes(b.kind) ? b.kind : 'other', 2, 'user:' + me.name, String(b.reason || '').slice(0, 500), now()).run();
   return json({ ok: true });

@@ -27,6 +27,50 @@ export const Maia = {
   async run(items) { await this.load(); return items.length ? this.call('run', items) : []; },
 };
 
+// Several Maia workers side by side, for big jobs (building a clone): the positions are split into
+// batches of 32 and every worker takes the next batch as soon as it is free, so a 4-core device runs
+// about 3× faster than one worker. Results come back in the original order. terminate() stops everything.
+export class MaiaPool {
+  constructor(n = 2) { this.n = Math.max(1, Math.min(4, n | 0)); this.ws = []; this.seq = 0; }
+  spawn() {
+    const w = new Worker(new URL('./maia-worker.js', import.meta.url), { type: 'module' }), pend = new Map();
+    w.onmessage = e => { const m = e.data; if (m.t === 'progress') return; const p = pend.get(m.id); if (!p) return; pend.delete(m.id); m.ok ? p.res(m.res) : p.rej(new Error(m.error)); };
+    w.onerror = () => { for (const p of pend.values()) p.rej(new Error('model worker crashed')); pend.clear(); };
+    const call = (t, items) => new Promise((res, rej) => { const id = ++this.seq; pend.set(id, { res, rej }); w.postMessage({ id, t, items }); });
+    return { w, call };
+  }
+  // the first worker downloads the model (or reads it from the cache); the others then read the cached copy
+  async load() {
+    if (this.ready) return this.ready;
+    return (this.ready = (async () => {
+      const first = this.spawn(); this.ws.push(first); await first.call('load');
+      const rest = []; for (let i = 1; i < this.n; i++) rest.push(this.spawn());
+      await Promise.all(rest.map(x => x.call('load').then(() => this.ws.push(x), () => x.w.terminate()))); // a worker that fails to start is simply left out
+    })());
+  }
+  // items → results (same order). onBatch(doneSoFar, total) after every batch.
+  async run(items, onBatch = () => {}) {
+    await this.load(); if (!items.length) return [];
+    const out = new Array(items.length); let next = 0, done = 0;
+    const loop = async ({ call }) => {
+      while (next < items.length) {
+        const i = next; next += 32;
+        const res = await call('run', items.slice(i, i + 32));
+        for (let k = 0; k < res.length; k++) out[i + k] = res[k];
+        done += res.length; onBatch(done, items.length);
+      }
+    };
+    await Promise.all(this.ws.map(loop));
+    return out;
+  }
+  terminate() { for (const x of this.ws) x.w.terminate(); this.ws = []; this.ready = null; }
+}
+// the single page-wide worker, with the same run(items, onBatch) shape as a pool
+export const MaiaOne = {
+  load: () => Maia.load(),
+  async run(items, onBatch = () => {}) { const out = []; for (let i = 0; i < items.length; i += 32) { out.push(...await Maia.run(items.slice(i, i + 32))); onBatch(out.length, items.length); } return out; },
+};
+
 // ---------- shared helpers ----------
 export const uciOf = m => m.from + m.to + (m.promotion || '');
 // the last 8 positions (oldest first) of a chess.js game, current position last
