@@ -898,3 +898,16 @@ button.me-chip { background: none; border: 0; cursor: pointer; font: inherit; co
 .rv-panel > * { flex-shrink: 0; } .rv-panel > .rv-moves { flex-shrink: 1; }
 .rv-panel:not(.reviewing) .rv-graph { order: 2; padding-top: 12px; }
 .review-btn::before { content: '★'; font-size: 15px; margin-right: 2px; }
+
+/* ---------- bullet trainers ---------- */
+.bt-box { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.bt-box h2 { margin: 0; } .bt-box > p.muted { margin: 0; }
+.bt-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.bt-stat { background: var(--box2); border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; }
+.bt-stat b { color: var(--clear); font: 700 22px/1.1 'Noto Sans', sans-serif; font-variant-numeric: tabular-nums; } .bt-stat span { color: var(--dim); font-size: 11.5px; text-transform: uppercase; letter-spacing: .4px; }
+.bt-stat.big { grid-column: 1 / -1; align-items: center; } .bt-stat.big b { font: 700 42px/1 'Noto Sans Mono', monospace; } .bt-stat.low b { color: var(--bad); }
+.bt-opt { display: flex; flex-direction: column; gap: 4px; } .bt-opts { display: flex; flex-direction: column; gap: 8px; }
+.bt-seg { display: flex; width: 100%; } .bt-seg button { flex: 1; justify-content: center; padding: 5px 4px; }
+.bt-msg { margin: 0; min-height: 1.2em; color: var(--clear); } .bt-msg.good { color: var(--good); } .bt-msg.bad { color: var(--bad); }
+.bt-ctl .button { width: 100%; }
+.bt-round .r-mat { display: none; } .no-clock .r-clock { visibility: hidden; }

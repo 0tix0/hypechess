@@ -23,6 +23,9 @@ const ROUTES = {
   'puzzles': ['puzzles', v('puzzles')],
   'puzzles/storm': ['puzzles', () => import('./views/puzzles.js').then(m => root => m.render(root, 'storm'))],
   'puzzles/streak': ['puzzles', () => import('./views/puzzles.js').then(m => root => m.render(root, 'streak'))],
+  'bullet': ['bullet', v('bullet')],
+  'bullet/flag': ['bullet', () => import('./views/bullet.js').then(m => root => m.render(root, 'flag'))],
+  'bullet/scramble': ['bullet', () => import('./views/bullet.js').then(m => root => m.render(root, 'scramble'))],
   'puzzles/themes': ['puzzles', () => import('./views/puzzles.js').then(m => root => m.render(root, 'themes'))],
   'play/rated': ['play', v('rated')],
   'play/replay': ['play', () => import('./views/convert.js').then(m => root => m.render(root, 'replay'))],
@@ -56,7 +59,7 @@ const ROUTES = {
 // old links keep working
 const LEGACY = { '@': 'members', dash: 'analysis/insights', games: 'analysis/games', review: 'analysis/review', 'drills/fix': 'train/fix', 'drills/recap': 'train/recap', drills: 'train/fix',
   'convert/won': 'train/won', 'convert/mates': 'train/mates', convert: 'train/won', 'openings/tree': 'analysis/openings', 'openings/drill': 'train/speedrun', openings: 'analysis/openings', start: 'analysis', 'play/clone': 'clone' };
-const NAV = [['play', 'Play', 'play'], ['puzzles', 'Puzzles', 'puzzles'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis'], ['profile', 'Profile', 'profile']];
+const NAV = [['play', 'Play', 'play'], ['puzzles', 'Puzzles', 'puzzles'], ['bullet', 'Bullet', 'bullet'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis'], ['profile', 'Profile', 'profile']];
 
 function header() {
   const tc = h('select', { class: 'select tc', 'aria-label': 'Time control filter for analysis', title: 'Which games Analysis and Train use' }, ...Object.entries(tcLabel).map(([val, t]) => h('option', { value: val }, t)));
@@ -116,7 +119,7 @@ async function openPlayer(main, name) {
   go('/analysis', true);
 }
 
-const CLEANUPS = ['landing', 'gameview', 'puzzles', 'convert', 'openings', 'clone', 'lobby', 'drills', 'daily', 'rated', 'admin', 'live', 'review'];
+const CLEANUPS = ['landing', 'gameview', 'puzzles', 'convert', 'openings', 'clone', 'lobby', 'drills', 'daily', 'rated', 'admin', 'live', 'review', 'bullet'];
 let seq = 0;
 let userReady = Promise.resolve();
 // pages anyone can see; everything else asks visitors to sign up first

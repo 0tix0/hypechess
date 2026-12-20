@@ -24,6 +24,7 @@ export const NICE = t => t.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpp
 const LEVELS = [[-600, 'Easiest'], [-300, 'Easier'], [0, 'Normal'], [300, 'Harder'], [600, 'Hardest']];
 
 let IDX = null; const SHARDS = new Map();
+export { getIndex, shard, unpack };
 const getIndex = () => IDX || (IDX = fetch('/data/pz/index.json').then(r => r.json()));
 function shard(k) { if (!SHARDS.has(k)) SHARDS.set(k, fetch(`/data/pz/r${k}.json`).then(r => r.ok ? r.json() : []).catch(() => [])); return SHARDS.get(k); }
 const unpack = (p, I) => ({ id: p[0], fen: p[1], moves: p[2].split(' '), rating: p[3], themes: p[4].split('.').map(i => I.themes[+i]).filter(Boolean), opening: p[5] >= 0 ? I.openings[p[5]] : null });
