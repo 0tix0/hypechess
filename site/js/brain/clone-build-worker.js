@@ -2,14 +2,16 @@
 // Running here instead of on the page means: the page never freezes, the build keeps full speed in a
 // background tab (browsers slow down timers on hidden pages, not workers), and switching player or speed
 // stops it instantly (the page simply terminates this worker). Several Maia workers share the model work.
-import { buildPersona, savePersona } from './persona.js';
-import { MaiaPool } from './maia.js';
+// The modules are loaded with import() rather than import statements: in a worker, the site's security
+// policy checks import statements against worker-src (this site only), which blocks chess.js from jsdelivr.
+const mods = Promise.all([import('./persona.js'), import('./maia.js')]);
 
 onmessage = async e => {
   const { name, cls, games, workers } = e.data;
-  const pool = new MaiaPool(workers);
-  let lastF = -1;
+  let pool = null, lastF = -1;
   try {
+    const [{ buildPersona, savePersona }, { MaiaPool }] = await mods;
+    pool = new MaiaPool(workers);
     const P = await buildPersona(name, games, (text, f) => {
       if (f - lastF < 0.004 && f < 1) return; lastF = f; // a progress message every ~0.4% is plenty
       postMessage({ t: 'progress', text, f });
@@ -18,5 +20,5 @@ onmessage = async e => {
     postMessage({ t: 'done', P });
   } catch (err) {
     postMessage({ t: 'error', error: String(err && err.message || err) });
-  } finally { pool.terminate(); }
+  } finally { if (pool) pool.terminate(); }
 };
