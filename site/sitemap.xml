@@ -1,19 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://hypechess.pro/</loc><lastmod>2026-12-19</lastmod><priority>1.0</priority></url>
-  <url><loc>https://hypechess.pro/learn</loc><lastmod>2026-12-19</lastmod><priority>0.9</priority></url>
-  <url><loc>https://hypechess.pro/learn/what-is-bullet-chess</loc><lastmod>2026-12-19</lastmod><priority>0.8</priority></url>
-  <url><loc>https://hypechess.pro/learn/premoves</loc><lastmod>2026-12-19</lastmod><priority>0.8</priority></url>
-  <url><loc>https://hypechess.pro/learn/flagging</loc><lastmod>2026-12-19</lastmod><priority>0.8</priority></url>
-  <url><loc>https://hypechess.pro/learn/openings-for-bullet</loc><lastmod>2026-12-19</lastmod><priority>0.8</priority></url>
-  <url><loc>https://hypechess.pro/learn/time-management</loc><lastmod>2026-12-19</lastmod><priority>0.8</priority></url>
-  <url><loc>https://hypechess.pro/learn/setup-and-mouse</loc><lastmod>2026-12-19</lastmod><priority>0.8</priority></url>
-  <url><loc>https://hypechess.pro/learn/common-blunders</loc><lastmod>2026-12-19</lastmod><priority>0.8</priority></url>
-  <url><loc>https://hypechess.pro/learn/time-scrambles</loc><lastmod>2026-12-19</lastmod><priority>0.8</priority></url>
-  <url><loc>https://hypechess.pro/learn/bullet-endgames</loc><lastmod>2026-12-19</lastmod><priority>0.8</priority></url>
-  <url><loc>https://hypechess.pro/learn/improve-at-bullet</loc><lastmod>2026-12-19</lastmod><priority>0.8</priority></url>
-  <url><loc>https://hypechess.pro/learn/human-like-bots</loc><lastmod>2026-12-19</lastmod><priority>0.8</priority></url>
-  <url><loc>https://hypechess.pro/learn/accuracy-in-fast-chess</loc><lastmod>2026-12-19</lastmod><priority>0.8</priority></url>
-  <url><loc>https://hypechess.pro/privacy</loc><lastmod>2026-12-19</lastmod><priority>0.3</priority></url>
-  <url><loc>https://hypechess.pro/terms</loc><lastmod>2026-12-19</lastmod><priority>0.3</priority></url>
+  <url><loc>https://hypechess.pro/</loc><lastmod>2026-12-20</lastmod></url>
+  <url><loc>https://hypechess.pro/about</loc><lastmod>2026-12-20</lastmod></url>
+  <url><loc>https://hypechess.pro/privacy</loc><lastmod>2026-12-19</lastmod></url>
+  <url><loc>https://hypechess.pro/terms</loc><lastmod>2026-12-19</lastmod></url>
 </urlset>
