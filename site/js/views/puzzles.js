@@ -78,14 +78,15 @@ async function loadState(force) {
 class PuzzleBoard {
   constructor(el) { this.cg = makeBoard(el, { movable: { free: false, showDests: true, events: { after: (o, d) => this.user(o, d) } }, premovable: { enabled: false }, drawable: { enabled: true } }); }
   load(p, opts) {
-    clearTimeout(this.t); this.p = p; this.o = opts; this.ch = new Chess(p.fen); this.step = 0; this.done = false; this.hints = 0; this.line = [];
+    clearTimeout(this.t); this.p = p; this.o = opts; this.ch = new Chess(p.fen); this.step = 0; this.done = false; this.hints = 0; this.line = []; this.last = undefined;
     this.side = this.ch.turn() === 'w' ? 'b' : 'w';
     this.cg.set({ fen: p.fen, orientation: col(this.side), lastMove: undefined, check: false, turnColor: col(this.ch.turn()), movable: { color: undefined, dests: new Map() }, drawable: { autoShapes: [] } });
     this.t = setTimeout(() => { this.reply(); this.start = performance.now(); }, opts.firstMs ?? 420);
   }
   apply(u) {
     const m = this.ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); if (!m) return null;
-    this.cg.set({ fen: this.ch.fen(), lastMove: [m.from, m.to], turnColor: col(this.ch.turn()), check: this.ch.inCheck() ? col(this.ch.turn()) : false, drawable: { autoShapes: [] } });
+    this.last = [m.from, m.to];
+    this.cg.set({ fen: this.ch.fen(), lastMove: this.last, turnColor: col(this.ch.turn()), check: this.ch.inCheck() ? col(this.ch.turn()) : false, drawable: { autoShapes: [] } });
     moveSound(m); return m;
   }
   reply() {
@@ -102,13 +103,22 @@ class PuzzleBoard {
     if (u === want || (m && test.isCheckmate())) {
       this.apply(u); this.step++; this.line.push(u); // the server checks these moves before a solve counts
       if (this.step >= this.p.moves.length || this.ch.isCheckmate()) return this.finish();
-      this.o.onStatus && this.o.onStatus('Best move! Keep going.', 'good');
+      this.o.onStatus && this.o.onStatus('Best move! Keep going…', 'good');
       this.cg.set({ movable: { color: undefined, dests: new Map() } });
       this.t = setTimeout(() => this.reply(), this.o.replyMs ?? 360);
     } else {
+      // Lichess-style: flash the wrong move, then put the position back. Chessground flips its own turn after
+      // a user move, so turnColor must be reset too, or the next move is silently refused.
       play('error');
-      this.cg.set({ fen: this.ch.fen(), movable: { color: col(this.ch.turn()), dests: dests(this.ch) } });
-      if (this.o.strict) { this.done = true; this.cg.set({ movable: { color: undefined, dests: new Map() } }); }
+      this.cg.set({ movable: { color: undefined, dests: new Map() }, drawable: { autoShapes: [{ orig: d, brush: 'red' }] } });
+      const gen = this.p;
+      clearTimeout(this.t);
+      this.t = setTimeout(() => {
+        if (this.p !== gen) return;
+        this.cg.set({ fen: this.ch.fen(), lastMove: this.last, turnColor: col(this.ch.turn()), check: this.ch.inCheck() ? col(this.ch.turn()) : false, drawable: { autoShapes: [] },
+          movable: this.o.strict || this.done ? { color: undefined, dests: new Map() } : { color: col(this.ch.turn()), dests: dests(this.ch) } });
+      }, this.o.strict ? 120 : 380);
+      if (this.o.strict) this.done = true;
       this.o.onWrong && this.o.onWrong();
     }
   }
@@ -212,17 +222,17 @@ async function rated(root, I, st) {
     status.className = 'fb'; info.replaceChildren(); delta.textContent = '';
     board.load(p, {
       onStatus: (t, c) => { status.className = 'fb ' + c; status.textContent = t; },
-      onWrong: async () => { status.className = 'fb bad'; status.textContent = 'Not the move. Try again, or see the solution.'; if (!failed) { failed = true; await report(false); addStrip(false, cur); } },
+      onWrong: async () => { status.className = 'fb bad'; status.textContent = "That's not the move! Try something else."; if (!failed) { failed = true; await report(false); addStrip(false, cur); } },
       onSolved: async secs => {
-        status.className = 'fb ' + (failed ? '' : 'good'); status.textContent = failed ? 'Solved, but not on the first try.' : `Solved in ${secs.toFixed(1)}s.`;
+        status.className = 'fb ' + (failed ? '' : 'good'); status.textContent = failed ? 'Puzzle complete!' : `Success! ${secs.toFixed(1)}s`;
         if (!failed) { await report(true); addStrip(true, cur); }
-        showInfo(); ctl.replaceChildren(btn('Next puzzle', next, 'button'), btn('Retry', () => play1(cur, true)));
+        showInfo(); ctl.replaceChildren(btn('Continue training', next, 'button'), btn('Retry', () => play1(cur, true)));
         if (autoNext && !failed) { const t = setTimeout(() => { if (cur === p) next(); }, 1100); ACTIVE.push(() => clearTimeout(t)); }
       },
     });
-    status.textContent = `${board.side === 'w' ? 'White' : 'Black'} to move: find the best move.`;
-    ctl.replaceChildren(btn('Hint', () => { if (!failed) { failed = true; report(false); addStrip(false, cur); } board.hint(); status.className = 'fb'; status.textContent = board.hints === 1 ? 'This piece moves. (A hint counts as a miss.)' : 'Play the arrow.'; }),
-      btn('Solution', () => { if (!failed) { failed = true; report(false); addStrip(false, cur); } status.className = 'fb'; status.textContent = 'Solution:'; board.reveal(() => { showInfo(); ctl.replaceChildren(btn('Next puzzle', next, 'button'), btn('Retry', () => play1(cur, true))); }); }),
+    status.textContent = `Your turn — find the best move for ${board.side === 'w' ? 'white' : 'black'}.`;
+    ctl.replaceChildren(btn('Hint', () => { if (!failed) { failed = true; report(false); addStrip(false, cur); } board.hint(); status.className = 'fb'; status.textContent = board.hints === 1 ? 'Move this piece. (Counts as a miss.)' : 'Play the arrow.'; }),
+      btn('Solution', () => { if (!failed) { failed = true; report(false); addStrip(false, cur); } status.className = 'fb'; status.textContent = 'Solution:'; board.reveal(() => { showInfo(); ctl.replaceChildren(btn('Continue training', next, 'button'), btn('Retry', () => play1(cur, true))); }); }),
       btn('Skip', () => { if (!failed) { report(false); addStrip(false, cur); } next(); }));
   }
   function replay(p) { play1(p, true); }
