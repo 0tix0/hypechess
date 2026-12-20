@@ -1,0 +1,42 @@
+name: Uptime
+# Every 5 minutes: is the site up, and is the server answering? If not (twice in a row, a minute apart), open an
+# issue titled "Site down", which GitHub emails to the repo owner. When it's back, the issue is closed with a note.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}
+permissions:
+  issues: write
+concurrency: uptime
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the site and the API
+        id: c
+        run: |
+          probe() {
+            local page api
+            page=$(curl -s -o /tmp/p -w '%{http_code}' -m 20 https://hypechess.pro/ || echo 000)
+            api=$(curl -s -o /dev/null -w '%{http_code}' -m 20 https://hypechess.pro/api/me || echo 000)
+            if [ "$page" = 200 ] && grep -qi hypechess /tmp/p && [ "$api" = 200 ]; then return 0; fi
+            echo "home page: $page, API: $api"; return 1
+          }
+          if probe; then echo "up=1" >> "$GITHUB_OUTPUT"; exit 0; fi
+          sleep 60
+          if probe > /tmp/why; then echo "up=1" >> "$GITHUB_OUTPUT"; else echo "up=0" >> "$GITHUB_OUTPUT"; echo "why=$(cat /tmp/why)" >> "$GITHUB_OUTPUT"; fi
+      - name: Open or close the "Site down" issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          open=$(gh issue list --label site-down --state open --json number --jq '.[0].number')
+          if [ "${{ steps.c.outputs.up }}" = 0 ]; then
+            if [ -z "$open" ]; then
+              gh label create site-down --color B60205 --description "Opened by the uptime check" 2>/dev/null || true
+              gh issue create --label site-down --title "Site down: hypechess.pro" --body "The uptime check could not reach the site twice in a row ($(date -u '+%F %H:%M') UTC). ${{ steps.c.outputs.why }}. This closes by itself when the site is back."
+            fi
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "Back up at $(date -u '+%F %H:%M') UTC."
+          fi
