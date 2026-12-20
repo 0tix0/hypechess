@@ -66,7 +66,7 @@ export async function render(root, src, id) {
   const pl = () => { const nm = h('a', { class: 'rv-pn' }), rt = h('span', { class: 'rv-pr' }), ck = h('span', { class: 'rv-ck' });
     const el = h('div', { class: 'rv-pl' }, h('span', { class: 'avatar sm letter' }), nm, rt, ck); el.set = p => { nm.textContent = p.name; if (p.href) nm.href = p.href; else nm.removeAttribute('href'); rt.textContent = p.rating ? `(${p.rating})` : ''; }; el.clock = t => { ck.textContent = t == null ? '' : clockText(t); }; return el; };
   const plTop = pl(), plBot = pl();
-  const head = h('div', { class: 'rv-head' }, icon('bolt'), h('b', null, 'Game Review'), info('How the review works', 'Stockfish 17.1 checks every position on your device (two best lines each). Moves are judged by how much of your winning chance they gave away: Excellent < 2%, Good < 5%, Inaccuracy < 10%, Mistake < 20%, Blunder 20%+.', 'Great = the only good move. Brilliant = a sound sacrifice. Miss = you let an opponent\'s mistake go. Book = known opening theory.', 'Accuracy uses the Lichess formula. "Played like" is a rough rating estimate from accuracy, not a real rating.', 'Reviews are saved in this browser, so opening one again is instant.'));
+  const head = h('div', { class: 'rv-head' }, icon('bolt'), h('b', null, 'Game Review'), info('Review', 'Stockfish 17.1 on your device. Labels = winning chance lost: <2% Excellent, <5% Good, <10% Inaccuracy, <20% Mistake, more = Blunder.', '"Played like" is a rough estimate from accuracy.'));
   const coachTxt = h('div', { class: 'rv-coach-t' }), coachEval = h('span', { class: 'rv-coach-e' }), coachBadge = h('span', { class: 'rv-coach-b' });
   const coachEl = h('div', { class: 'rv-coach' }, coachBadge, coachTxt, coachEval);
   const sumEl = h('div', { class: 'rv-sum' }), graphEl = h('div', { class: 'rv-graph' }), movesEl = h('div', { class: 'rv-moves' });
@@ -240,7 +240,7 @@ export async function importPage(root) {
     } catch (e) { err.textContent = e.message; }
   } }, 'Review game');
   const file = h('input', { type: 'file', accept: '.pgn,text/plain', hidden: true, onchange: async e => { const f = e.target.files[0]; if (f) ta.value = await f.text(); } });
-  root.replaceChildren(h('div', { class: 'box pgn-box' }, h('h2', null, 'Review any game', info('PGN', 'Copy the PGN from chess.com (Share → PGN) or Lichess (Share & export). Only the first game is read.', 'Clocks in the PGN ([%clk]) are shown in the review. Variations and comments are ignored.', 'The game stays in this browser only.')),
+  root.replaceChildren(h('div', { class: 'box pgn-box' }, h('h2', null, 'Review any game'),
     h('p', { class: 'muted' }, 'Paste a PGN from chess.com, Lichess or anywhere else.'),
     ta, err, h('div', { class: 'row' }, goBtn, h('button', { class: 'button button-empty', onclick: () => file.click() }, 'Open a .pgn file'), file)));
   ta.focus();

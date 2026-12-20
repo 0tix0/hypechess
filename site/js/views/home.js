@@ -101,7 +101,16 @@ export async function render(root) {
     today.length ? h('div', { class: 'kpis small' }, kpi('Games', today.length), kpi('Score', Math.round(scoreOf(today)) + '%'), kpi('Rating', (delta > 0 ? '+' : '') + Math.round(delta), delta >= 0 ? 'good' : 'bad'), kpi('Losses in a row', streak, streak >= 3 ? 'bad' : ''))
       : h('p', { class: 'muted' }, 'No games today yet.'),
     streak >= 3 || delta <= -40 ? h('p', { class: 'alert' }, 'Tilt guard: ' + (streak >= 3 ? '3 losses in a row.' : '−40 today.') + ' Take a break.') : null);
-  root.replaceChildren(h('div', { class: 'page' }, head, tiles, h('div', { class: 'cols' }, h('div', null, fixBox), h('div', null, todayBox))));
+  // recent games, chess.com style: result, opponent, accuracy, and a Review button on each
+  const recentG = G.slice(-10).reverse();
+  const recentBox = h('section', { class: 'box an-recent' }, h('h2', null, 'Recent games', h('a', { class: 'h2-link', href: '/analysis/games' }, 'All games')),
+    h('div', { class: 'an-rows' }, ...recentG.map(g => { const a = g.acc && g.acc[0] != null ? Math.round(g.acc[0]) : null;
+      return h('div', { class: 'an-row' },
+        h('span', { class: 'rg-mark ' + (g.s === 1 ? 'good' : g.s === 0 ? 'bad' : '') }, g.s === 1 ? 'W' : g.s === 0 ? 'L' : 'D'),
+        h('span', { class: 'an-pc ' + g.c }), h('b', { class: 'an-opp' }, g.opp, g.or ? h('span', { class: 'muted' }, ` (${g.or})`) : null),
+        h('span', { class: 'muted small an-how' }, g.how), h('span', { class: 'an-acc' }, a != null ? a + '%' : ''),
+        h('a', { class: 'button small review-btn', href: '/review/cc/' + encodeURIComponent(g.id) }, 'Review')); })));
+  root.replaceChildren(h('div', { class: 'page' }, head, tiles, h('div', { class: 'cols' }, h('div', null, recentBox, fixBox), h('div', null, todayBox, h('section', { class: 'box' }, h('h2', null, 'Review any game'), h('p', { class: 'muted small' }, 'Paste a PGN from anywhere.'), h('a', { class: 'button button-empty', href: '/analysis/import' }, 'Paste a PGN'))))));
 }
 function kpi(label, value, cls = '', sub = '') { return h('div', { class: 'kpi ' + cls }, h('strong', null, String(value)), h('span', null, label), sub ? h('em', null, sub) : null); }
 
