@@ -139,7 +139,7 @@ export async function game(root, poolId = '30', botR = '1200', colour) {
   const start = Date.now();
   live = new Live({ cg, clock, fen: START, me, myTime: P.base, opTime: P.base,
     pick: ch => bot.pick(ch, clock.left('op')), delay: ch => bot.delay(ch, clock.left('op')),
-    onMove: gm => { drawMoves(gm); ctl.replaceChildren(resignBtn()); },
+    onMove: gm => { drawMoves(gm); ctl.replaceChildren(resignBtn()); if (!gm.over) status.textContent = (gm.ch.turn() === me) ? 'Your move.' : 'Bot to move.'; },
     onEnd: (res, why, gm, kind) => finished(res, why, gm, kind) });
   const resignBtn = () => {
     const mine = live.log.filter(l => l.by === 'me').length;
