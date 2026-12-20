@@ -91,9 +91,9 @@ export async function render(root) {
   if (!ME.user) { recent.replaceChildren(h('p', { class: 'muted' }, 'Playing as a guest: games stay in this browser and are unrated. ', h('a', { href: '/signup?next=%2Fplay' }, 'Create a free account'), ' to keep them and get a rating.')); return; }
   try {
     const { api } = await import('../account.js'); const p = await api('/user/' + encodeURIComponent(ME.user.name));
-    const games = (p.games || []).filter(g => g.result !== 'abort').slice(0, 6);
+    const games = (p.games || []).concat(p.live || []).filter(g => g.result !== 'abort').sort((a, b) => b.created_at - a.created_at).slice(0, 6);
     recent.replaceChildren(...(games.length ? games.map(g => { const [m, cls] = RES_MARK[g.result] || ['?', '']; const pool = POOLS.find(x => x.id === String(g.tc));
-      return h('a', { class: 'rg', href: '/game/' + g.id }, h('span', { class: 'rg-mark ' + cls }, m), h('span', { class: 'rg-who' }, botName(g.bot_r)), h('span', { class: 'rg-tc muted' }, pool ? pool.label : g.tc + 's'), h('span', { class: 'rg-when muted' }, ago(g.created_at))); })
+      return h('a', { class: 'rg', href: (g.pvp ? '/play/live/' : '/game/') + g.id }, h('span', { class: 'rg-mark ' + cls }, m), h('span', { class: 'rg-who' }, g.pvp ? g.opp : botName(g.bot_r)), h('span', { class: 'rg-tc muted' }, pool ? pool.label : g.tc + 's'), h('span', { class: 'rg-when muted' }, ago(g.created_at))); })
       : [h('p', { class: 'muted' }, 'No games yet. Pick a time control to start.')]));
   } catch (e) { recent.replaceChildren(h('p', { class: 'muted' }, 'Could not load your games.')); }
 }

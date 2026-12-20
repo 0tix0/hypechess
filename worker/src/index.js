@@ -164,12 +164,15 @@ async function leaderboard(req, env, url, ctx) {
 async function profile(req, env, name) {
   const u = await env.DB.prepare('SELECT id, name, flair, role, marked, closed, chesscom, created_at, bio, country, avatar_v, last_seen FROM users WHERE name_lc = ?').bind(name.toLowerCase()).first();
   if (!u || u.closed) return bad('No such player', 404);
-  const [r, g, a, pz, t] = await Promise.all([
+  const [r, g, a, pz, t, pv] = await Promise.all([
     env.DB.prepare('SELECT pool, r, rd, games, peak FROM ratings WHERE user_id = ?').bind(u.id).all(),
     env.DB.prepare("SELECT id, pool, tc, colour, bot_r, result, reason, rated, r_before, r_after, created_at, CASE WHEN moves IS NULL OR moves = '' THEN 0 ELSE LENGTH(moves) - LENGTH(REPLACE(moves, ' ', '')) + 1 END AS plies FROM games WHERE user_id = ? AND void = 0 ORDER BY created_at DESC LIMIT 60").bind(u.id).all(),
     env.DB.prepare('SELECT COUNT(*) AS n FROM activity WHERE user_id = ?').bind(u.id).first(),
     PZ.puzzleRating(env, u.id),
     env.DB.prepare("SELECT COUNT(*) AS n, SUM(result = 'win') AS w, SUM(result = 'draw') AS d, SUM(result = 'loss') AS l, SUM(result = 'win' AND reason = 'Bot flagged') AS tw FROM games WHERE user_id = ? AND void = 0").bind(u.id).first(),
+    env.DB.prepare(`SELECT p.id, p.tc, p.result, p.reason, p.created_at, p.white_id, w.name AS wn, b.name AS bn, CASE WHEN p.moves IS NULL OR p.moves = '' THEN 0 ELSE LENGTH(p.moves) - LENGTH(REPLACE(p.moves, ' ', '')) + 1 END AS plies
+      FROM pvp_games p JOIN users w ON w.id = p.white_id JOIN users b ON b.id = p.black_id WHERE p.white_id = ? OR p.black_id = ? ORDER BY p.created_at DESC LIMIT 60`).bind(u.id, u.id).all().catch(() => ({ results: [] })),
   ]);
-  return json({ name: u.name, flair: u.flair, role: u.role === 'user' ? null : u.role, marked: !!u.marked, chesscom: u.chesscom, since: u.created_at, bio: u.bio || '', country: u.country, avatar: u.avatar_v || null, seen: u.last_seen || null, ratings: r.results, games: g.results, daysPlayed: a.n, puzzle: pz.n ? pz : null, record: { n: t.n || 0, w: t.w || 0, d: t.d || 0, l: t.l || 0, timeWins: t.tw || 0 } });
+  const live = pv.results.map(x => { const c = x.white_id === u.id ? 'w' : 'b'; return { id: x.id, pvp: 1, tc: x.tc, colour: c, opp: c === 'w' ? x.bn : x.wn, result: x.result === 'd' ? 'draw' : x.result === c ? 'win' : 'loss', reason: x.reason, plies: x.plies, created_at: x.created_at }; });
+  return json({ name: u.name, flair: u.flair, role: u.role === 'user' ? null : u.role, marked: !!u.marked, chesscom: u.chesscom, since: u.created_at, bio: u.bio || '', country: u.country, avatar: u.avatar_v || null, seen: u.last_seen || null, ratings: r.results, games: g.results, live, daysPlayed: a.n, puzzle: pz.n ? pz : null, record: { n: t.n || 0, w: t.w || 0, d: t.d || 0, l: t.l || 0, timeWins: t.tw || 0 } });
 }

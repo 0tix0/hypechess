@@ -151,6 +151,14 @@ export async function render(root, id) {
     ws.onmessage = ev => { try { onMsg(JSON.parse(ev.data)); } catch (e) { console.error(e); } };
     ws.onclose = () => { if (!alive) return; ui.notice('Reconnecting…', 'warn'); timers.push(setTimeout(connect, [250, 500, 1000, 2000, 4000][Math.min(retry++, 4)])); };
   }
+  // check the game exists first: a finished game whose room is gone is shown from the archive
+  try {
+    const r = await fetch('/api/live/' + encodeURIComponent(id)); if (!alive) return;
+    if (r.status === 404) { root.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'No such game'), h('p', { class: 'muted' }, 'This game does not exist or was aborted.'), h('a', { class: 'button', href: '/play' }, 'Back to Play'))); return; }
+    const j = await r.json();
+    if (j.archived) { const a = j.archived; return onMsg({ t: 'state', id, you: null, w: a.w, b: a.b, tc: String(a.tc), base: (TCS[a.tc] || {}).base || 60, moves: (a.moves || '').split(' ').filter(Boolean), clocks: { w: 0, b: 0 }, turn: 'w', started: true, status: 'over',
+      winner: a.result, reason: a.reason, offers: {}, gone: {}, here: { w: false, b: false, spec: 0 }, chat: (() => { try { return JSON.parse(a.chat || '[]'); } catch (e) { return []; } })(), presets: [] }); }
+  } catch (e) { /* offline: the socket will retry */ }
   // a once-a-second refresh for countdowns, and a ping for lag
   ticker = setInterval(() => { if (!alive) return clearInterval(ticker); if (G && !over && (!G.started || (G.gone && (G.gone.w || G.gone.b)))) offers(); if (ws && ws.readyState === 1 && ++pings % 3 === 0) send({ t: 'ping', at: Date.now() }); }, 1000);
   connect();

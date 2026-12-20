@@ -40,7 +40,8 @@ export async function render(root, name) {
   catch (e) { root.replaceChildren(h('div', { class: 'box empty' }, h('h2', null, 'Player not found'), h('p', { class: 'muted' }, `There is no Hypechess member called “${name}”.`), h('a', { class: 'button', href: '/' }, 'Back home'))); return; }
   document.title = `${p.name} · Hypechess`;
   const mine = ME.user && ME.user.name.toLowerCase() === p.name.toLowerCase();
-  const R = p.record || { n: p.games.length, w: 0, d: 0, l: 0, timeWins: 0 };
+  const R = { ...(p.record || { n: p.games.length, w: 0, d: 0, l: 0, timeWins: 0 }) };
+  for (const g of p.live || []) { R.n++; if (g.result === 'win') { R.w++; if (/time/i.test(g.reason || '')) R.timeWins++; } else if (g.result === 'draw') R.d++; else R.l++; }
   const pct = x => R.n ? Math.round(100 * x / R.n) : 0;
   const report = !mine && ME.user ? h('button', { class: 'button button-empty small', onclick: async () => {
     const why = prompt(`Report ${p.name}: what happened?`); if (!why) return;
@@ -53,15 +54,15 @@ export async function render(root, name) {
   const stat = (v, t) => h('div', { class: 'pstat' }, h('strong', null, v), h('span', null, t));
 
   // game history, chess.com style, with quick filters
-  const FILTERS = [['all', 'All'], ['hyper', 'Hyperbullet'], ['bullet', 'Bullet'], ['blitz', 'Blitz'], ['win', 'Wins'], ['loss', 'Losses']];
+  const FILTERS = [['all', 'All'], ['people', 'vs People'], ['hyper', 'Hyperbullet'], ['bullet', 'Bullet'], ['blitz', 'Blitz'], ['rapid', 'Rapid'], ['win', 'Wins'], ['loss', 'Losses']];
   let filter = 'all';
   const list = h('tbody');
-  const games = p.games.filter(g => g.result !== 'abort');
+  const games = p.games.concat(p.live || []).filter(g => g.result !== 'abort').sort((a, b) => b.created_at - a.created_at);
   const drawList = () => {
-    const rows = games.filter(g => filter === 'all' || (['hyper', 'bullet', 'blitz'].includes(filter) ? tcOf(g.tc).pool === filter : g.result === filter));
-    list.replaceChildren(...(rows.length ? rows.map(g => h('tr', { class: 'clickable', onclick: () => go('/game/' + g.id) },
-      h('td', { class: 'gh-tc' }, h('b', null, TC[g.tc] || g.tc + 's'), h('span', null, KIND[g.tc] || '')),
-      h('td', { class: 'gh-players' }, h('div', null, h('i', { class: 'pc ' + g.colour }), p.name), h('div', null, h('i', { class: 'pc ' + (g.colour === 'w' ? 'b' : 'w') }), botName(g.bot_r))),
+    const rows = games.filter(g => filter === 'all' || (filter === 'people' ? g.pvp : ['hyper', 'bullet', 'blitz', 'rapid'].includes(filter) ? tcOf(g.tc).pool === filter : g.result === filter));
+    list.replaceChildren(...(rows.length ? rows.map(g => h('tr', { class: 'clickable', onclick: () => go((g.pvp ? '/play/live/' : '/game/') + g.id) },
+      h('td', { class: 'gh-tc' }, h('b', null, tcOf(g.tc).label || TC[g.tc] || g.tc + 's'), h('span', null, tcOf(g.tc).kind || KIND[g.tc] || '')),
+      h('td', { class: 'gh-players' }, h('div', null, h('i', { class: 'pc ' + g.colour }), p.name), h('div', null, h('i', { class: 'pc ' + (g.colour === 'w' ? 'b' : 'w') }), g.pvp ? h('a', { href: '/members/' + encodeURIComponent(g.opp), onclick: e => e.stopPropagation() }, g.opp) : botName(g.bot_r))),
       h('td', { class: 'gh-res' }, h('span', { class: 'rg-mark ' + (g.result === 'win' ? 'good' : g.result === 'loss' ? 'bad' : '') }, g.result === 'win' ? 'W' : g.result === 'loss' ? 'L' : 'D'), h('span', { class: 'muted small' }, g.reason || RES[g.result])),
       h('td', { class: 'num muted' }, g.plies ? Math.ceil(g.plies / 2) : '—'),
       h('td', { class: 'num muted' }, dateStr(Math.floor(g.created_at / 1000))))) :
