@@ -136,7 +136,7 @@ export async function render(root, id) {
     const post = ui.post;
     ui.after(h('button', { class: 'button', onclick: () => newRated(G.tc || G.base, G.botR, G.me === 'w' ? 'b' : 'w') }, 'Rematch'),
       h('a', { class: 'button button-empty', href: '/play' }, 'New opponent'),
-      res !== 'abort' && SANS.length > 1 ? h('a', { class: 'button button-empty', href: '/game/' + encodeURIComponent(id) }, 'Analysis board') : null);
+      res !== 'abort' && SANS.length > 1 ? h('a', { class: 'button review-btn', href: '/review/bot/' + encodeURIComponent(id) }, 'Game Review') : null);
     const r = m.rating;
     if (r) post.replaceChildren(h('p', { class: 'postgame' }, h('span', { class: 'res' }, `${r.after}${r.provisional ? '?' : ''} `), h('b', { class: r.delta >= 0 ? 'good' : 'bad' }, (r.delta >= 0 ? '+' : '') + r.delta)));
     endSound(res); loadMe();

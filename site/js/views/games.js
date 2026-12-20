@@ -31,7 +31,7 @@ export function render(root) {
     const pages = Math.max(1, Math.ceil(L.length / 50)); page = Math.min(page, pages - 1);
     list.replaceChildren(h('table', { class: 'slist games' }, h('thead', null, h('tr', null, ...['Date', '', 'Opponent', 'Rating', 'Result', 'Ending', 'Moves', 'Clock left', 'Analysed'].map(x => h('th', null, x)))),
       h('tbody', null, ...L.slice(page * 50, page * 50 + 50).map(g => {
-        const tr = h('tr', { class: 'clickable', onclick: () => go('/analysis/review/' + encodeURIComponent(g.id)) },
+        const tr = h('tr', { class: 'clickable', onclick: () => go('/review/cc/' + encodeURIComponent(g.id)) },
           h('td', null, dateStr(g.end)), h('td', null, h('span', { class: 'side ' + g.c })), h('td', null, g.opp), h('td', null, `${g.r ?? '—'} vs ${g.or ?? '—'}`),
           h('td', { class: g.s === 1 ? 'good' : g.s === 0 ? 'bad' : '' }, RES[g.s]), h('td', null, g.how), h('td', null, Math.ceil(g.san.length / 2)),
           h('td', null, (() => { const c = g.clk.filter((_, i) => (i % 2 === 0) === (g.c === 'w')).at(-1); return c != null ? fx(c, 1) + 's' : '—'; })()),

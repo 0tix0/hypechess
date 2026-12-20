@@ -73,11 +73,12 @@ export async function render(root, id) {
   function after() {
     if (!over) return ui.after();
     const op = me === 'w' ? 'b' : 'w', o = G.offers || {};
-    if (!isPlayer()) return ui.after(h('a', { class: 'button button-empty', href: '/play' }, 'Watch other games'));
+    if (!isPlayer()) return ui.after(G.winner && ch.history().length > 1 ? h('a', { class: 'button review-btn', href: '/review/live/' + encodeURIComponent(id) }, 'Game Review') : null, h('a', { class: 'button button-empty', href: '/play' }, 'Watch other games'));
     const rm = o.rematch === me ? h('button', { class: 'button', onclick: () => send({ t: 'rematch-no' }) }, 'Rematch offer sent · Cancel')
       : o.rematch === op ? h('button', { class: 'button glow', onclick: () => send({ t: 'rematch' }) }, 'Accept rematch')
       : h('button', { class: 'button', onclick: () => send({ t: 'rematch' }) }, 'Rematch');
-    ui.after(rm, o.rematch === op ? h('button', { class: 'button button-empty', onclick: () => send({ t: 'rematch-no' }) }, 'Decline rematch') : null, h('a', { class: 'button button-empty', href: '/play' }, 'New opponent'));
+    const rv = G.winner && ch.history().length > 1 ? h('a', { class: 'button review-btn', href: '/review/live/' + encodeURIComponent(id) }, 'Game Review') : null;
+    ui.after(rv, rm, o.rematch === op ? h('button', { class: 'button button-empty', onclick: () => send({ t: 'rematch-no' }) }, 'Decline rematch') : null, h('a', { class: 'button button-empty', href: '/play' }, 'New opponent'));
   }
   // ---------- chat (preset messages only) ----------
   const chatList = h('div', { class: 'cl', 'aria-live': 'polite' });

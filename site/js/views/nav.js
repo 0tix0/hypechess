@@ -5,7 +5,7 @@ export const SECTIONS = {
   clone: [],
   puzzles: [['puzzles', 'Rated'], ['puzzles/storm', 'Storm'], ['puzzles/streak', 'Streak'], ['puzzles/themes', 'Your themes']],
   train: [['train/daily', 'Daily 5'], ['train/fix', 'Blunders'], ['train/recap', 'Recaptures'], ['train/won', 'Won positions'], ['train/mates', 'Mates'], ['train/speedrun', 'Openings']],
-  analysis: [['analysis', 'Overview'], ['analysis/games', 'Games']],
+  analysis: [['analysis', 'Overview'], ['analysis/games', 'Games'], ['analysis/import', 'Review a PGN']],
 };
 export function tabs(section, active) {
   if (!SECTIONS[section] || !SECTIONS[section].length) return null;

@@ -205,7 +205,10 @@ export async function render(root, preset) {
         const [score, line] = resultText(winnerOf(res, me), res === 'abort' ? '' : reasonWord(kind === 'resign' ? (me === 'w' ? 'White resigned' : 'Black resigned') : why));
         ui.result(score, line); ui.controls(); side.classList.remove('playing');
         const s = bot.stats; if (res !== 'abort') status.textContent = `${s.book} moves from ${P.name}'s own games, ${s.human} in their style.`;
-        ui.after(h('button', { class: 'button', onclick: () => { colour = me === 'w' ? 'b' : 'w'; go.onclick(); } }, 'Rematch'), h('button', { class: 'button button-empty', onclick: () => { ui.after(); ui.result('', ''); who.focus(); } }, 'New clone')); } });
+        const histV = g.ch.history(), meN = meP().name;
+        ui.after(res !== 'abort' && histV.length > 1 ? h('button', { class: 'button review-btn', onclick: () => import('./review.js').then(m => m.openReview({ white: { name: me === 'w' ? meN : cloneP.name }, black: { name: me === 'w' ? cloneP.name : meN },
+            moves: histV, clocks: g.log.map(l => l.left), tc: T, result: res === 'draw' ? '½-½' : (res === 'win') === (me === 'w') ? '1-0' : '0-1', reason: why, orient: me, back: '/clone' })) }, 'Game Review') : null,
+          h('button', { class: 'button', onclick: () => { colour = me === 'w' ? 'b' : 'w'; go.onclick(); } }, 'Rematch'), h('button', { class: 'button button-empty', onclick: () => { ui.after(); ui.result('', ''); who.focus(); } }, 'New clone')); } });
     ui.controls(resign());
     game.begin();
   };

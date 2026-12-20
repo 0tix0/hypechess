@@ -34,7 +34,7 @@ export async function render(root, id) {
       list,
       h('p', { class: 'fb ' + (g.result === 'win' ? 'good' : g.result === 'loss' ? 'bad' : '') }, `${head} · ${g.reason || ''}`),
       h('div', { class: 'row navbtns' }, ...[['«', () => go(0)], ['‹', () => go(ply - 1)], ['›', () => go(ply + 1)], ['»', () => go(sans.length)]].map(([t, f]) => h('button', { class: 'button button-empty', onclick: f, 'aria-label': t }, t))),
-      h('div', { class: 'row' }, h('a', { class: 'button', href: '/' }, 'New game')))));
+      h('div', { class: 'row' }, h('a', { class: 'button review-btn', href: '/review/bot/' + encodeURIComponent(id) }, 'Game Review'), h('a', { class: 'button button-empty', href: '/' }, 'New game')))));
   const board = makeBoard(boardEl, { viewOnly: true, orientation: col(me), fen: fens.at(-1) });
   const cells = [];
   for (let i = 0; i < sans.length; i += 2) {

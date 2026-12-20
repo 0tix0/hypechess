@@ -175,7 +175,10 @@ export async function game(root, poolId = '30', botR = '1200', colour) {
     const [score, line] = resultText(winnerOf(res, me), res === 'abort' ? '' : reasonWord(kind === 'resign' ? (me === 'w' ? 'White resigned' : 'Black resigned') : why));
     ui.result(score, line); ui.controls();
     if (res !== 'abort') { const hs = huntSummary(bot.whys, !!persona); if (hs) post.append(h('p', { class: 'muted small' }, hs)); }
+    const histV = gm.ch.history();
     ui.after(
+      res !== 'abort' && histV.length > 1 ? h('button', { class: 'button review-btn', onclick: () => import('./review.js').then(m => m.openReview({ white: me === 'w' ? { name: meName() } : { name: botName(R) }, black: me === 'w' ? { name: botName(R) } : { name: meName() },
+        moves: histV, clocks: gm.log.map(l => l.left), tc: P.base, result: res === 'draw' ? '½-½' : (res === 'win') === (me === 'w') ? '1-0' : '0-1', reason: why, orient: me, back: '/play' })) }, 'Game Review') : null,
       h('button', { class: 'button', onclick: () => game2(me === 'w' ? 'b' : 'w') }, 'Rematch'),
       h('a', { class: 'button button-empty', href: '/play' }, 'New opponent'));
     if (res === 'abort') return;

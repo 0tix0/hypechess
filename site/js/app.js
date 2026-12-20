@@ -35,7 +35,9 @@ const ROUTES = {
   'train/speedrun': ['train', () => import('./views/openings.js').then(m => root => m.render(root, 'drill')), true],
   'analysis': ['analysis', v('home'), true],
   'analysis/games': ['analysis', v('games'), true],
-  'analysis/review': ['analysis', v('games', 'review'), true],
+  'analysis/review': ['analysis', () => import('./views/review.js').then(m => (root, id) => m.render(root, 'cc', id)), true],
+  'analysis/import': ['analysis', v('review', 'importPage')],
+  'review': ['analysis', v('review')],
   'analysis/insights': ['analysis', v('dash'), true],
   'analysis/openings': ['analysis', () => import('./views/openings.js').then(m => root => m.render(root, 'tree')), true],
   'players': [null, v('players')],
@@ -114,11 +116,11 @@ async function openPlayer(main, name) {
   go('/analysis', true);
 }
 
-const CLEANUPS = ['landing', 'gameview', 'puzzles', 'convert', 'openings', 'clone', 'lobby', 'drills', 'daily', 'rated', 'admin', 'live'];
+const CLEANUPS = ['landing', 'gameview', 'puzzles', 'convert', 'openings', 'clone', 'lobby', 'drills', 'daily', 'rated', 'admin', 'live', 'review'];
 let seq = 0;
 let userReady = Promise.resolve();
 // pages anyone can see; everything else asks visitors to sign up first
-const PUBLIC = new Set(['', 'play', 'members', 'players', 'about', 'login', 'signup', 'forgot', 'reset', 'game']);
+const PUBLIC = new Set(['', 'play', 'members', 'players', 'about', 'login', 'signup', 'forgot', 'reset', 'game', 'review']);
 let LANDING = null;
 // page changes feel like real pages: a loading bar runs, the old page dims, the new one settles in
 const PG = { bar: null, t0: 0, first: true };
