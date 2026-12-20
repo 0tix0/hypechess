@@ -1,3 +1,7 @@
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex
 /manifest.webmanifest
   Content-Type: application/manifest+json
 /models/*
