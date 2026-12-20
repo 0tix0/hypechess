@@ -45,12 +45,15 @@ export async function render(root) {
     go(`/play/game/${poolId}/${R}`);
   };
   // quick play: one click starts a game against the chosen opponent
-  const tiles = h('div', { class: 'pairing' }, ...pools.map(p => h('button', { class: 'pool', onclick: () => start(p.id) },
+  const tiles = h('div', { class: 'pairing' }, ...pools.map(p => h('button', { class: 'pool k-' + p.pool.toLowerCase(), onclick: () => start(p.id) },
     h('span', { class: 'tc' }, p.label), h('span', { class: 'pk' }, p.pool))));
   const chip = (v, t, k, cur) => h('button', { class: 'chip', 'aria-pressed': String(v === cur), onclick: e => { prefs.set(k, v); e.target.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.target))); } }, t);
-  const botCards = h('div', { class: 'bots' }, ...bots.map(b => chip(b.r, b.name, 'botR', botR)));
+  const LV = ['#7fb04f', '#3fa9dd', '#e3a33b', '#e0553f', '#a36ad6'];
+  const botCards = h('div', { class: 'bot-cards' }, ...bots.map((b, i) => h('button', { class: 'bot-card', 'aria-pressed': String(b.r === botR), style: `--lv:${LV[i % LV.length]}`, onclick: e => { prefs.set('botR', b.r); botCards.querySelectorAll('.bot-card').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); } },
+    h('span', { class: 'bot-face' }, h('i'), h('i')), h('b', null, b.name), h('span', null, BOT_NOTES[b.name] || ''))));
   const colour = prefs.get('colour', 'r');
-  const seg = h('div', { class: 'bots' }, chip('r', 'Random', 'colour', colour), chip('w', 'White', 'colour', colour), chip('b', 'Black', 'colour', colour));
+  const kingBtn = (c, t) => h('button', { class: 'ch-col sm ' + t.toLowerCase(), 'aria-pressed': String(c === colour), title: t, onclick: e => { prefs.set('colour', c); seg.querySelectorAll('.ch-col').forEach(x => x.setAttribute('aria-pressed', String(x === e.currentTarget))); } }, h('i', { class: 'ch-king' }));
+  const seg = h('div', { class: 'ch-cols sm lob-cols' }, kingBtn('b', 'Black'), kingBtn('r', 'Random'), kingBtn('w', 'White'));
   const lastPool = last && pools.find(p => p.id === String(last.pool)), lastBot = last && bots.find(b => b.r === last.botR);
   const again = lastPool && lastBot ? h('button', { class: 'button', onclick: () => start(lastPool.id, lastBot.r, last.colour || 'r') }, `Play again: ${lastPool.label} vs ${lastBot.name}`) : null;
   // clone: type a name, play their clone
@@ -84,8 +87,7 @@ export async function render(root) {
   root.replaceChildren(h('div', { class: 'lobby' },
     h('div', { class: 'page' },
       h('div', { class: 'box' }, h('h2', null, 'Play a bot'), tiles,
-        h('p', { class: 'muted small', style: 'margin-top:12px' }, 'Opponent'), botCards,
-        h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Colour'), seg,
+        h('div', { class: 'lob-row' }, h('div', { class: 'lob-bots' }, h('p', { class: 'lob-l' }, 'Opponent'), botCards), h('div', null, h('p', { class: 'lob-l' }, 'Colour'), seg)),
         again ? h('div', { class: 'row', style: 'margin-top:14px' }, again) : null)),
     h('div', { class: 'lobby-side' }, onlineBox, watchBox, cloneBox, recentBox)));
   if (!ME.user) { recent.replaceChildren(h('p', { class: 'muted' }, 'Playing as a guest: games stay in this browser and are unrated. ', h('a', { href: '/signup?next=%2Fplay' }, 'Create a free account'), ' to keep them and get a rating.')); return; }
