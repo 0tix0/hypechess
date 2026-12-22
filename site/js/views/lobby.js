@@ -4,7 +4,7 @@ import { info } from '../info.js';
 import { h, fx, kv, prefs, rnd, toast, now, go, bus } from '../util.js';
 import { Live } from '../board.js';
 import { Round, confirmBtn, resultText, winnerOf, reasonWord, icon } from '../round.js';
-import { LOBBY, challengeDialog, flairUrl } from '../lobbysock.js';
+import { LOBBY, challengeDialog, flairUrl, watchHref, sideName, tcOfGame, myGame } from '../lobbysock.js';
 import { Chess, START, mating } from '../chesslib.js';
 import { analyse } from '../chesslib.js';
 import { Eng, analyseGame } from '../engine.js';
@@ -68,9 +68,10 @@ export async function render(root) {
     h('div', { class: 'row' }, cname, h('button', { class: 'button', type: 'submit' }, 'Clone')),
     C.content.dailyClone ? h('p', { class: 'small' }, 'Today: ', h('a', { href: '/clone/' + encodeURIComponent(C.content.dailyClone) }, C.content.dailyClone)) : null);
   const recent = h('div', { class: 'recent' }, h('p', { class: 'muted small' }, 'Loading…'));
-  const recentBox = h('div', { class: 'box' }, h('h2', null, 'Recent games'), recent, ME.user ? h('p', { class: 'small' }, h('a', { href: '/members/' + encodeURIComponent(ME.user.name) }, 'All games')) : null);
+  const recentBox = h('div', { class: 'box' }, h('h2', null, 'Recent games'), recent, ME.user ? h('p', { class: 'small' }, h('a', { href: '/member/' + encodeURIComponent(ME.user.name) }, 'All games')) : null);
   // people online right now: challenge them, or watch their game (Lichess-style lobby)
   const onlineBox = ME.user ? h('div', { class: 'box online-box' }) : null, watchBox = h('div', { class: 'box watch-box', hidden: true });
+  const nowBox = h('div', { class: 'box now-box', hidden: true });
   const drawOnline = () => {
     const me = ME.user.name, list = LOBBY.online.filter(p => p.name !== me);
     onlineBox.replaceChildren(h('h2', null, 'Online now', h('span', { class: 'count' }, LOBBY.up ? String(list.length) : ''), info('Online', 'Casual games. Orange = playing (Watch).', 'Challenges expire after 2 min.')),
@@ -78,19 +79,21 @@ export async function render(root) {
       : !list.length ? h('p', { class: 'muted small' }, 'Nobody else is online right now.')
       : h('div', { class: 'ol' }, ...list.map(p => h('div', { class: 'ol-row' + (p.playing ? ' busy' : '') },
           h('i', { class: 'ol-dot', title: p.playing ? 'Playing' : 'Online' }),
-          h('a', { class: 'ol-name', href: '/members/' + encodeURIComponent(p.name) }, p.name, p.flair ? h('img', { class: 'flair', src: flairUrl(p.flair), alt: '' }) : null),
-          p.playing ? h('a', { class: 'ol-act', href: '/play/live/' + p.playing, title: 'Watch ' + p.name }, icon('eye'), 'Watch')
+          h('a', { class: 'ol-name', href: '/member/' + encodeURIComponent(p.name) }, p.name, p.flair ? h('img', { class: 'flair', src: flairUrl(p.flair), alt: '' }) : null),
+          p.playing ? h('a', { class: 'ol-act', href: watchHref(p.playing), title: 'Watch ' + p.name }, icon('eye'), 'Watch')
             : h('button', { class: 'ol-act go', title: 'Challenge ' + p.name, onclick: () => challengeDialog(p.name) }, 'Challenge')))));
-    const games = LOBBY.games;
+    const mineG = myGame(); nowBox.hidden = !mineG;
+    if (mineG) nowBox.replaceChildren(h('b', null, 'You\'re in a game'), h('span', { class: 'muted' }, `${sideName(mineG.w)} vs ${sideName(mineG.b)} · ${tcOfGame(mineG)}`), h('a', { class: 'button small', href: mineG.href }, 'Return'));
+    const games = LOBBY.games.filter(g => g.id !== LOBBY.playing);
     watchBox.hidden = !games.length;
     watchBox.replaceChildren(h('h2', null, 'Watch', h('span', { class: 'count' }, String(games.length))),
-      h('div', { class: 'ol' }, ...games.slice(0, 12).map(g => h('a', { class: 'wg-row', href: '/play/live/' + g.id },
-        h('span', { class: 'wg-p' }, h('i', { class: 'r-col white' }), g.w.name), h('span', { class: 'wg-p' }, h('i', { class: 'r-col black' }), g.b.name),
-        h('span', { class: 'muted small wg-tc' }, (TCS[g.tc] || {}).label || g.tc), icon('eye')))));
+      h('div', { class: 'ol' }, ...games.slice(0, 12).map(g => h('a', { class: 'wg-row', href: watchHref(g.id) },
+        h('span', { class: 'wg-p' }, h('i', { class: 'r-col white' }), sideName(g.w)), h('span', { class: 'wg-p' }, h('i', { class: 'r-col black' }), sideName(g.b)),
+        h('span', { class: 'muted small wg-tc' }, tcOfGame(g)), icon('eye')))));
   };
   if (ME.user) { drawOnline(); const off = bus.on('lobby', () => { if (!onlineBox.isConnected) return off(); drawOnline(); }); }
   root.replaceChildren(h('div', { class: 'lobby' },
-    h('div', { class: 'page' },
+    h('div', { class: 'page' }, nowBox,
       h('div', { class: 'box' }, h('h2', null, 'Play a bot'), tiles,
         h('div', { class: 'lob-row' }, h('div', { class: 'lob-bots' }, h('p', { class: 'lob-l' }, 'Level'), botCards, levelNote), h('div', null, h('p', { class: 'lob-l' }, 'Side'), seg)),
         again ? h('div', { class: 'row', style: 'margin-top:14px' }, again) : null)),
@@ -143,6 +146,7 @@ export function cleanup() { if (live) live.kill(); live = null; clearTimeout(abo
 
 export async function game(root, poolId = '30', botR = '1200', colour) {
   cleanup();
+  if (ME.user) return import('./rated.js').then(m => m.newRated(poolId, botR, colour)); // signed in: always the refereed game
   const P = poolOf(poolId), R = Math.max(400, Math.min(3000, +botR || 1200));
   const me = colour === 'w' || colour === 'b' ? colour : (prefs.get('colour', 'r') === 'r' ? rnd(['w', 'b']) : prefs.get('colour', 'r'));
   const ui = Round(root, { orientation: me, onLive: () => live && live.resync && live.resync() });
@@ -164,7 +168,7 @@ export async function game(root, poolId = '30', botR = '1200', colour) {
   const start = Date.now();
   live = new Live({ cg, clock, fen: START, me, myTime: P.base, opTime: P.base,
     pick: ch => bot.pick(ch, clock.left('op')), delay: ch => bot.delay(ch, clock.left('op')),
-    onMove: gm => { drawMoves(gm); if (!gm.over) ui.controls(resignBtn()); },
+    onMove: gm => { drawMoves(gm); if (!gm.over) ui.controlsFor(live.log.some(l => l.by === 'me'), () => [resignBtn()]); },
     onEnd: (res, why, gm, kind) => finished(res, why, gm, kind), isPast: () => !ui.live });
   ui.reset(START, []);
   const resignBtn = () => {

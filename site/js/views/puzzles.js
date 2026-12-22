@@ -4,7 +4,7 @@
 // puzzle database (CC0): /data/pz/r<rating>.json = [[id, fen, moves, rating, themeIdx '3.15', openingIdx], ...].
 import { h, prefs, toast, go } from '../util.js';
 import { api, ME, loadMe } from '../account.js';
-import { makeBoard, col } from '../board.js';
+import { makeBoard, col, flipBtn } from '../board.js';
 import { Chess, dests } from '../chesslib.js';
 import { moveSound, play } from '../sound.js';
 import { rate } from '../shared/glicko2.js';
@@ -165,7 +165,7 @@ export async function render(root, mode = 'rated') {
 function frame(root, side) {
   const boardEl = h('div', { class: 'cg-board-el' });
   root.replaceChildren(h('div', { class: 'play-grid puzzles' }, h('div', { class: 'board-col' }, h('div', { class: 'board-wrap' }, boardEl)), side));
-  return new PuzzleBoard(boardEl);
+  const pb = new PuzzleBoard(boardEl); boardEl.parentNode.after(flipBtn(pb.cg)); return pb;
 }
 
 async function rated(root, I, st) {

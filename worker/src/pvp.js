@@ -10,7 +10,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Chess } from 'chess.js';
 import { PVP_TCS, TCS } from '../../site/js/shared/config.js';
-import { freeMove } from '../../site/js/shared/freemove.js';
+import { applyToken, replay } from '../../site/js/shared/replay.js';
 
 export const CHAT = ['Hello', 'Good luck', 'Have fun!', 'You too!', 'Good game', 'Well played', 'Thank you', "I've got to go", 'Bye!'];
 const CHALLENGE_MS = 120000, DECLINE_WINDOW = 600000, DECLINE_BLOCK = 600000;
@@ -19,6 +19,7 @@ const fast = tc => TCS[tc] && (TCS[tc].pool === 'hyper' || TCS[tc].pool === 'bul
 const firstMoveMs = tc => (fast(tc) ? 15000 : 30000);
 const goneMs = tc => (fast(tc) ? 10000 : 30000);
 const other = c => (c === 'w' ? 'b' : 'w');
+const hangUp = (ws, code) => { try { ws.close(code === 1005 || code === 1006 || !code ? 1000 : code); } catch (e) { /* already closed */ } };
 const send = (ws, m) => { try { ws.send(JSON.stringify(m)); } catch (e) { /* closed */ } };
 
 // ---------------- Lobby ----------------
@@ -39,6 +40,17 @@ export class Lobby extends DurableObject {
   }
   games() { return Object.values(this.mem.games).sort((a, b) => b.at - a.at); }
   pushOnline() { const list = this.online(); this.all({ t: 'online', list, games: this.games() }); }
+  // the game this player is in right now, or null. Asks the game itself, so a leftover entry can never lock anyone out.
+  async active(uid) {
+    const id = this.mem.playing[uid]; if (!id) return null;
+    const g = this.mem.games[id];
+    if (g && Date.now() - g.at < 5000) return { id, kind: g.kind || 'pvp' }; // just being created
+    let alive = false;
+    if (g) { try { const ns = g.kind === 'bot' ? this.env.GAME : this.env.PVP, r = await ns.get(ns.idFromName(id)).fetch('https://g/state'); alive = r.ok && (await r.json()).status === 'playing'; } catch (e) { alive = true; } }
+    if (alive) return { id, kind: g.kind || 'pvp' };
+    this.forget(id); await this.save(); this.pushOnline(); return this.mem.playing[uid] ? this.active(uid) : null;
+  }
+  forget(id) { delete this.mem.games[id]; for (const [u, x] of Object.entries(this.mem.playing)) if (x === id) delete this.mem.playing[u]; }
   mine(uid) { return Object.values(this.mem.ch).filter(c => c.from.uid === uid || c.to.uid === uid); }
   async drop(c, why, notify = 'both') {
     delete this.mem.ch[c.id];
@@ -58,12 +70,16 @@ export class Lobby extends DurableObject {
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     if (url.pathname === '/games') return Response.json({ games: this.games(), online: this.online().length });
-    if (url.pathname === '/playing' && req.method === 'POST') { // from PvpRoom: a game started or ended
+    // one game at a time: a new game (bot, clone or rematch) must claim its players first
+    if (url.pathname === '/claim' && req.method === 'POST') {
       const b = await req.json();
-      if (b.game) { this.mem.games[b.game.id] = b.game; for (const u of b.uids) this.mem.playing[u] = b.game.id; }
-      if (b.ended) { delete this.mem.games[b.ended]; for (const u of b.uids) if (this.mem.playing[u] === b.ended) delete this.mem.playing[u]; }
+      for (const u of b.uids) { const cur = await this.active(u); if (cur) return Response.json({ busy: { uid: u, ...cur } }); }
+      if (b.uids.some(u => this.mem.playing[u])) return Response.json({ busy: { uid: 0 } }); // taken while we were asking
+      this.mem.games[b.game.id] = { ...b.game, at: Date.now() }; for (const u of b.uids) this.mem.playing[u] = b.game.id;
+      for (const u of b.uids) for (const c of this.mine(u)) await this.drop(c, 'playing');
       await this.save(); this.pushOnline(); return Response.json({ ok: true });
     }
+    if (url.pathname === '/ended' && req.method === 'POST') { const b = await req.json(); this.forget(b.id); await this.save(); this.pushOnline(); return Response.json({ ok: true }); }
     return new Response('not found', { status: 404 });
   }
 
@@ -78,8 +94,8 @@ export class Lobby extends DurableObject {
       if (!target) return err('That player is not online any more.');
       const toUid = this.ctx.getWebSockets().map(w => w.deserializeAttachment()).find(a => a && a.name === target.name).uid;
       if (toUid === me.uid) return err("You can't challenge yourself.");
-      if (this.mem.playing[toUid]) return err(`${target.name} is playing a game.`);
-      if (this.mem.playing[me.uid]) return err('Finish your game first.');
+      if (await this.active(toUid)) return err(`${target.name} is playing a game.`);
+      if (await this.active(me.uid)) return err('Finish your game first.');
       const blk = this.mem.dec[`b:${toUid}:${me.uid}`]; if (blk && blk > Date.now()) return err(`${target.name} is not taking challenges from you right now.`);
       for (const c of Object.values(this.mem.ch)) if (c.from.uid === me.uid) await this.drop(c, 'cancelled');
       const c = { id: newId().slice(0, 8), from: { uid: me.uid, name: me.name, flair: me.flair }, to: { uid: toUid, name: target.name }, tc, colour: ['w', 'b'].includes(m.colour) ? m.colour : 'r', at: Date.now() };
@@ -104,7 +120,7 @@ export class Lobby extends DurableObject {
     if (m.t === 'accept') {
       if (!c || c.to.uid !== me.uid) return err('That challenge is no longer open.');
       if (!this.socks(c.from.uid).length) { await this.drop(c, 'left'); await this.save(); return err(`${c.from.name} has left.`); }
-      if (this.mem.playing[c.from.uid] || this.mem.playing[me.uid]) { await this.drop(c, 'playing'); await this.save(); return err('One of you is already playing.'); }
+      if (await this.active(c.from.uid) || await this.active(me.uid)) { await this.drop(c, 'playing'); await this.save(); return err('One of you is already playing.'); }
       const fromCol = c.colour === 'r' ? (crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? 'w' : 'b') : c.colour;
       const A = c.from, B = { uid: me.uid, name: me.name, flair: me.flair };
       const w = fromCol === 'w' ? A : B, b = fromCol === 'w' ? B : A;
@@ -113,14 +129,15 @@ export class Lobby extends DurableObject {
       if (!r.ok) return err('Could not start the game.');
       // every other challenge from or to either player is gone
       for (const x of Object.values(this.mem.ch)) if ([x.from.uid, x.to.uid].some(u => u === A.uid || u === B.uid)) await this.drop(x, x.id === c.id ? 'accepted' : 'playing');
-      this.mem.games[id] = { id, w: { name: w.name, flair: w.flair || null }, b: { name: b.name, flair: b.flair || null }, tc: c.tc, at: Date.now() };
+      this.mem.games[id] = { id, kind: 'pvp', w: { name: w.name, flair: w.flair || null }, b: { name: b.name, flair: b.flair || null }, tc: c.tc, at: Date.now() };
       this.mem.playing[A.uid] = id; this.mem.playing[B.uid] = id;
       await this.save();
       this.toUser(A.uid, { t: 'start', id }); this.toUser(B.uid, { t: 'start', id });
       this.pushOnline(); return;
     }
   }
-  async webSocketClose(ws) {
+  async webSocketClose(ws, code) {
+    hangUp(ws, code);
     const a = ws.deserializeAttachment(); if (!a) return; await this.st();
     if (this.socks(a.uid).filter(x => x !== ws).length) return;
     // gone from the site: their open challenges go too
@@ -145,28 +162,27 @@ export class PvpRoom extends DurableObject {
     if (!this.s) { this.s = await this.ctx.storage.get('g'); if (this.s) this.rebuild(); }
     return this.s;
   }
-  // founder free moves are stored with a trailing '!' and replayed without the rules
-  rebuild() { this.ch = new Chess(); this.s.moves.forEach((u, i) => { if (u.endsWith('!')) freeMove(this.ch, u.slice(0, -1), i % 2 ? 'w' : 'b'); else this.ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); }); }
+  // by: who played each move (a founder can move out of turn, so counting moves is not enough)
+  rebuild() { const r = replay(Chess, this.s.moves); this.ch = r.ch; this.by = r.list.map(m => m.by); }
   save() { return this.ctx.storage.put('g', this.s); }
   all(m) { for (const ws of this.ctx.getWebSockets()) send(ws, m); }
-  turn() { return this.s.moves.length % 2 === 0 ? 'w' : 'b'; }
-  started() { return this.s.moves.length >= 2; }
+  turn() { return this.ch.turn(); }
+  started() { return this.s.cast || (this.by.includes('w') && this.by.includes('b')); }
   clocks() { const s = this.s, c = { ...s.clk }; if (s.status === 'playing' && this.started()) c[this.turn()] = Math.max(0, c[this.turn()] - (Date.now() - s.turnStart)); return c; }
-  here() { const r = { w: false, b: false, spec: 0 }; for (const ws of this.ctx.getWebSockets()) { const a = ws.deserializeAttachment() || {}; if (a.role === 'w' || a.role === 'b') r[a.role] = true; else r.spec++; } return r; }
+  here(gone = null) { const r = { w: false, b: false, spec: 0 }; for (const ws of this.ctx.getWebSockets()) { if (ws === gone) continue; const a = ws.deserializeAttachment() || {}; if (a.role === 'w' || a.role === 'b') r[a.role] = true; else r.spec++; } return r; }
   pub(role, founder = false) {
     const s = this.s, h = this.here();
-    return { t: 'state', id: s.id, you: role, youFounder: !!founder && (role === 'w' || role === 'b'), free: !!s.free, w: s.w.name, b: s.b.name, wf: s.w.flair || null, bf: s.b.flair || null, tc: s.tcId, base: s.base, inc: s.inc, moves: s.moves, clocks: this.clocks(), turn: this.turn(),
+    return { t: 'state', id: s.id, you: role, youFounder: !!founder && (role === 'w' || role === 'b'), free: !!s.free, w: s.w.name, b: s.b.name, bot: s.cast ? other(s.cast) : null, label: s.label || null, wf: s.w.flair || null, bf: s.b.flair || null, tc: s.tcId, base: s.base, inc: s.inc, moves: s.moves, clocks: this.clocks(), turn: this.turn(),
       started: this.started(), status: s.status, winner: s.winner || null, reason: s.reason || null, offers: s.offers, gone: s.gone, here: h, chat: s.chat.slice(-40),
-      firstLeft: !this.started() && s.status === 'playing' ? Math.max(0, s.turnStart + firstMoveMs(s.tcId) - Date.now()) : null, goneMs: goneMs(s.tcId), rematch: s.rematchId || null, presets: CHAT };
+      firstLeft: !this.started() && s.status === 'playing' ? Math.max(0, s.turnStart + firstMoveMs(s.tcId) - Date.now()) : null, goneMs: goneMs(s.tcId), rematch: s.rematchId || null, presets: CHAT, now: Date.now() };
   }
   async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname === '/init' && req.method === 'POST') {
-      const b = await req.json(), t = TCS[b.tc];
+      const b = await req.json(), t = b.cast ? { base: b.base, inc: b.inc } : TCS[b.tc];
       this.s = { id: b.id, w: b.w, b: b.b, tcId: b.tc, base: t.base, inc: t.inc, moves: [], clk: { w: t.base * 1000, b: t.base * 1000 }, quota: { w: QUOTA0, b: QUOTA0 }, turnStart: Date.now(),
-        status: 'playing', winner: null, reason: null, offers: { draw: null, takeback: null, rematch: null }, gone: { w: null, b: null }, chat: [], clocksLog: [], created: Date.now(), ended: null, rematchId: null, prev: b.prev || null };
-      this.ch = new Chess(); await this.save(); await this.ctx.storage.setAlarm(Date.now() + firstMoveMs(b.tc) + 50);
-      await this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby')).fetch('https://l/playing', { method: 'POST', body: JSON.stringify({ uids: [b.w.uid, b.b.uid], game: { id: b.id, w: { name: b.w.name, flair: b.w.flair || null }, b: { name: b.b.name, flair: b.b.flair || null }, tc: b.tc, at: Date.now() } }) }).catch(() => {});
+        cast: b.cast || null, label: b.label || null, status: 'playing', winner: null, reason: null, offers: { draw: null, takeback: null, rematch: null }, gone: { w: null, b: null }, chat: [], clocksLog: [], created: Date.now(), ended: null, rematchId: null, prev: b.prev || null };
+      this.rebuild(); await this.save(); await this.ctx.storage.setAlarm(Date.now() + (b.cast ? 30000 : firstMoveMs(b.tc) + 50));
       return Response.json({ ok: true });
     }
     if (!(await this.load())) return new Response('no game', { status: 404 });
@@ -174,11 +190,11 @@ export class PvpRoom extends DurableObject {
     if (url.pathname === '/ws') {
       const uid = +(req.headers.get('x-user') || 0), s = this.s;
       const role = uid && uid === s.w.uid ? 'w' : uid && uid === s.b.uid ? 'b' : 's';
-      const founder = req.headers.get('x-founder') === '1';
+      const founder = req.headers.get('x-founder') === '1' && !s.cast;
       const pair = new WebSocketPair(); this.ctx.acceptWebSocket(pair[1], [role]); pair[1].serializeAttachment({ role, uid, founder });
       if (role !== 's' && s.gone[role]) { s.gone[role] = null; await this.save(); }
       send(pair[1], this.pub(role, founder));
-      this.all({ t: 'crowd', here: this.here(), gone: s.gone });
+      this.all({ t: 'crowd', here: this.here(), gone: s.gone, now: Date.now() });
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     return new Response('not found', { status: 404 });
@@ -190,27 +206,35 @@ export class PvpRoom extends DurableObject {
     if (m.t === 'ping') return send(ws, { t: 'pong', at: m.at, clocks: this.clocks(), ply: s.moves.length });
     if (m.t === 'sync') return send(ws, this.pub(a.role === 'w' || a.role === 'b' ? a.role : null, a.founder));
     if (me !== 'w' && me !== 'b') return; // spectators only listen
+    if (s.cast) return this.castMessage(m);
     const op = other(me), playing = s.status === 'playing';
     switch (m.t) {
       case 'move': {
-        if (!playing || this.turn() !== me || m.ply !== s.moves.length) return send(ws, this.pub(me, a.founder));
-        const u = String(m.uci || '').slice(0, 5), free = !!m.free; let mv = null;
-        if (free) { if (!a.founder) return send(ws, this.pub(me, false)); mv = freeMove(this.ch, u, op); if (mv) mv.san = u.slice(0, 2) + '-' + u.slice(2, 4) + '!'; }
-        else { try { mv = this.ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); } catch (e) {} }
-        if (!mv) { this.rebuild(); return send(ws, this.pub(me, a.founder)); }
-        const t = Date.now();
-        if (this.started()) { // the clock was running for this move
-          const spent = t - s.turnStart, comp = Math.min(Math.max(0, +m.lag || 0), LAGCAP, s.quota[me], spent);
-          s.quota[me] = Math.min(QUOTA_MAX, s.quota[me] - comp + QUOTA_GAIN);
-          s.clk[me] -= spent - comp;
-          if (s.clk[me] <= 0) { this.rebuild(); s.clk[me] = 0; return this.flag(me); }
-          s.clk[me] += s.inc * 1000;
-        }
-        s.moves.push(free ? mv.from + mv.to + '!' : mv.from + mv.to + (mv.promotion || '')); if (free) s.free = true;
-        s.clocksLog.push(Math.round(s.clk[me] / 10)); s.turnStart = t;
+        const u = String(m.uci || '').slice(0, 5), free = !!m.free, refuse = () => send(ws, { ...this.pub(me, a.founder), refused: true });
+        if (!playing || (free && !a.founder) || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(u)) return refuse();
+        const mine = this.turn() === me, n = s.moves.length;
+        if (!free && !mine) return refuse();
+        // sent from an older position: fine if only founder free moves came in between and it is still legal
+        if (m.ply !== n && !(m.ply >= 0 && m.ply < n && s.moves.slice(m.ply).every(x => x.includes('!')))) return refuse();
+        const mv = applyToken(this.ch, free ? u + '!' + op : u);
+        if (!mv) { this.rebuild(); return refuse(); }
+        const t = Date.now(), wasStarted = this.started();
+        if (mine) {
+          if (wasStarted) { // the clock was running for this move
+            const spent = t - s.turnStart, comp = Math.min(Math.max(0, +m.lag || 0), LAGCAP, s.quota[me], spent);
+            s.quota[me] = Math.min(QUOTA_MAX, s.quota[me] - comp + QUOTA_GAIN);
+            s.clk[me] -= spent - comp;
+            if (s.clk[me] <= 0) { this.rebuild(); s.clk[me] = 0; return this.flag(me); }
+            s.clk[me] += s.inc * 1000;
+          }
+          s.turnStart = t;
+        } // out of turn (founder): the opponent's clock just keeps running
+        s.moves.push(mv.uci); this.by.push(mv.by); if (free) s.free = true;
+        if (!wasStarted && this.started()) s.turnStart = t;
+        s.clocksLog.push(Math.round(s.clk[me] / 10));
         if (s.offers.draw === op) s.offers.draw = null; if (s.offers.takeback) s.offers.takeback = null;
-        this.all({ t: 'move', uci: s.moves.at(-1), san: mv.san, ply: s.moves.length, clocks: this.clocks(), offers: s.offers, started: this.started(),
-          firstLeft: !this.started() ? firstMoveMs(s.tcId) : null, free: free || undefined, fen: free ? this.ch.fen() : undefined });
+        this.sendMove(mv);
+        if (mv.captured === 'k') return this.end(me, 'King captured'); // only possible after a free move
         if (await this.checkEnd()) return;
         await this.save(); return this.arm();
       }
@@ -221,12 +245,12 @@ export class PvpRoom extends DurableObject {
         if (s.offers.draw === op) return this.end('d', 'Draw by agreement');
         s.offers.draw = me; break;
       case 'draw-no': if (s.offers.draw === op) s.offers.draw = null; else if (s.offers.draw === me) s.offers.draw = null; else return; break;
-      case 'tb-offer': if (!playing || s.moves.length < (me === 'w' ? 1 : 2) || s.offers.takeback) return; s.offers.takeback = me; break;
+      case 'tb-offer': if (!playing || !this.by.includes(me) || s.offers.takeback) return; s.offers.takeback = me; break;
       case 'tb-no': if (!s.offers.takeback) return; s.offers.takeback = null; break;
       case 'tb-yes': {
         if (!playing || s.offers.takeback !== op) return;
         // undo back to the proposer's turn
-        const n = this.turn() === op ? 2 : 1; for (let i = 0; i < n && s.moves.length; i++) { s.moves.pop(); s.clocksLog.pop(); } this.rebuild();
+        while (s.moves.length) { s.moves.pop(); s.clocksLog.pop(); if (this.by.pop() === op) break; } this.rebuild();
         s.offers.takeback = null; s.turnStart = Date.now(); await this.save(); await this.arm();
         for (const w of this.ctx.getWebSockets()) { const x = w.deserializeAttachment() || {}; send(w, this.pub(x.role, x.founder)); }
         return;
@@ -245,7 +269,8 @@ export class PvpRoom extends DurableObject {
         return this.all({ t: 'chat', line });
       }
       case 'rematch': {
-        if (playing || s.rematchId) return;
+        if (playing) return;
+        if (s.rematchId) return send(ws, { t: 'rematch', id: s.rematchId });
         if (s.offers.rematch === op) return this.rematch();
         s.offers.rematch = me; break;
       }
@@ -255,28 +280,60 @@ export class PvpRoom extends DurableObject {
     await this.save();
     this.all({ t: 'offers', offers: s.offers });
   }
-  async rematch() {
-    const s = this.s, id = newId();
-    s.rematchId = id; s.offers.rematch = null; await this.save();
-    const r = await this.env.PVP.get(this.env.PVP.idFromName(id)).fetch('https://g/init', { method: 'POST', body: JSON.stringify({ id, w: s.b, b: s.w, tc: s.tcId, prev: s.id }) });
-    if (r.ok) this.all({ t: 'rematch', id });
-  }
-  async webSocketClose(ws) {
-    const a = ws.deserializeAttachment() || {}; if (!(await this.load())) return;
+  sendMove(mv) {
     const s = this.s;
-    if ((a.role === 'w' || a.role === 'b') && s.status === 'playing' && !this.ctx.getWebSockets(a.role).filter(x => x !== ws).length) { s.gone[a.role] = Date.now(); await this.save(); }
-    this.all({ t: 'crowd', here: this.here(), gone: s.gone });
+    this.all({ t: 'move', uci: mv.uci, san: mv.san, ply: s.moves.length, clocks: this.clocks(), offers: s.offers, started: this.started(), firstLeft: !this.started() ? Math.max(0, s.turnStart + firstMoveMs(s.tcId) - Date.now()) : null, free: mv.free || undefined, fen: mv.fen });
+  }
+  lobby(path, body) { return this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby')).fetch('https://l' + path, { method: 'POST', body: JSON.stringify(body) }).then(r => r.json()); }
+  // both agreed: the same game with colours swapped. Nothing is marked as done until the new game really exists.
+  async rematch() {
+    const s = this.s, id = newId(), w = s.b, b = s.w, pl = x => ({ name: x.name, flair: x.flair || null });
+    s.offers.rematch = null;
+    const fail = async text => { await this.save(); this.all({ t: 'offers', offers: s.offers }); this.all({ t: 'err', text }); };
+    try {
+      const c = await this.lobby('/claim', { uids: [w.uid, b.uid], game: { id, kind: 'pvp', w: pl(w), b: pl(b), tc: s.tcId } });
+      if (c.busy) return fail(`${c.busy.uid === w.uid ? w.name : c.busy.uid === b.uid ? b.name : 'One of you'} is already in another game.`);
+      const r = await this.env.PVP.get(this.env.PVP.idFromName(id)).fetch('https://g/init', { method: 'POST', body: JSON.stringify({ id, w, b, tc: s.tcId, prev: s.id }) });
+      if (!r.ok) throw new Error('init');
+    } catch (e) { console.error(e); await this.lobby('/ended', { id }).catch(() => {}); return fail('Could not start the rematch. Try again.'); }
+    s.rematchId = id; await this.save(); this.all({ t: 'rematch', id });
+  }
+  // a clone game runs in the player's browser; it reports its moves here so others can watch
+  async castMessage(m) {
+    const s = this.s; if (s.status !== 'playing') return;
+    if (m.t === 'cast' && Array.isArray(m.moves) && m.moves.length <= 600 && m.clocks) {
+      const ms = v => Math.max(0, Math.min(36e5, Math.round(+v || 0)));
+      if (s.moves.some((u, i) => m.moves[i] !== u)) return;
+      for (const u of m.moves.slice(s.moves.length)) {
+        const mv = /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(u) ? applyToken(this.ch, u) : null; if (!mv) { this.rebuild(); break; }
+        s.moves.push(mv.uci); this.by.push(mv.by); s.clk = { w: ms(m.clocks.w), b: ms(m.clocks.b) }; s.turnStart = Date.now(); this.sendMove(mv);
+      }
+      await this.save(); return this.arm();
+    }
+    if (m.t === 'cast-end') { s.turnStart = Date.now(); return this.end(['w', 'b', 'd'].includes(m.winner) ? m.winner : null, String(m.reason || '').replace(/[^\w •½-]/g, '').slice(0, 40)); }
+  }
+  async webSocketClose(ws, code) {
+    hangUp(ws, code);
+    const a = ws.deserializeAttachment() || {}; if (!(await this.load())) return;
+    const s = this.s, player = a.role === 'w' || a.role === 'b';
+    if (player && !this.ctx.getWebSockets(a.role).filter(x => x !== ws).length) {
+      if (s.status === 'playing') { s.gone[a.role] = Date.now(); await this.save(); if (s.cast) await this.ctx.storage.setAlarm(Date.now() + 8000); }
+      else if (s.offers.rematch === a.role) { s.offers.rematch = null; await this.save(); this.all({ t: 'offers', offers: s.offers }); }
+    }
+    this.all({ t: 'crowd', here: this.here(ws), gone: s.gone, now: Date.now() });
   }
   async webSocketError(ws) { return this.webSocketClose(ws); }
   // next deadline: first-move limit, or the flag of the side to move
   async arm() {
     const s = this.s; if (s.status !== 'playing') return this.ctx.storage.deleteAlarm();
+    if (s.cast) return this.ctx.storage.setAlarm(Date.now() + 20 * 60000);
     const at = this.started() ? s.turnStart + s.clk[this.turn()] : s.turnStart + firstMoveMs(s.tcId);
     await this.ctx.storage.setAlarm(at + 30);
   }
   async alarm() {
     if (!(await this.load()) || this.s.status !== 'playing') return;
     const s = this.s, t = Date.now();
+    if (s.cast) { const idle = t - s.turnStart > 19 * 60000; if (idle || !this.ctx.getWebSockets(s.cast).length) return this.end(null, 'Player left'); return this.arm(); }
     if (!this.started()) { if (t >= s.turnStart + firstMoveMs(s.tcId)) return this.end(null, 'Game aborted'); return this.arm(); }
     const side = this.turn();
     if (t >= s.turnStart + s.clk[side]) { s.clk[side] = 0; return this.flag(side); }
@@ -296,13 +353,13 @@ export class PvpRoom extends DurableObject {
   // winner: 'w' | 'b' | 'd' (draw) | null (aborted)
   async end(winner, reason) {
     const s = this.s; if (s.status !== 'playing') return;
-    if (this.started()) { const side = this.turn(); s.clk[side] = Math.max(0, s.clk[side] - (Date.now() - s.turnStart)); }
+    if (this.started() && !s.cast) { const side = this.turn(); s.clk[side] = Math.max(0, s.clk[side] - (Date.now() - s.turnStart)); }
     s.status = 'over'; s.winner = winner; s.reason = reason; s.ended = Date.now(); s.offers.draw = null; s.offers.takeback = null;
     await this.ctx.storage.deleteAlarm(); await this.save();
     this.all({ t: 'end', winner, reason, clocks: { ...s.clk } });
-    if (winner) await this.env.DB.prepare('INSERT OR REPLACE INTO pvp_games (id, white_id, black_id, tc, moves, clocks, result, reason, created_at, ended_at, chat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    if (winner && !s.cast) await this.env.DB.prepare('INSERT OR REPLACE INTO pvp_games (id, white_id, black_id, tc, moves, clocks, result, reason, created_at, ended_at, chat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(s.id, s.w.uid, s.b.uid, +s.tcId, s.moves.join(' '), s.clocksLog.join(' '), winner, s.free ? reason + ' • founder free moves' : reason, s.created, s.ended, JSON.stringify(s.chat)).run().catch(e => console.error(e));
-    await this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby')).fetch('https://l/playing', { method: 'POST', body: JSON.stringify({ uids: [s.w.uid, s.b.uid], ended: s.id }) }).catch(() => {});
+    await this.lobby('/ended', { id: s.id }).catch(() => {});
   }
 }
 // chat: one line, at most 140 characters, no links, a few words masked

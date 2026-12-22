@@ -4,7 +4,7 @@
 import { h, fx, kv, now, toast, wp, go } from '../util.js';
 import { S, key } from '../data.js';
 import { Chess, dests } from '../chesslib.js';
-import { makeBoard, col } from '../board.js';
+import { makeBoard, col, flipBtn } from '../board.js';
 import { Eng } from '../engine.js';
 import { play } from '../sound.js';
 import { bank } from './drills.js';
@@ -40,8 +40,8 @@ export async function render(root) {
   const title = h('h2'); const ctx = h('p', { class: 'muted small' }); const fb = h('div', { class: 'fb', 'aria-live': 'polite' }); const ctl = h('div', { class: 'row' });
   const t = h('strong', { class: 'bigt' }, '0.0');
   const side = h('div', { class: 'box side' }, title, dots, h('div', { class: 'row' }, t, h('span', { class: 'muted small' }, 'seconds')), ctx, fb, ctl);
-  root.replaceChildren(h('div', { class: 'play-grid' }, h('div', { class: 'board-wrap' }, boardEl), side));
-  const cg = makeBoard(boardEl);
+  root.replaceChildren(h('div', { class: 'play-grid' }, h('div', { class: 'board-col' }, h('div', { class: 'board-wrap' }, boardEl)), side));
+  const cg = makeBoard(boardEl); boardEl.parentNode.after(flipBtn(cg));
   const drawDots = () => dots.replaceChildren(...state.cards.map((_, i) => h('i', { class: i < state.results.length ? (state.results[i] ? 'on' : '') : '', style: i < state.results.length && !state.results[i] ? 'background:var(--bad)' : '' })));
   let cur = null, t0 = 0, busy = false, bestP = null;
 

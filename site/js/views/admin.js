@@ -6,6 +6,7 @@ import { h, fx, toast, go } from '../util.js';
 import { api, ME, loadMe } from '../account.js';
 import { makeBoard, col } from '../board.js';
 import { Chess } from '../chesslib.js';
+import { replay } from '../shared/replay.js';
 import { BOARDS, PIECES } from '../themes.js';
 
 const TABS = [['', 'Queue'], ['users', 'Users'], ['player', 'Player'], ['games', 'Games'], ['site', 'Site control'], ['flairs', 'Flairs'], ['health', 'Health'], ['log', 'Audit log']];
@@ -103,7 +104,7 @@ async function player(body, name, isAdmin) {
     h('div', { class: 'box' }, search),
     h('div', { class: 'box' }, h('h1', null, u.flair ? h('img', { class: 'flair', src: flairSrc(u.flair), alt: '' }) : '', ' ', u.name, ' ', h('span', { class: 'muted small' }, `${u.role}${u.marked ? ' · marked' : ''}${u.closed ? ' · closed' : ''}${u.banned_until ? ' · banned' + (u.banned_until === -1 ? '' : ' until ' + new Date(u.banned_until).toLocaleDateString('en-GB')) : ''}`)),
       u.ban_reason ? h('p', { class: 'alert' }, 'Ban reason: ' + u.ban_reason) : null,
-      h('p', { class: 'muted small' }, `Joined ${when(u.created_at)} · ${u.lichess_id ? 'Lichess ' + u.lichess_id : 'password account'} · email ${u.email || 'none'} · chess.com ${u.chesscom || 'none'} · `, h('a', { href: '/members/' + encodeURIComponent(u.name) }, 'public profile')),
+      h('p', { class: 'muted small' }, `Joined ${when(u.created_at)} · ${u.lichess_id ? 'Lichess ' + u.lichess_id : 'password account'} · email ${u.email || 'none'} · chess.com ${u.chesscom || 'none'} · `, h('a', { href: '/member/' + encodeURIComponent(u.name) }, 'public profile')),
       h('div', { class: 'kpis' }, ...d.ratings.map(r => k(r.pool === 'hyper' ? 'Hyperbullet' : 'Bullet', Math.round(r.r), '', `RD ${Math.round(r.rd)} · ${r.games} games`)),
         k('Move time', thinks.length ? Math.round(mean) + ' ms' : '—', '', thinks.length ? `spread ${(sd / (mean || 1)).toFixed(2)} (humans > 0.5)` : '')),
       h('h3', null, 'Moderation'),
@@ -161,8 +162,7 @@ async function gameView(body, id) {
     moves.querySelectorAll('.mv').forEach((m, j) => m.classList.toggle('cur', j === i));
   };
   const show = (meta, colour, ucis, clocks, isLive) => {
-    const ch = new Chess(); list = []; fens = [ch.fen()];
-    for (const u of ucis) { try { list.push(ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' })); fens.push(ch.fen()); } catch (e) { break; } }
+    list = replay(Chess, ucis).list; fens = [new Chess().fen(), ...list.map(m => m.fen)];
     moves.replaceChildren();
     list.forEach((m, j) => { if (j % 2 === 0) moves.append(h('span', { class: 'mn' }, j / 2 + 1)); moves.append(h('span', { class: 'mv', onclick: () => { ply = j; draw(); } }, m.san, clocks && clocks[j] > 0 ? h('span', { class: 'tspent' }, fx(clocks[j] / 100, 1)) : '')); });
     if (list.length % 2 === 1) moves.append(h('span'));

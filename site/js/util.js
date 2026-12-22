@@ -34,7 +34,7 @@ export const avg = xs => { const v = xs.filter(x => x != null && !Number.isNaN(x
 export const median = xs => { const v = xs.filter(x => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
 export const fx = (v, d = 1) => (v == null || Number.isNaN(v) ? '—' : (+v).toFixed(d));
 export const fint = v => (v == null ? '—' : Math.round(v).toLocaleString('en-US'));
-// in-site navigation without reloading: /play, /members/name … (old #/ links are converted by the router)
+// in-site navigation without reloading: /play, /member/name … (old #/ links are converted by the router)
 export function go(path, replace = false) {
   path = String(path).replace(/^#/, '') || '/'; if (!path.startsWith('/')) path = '/' + path;
   if (path === location.pathname + location.search) { dispatchEvent(new Event('hc:nav')); return; }

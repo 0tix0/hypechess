@@ -19,6 +19,7 @@ const ROUTES = {
   'play': ['play', v('lobby')], // the same lobby at a public address: visitors can play bots without an account
   'play/game': ['play', v('lobby', 'game')],
   'play/live': ['play', v('live')],
+  'play/watch': ['play', v('live', 'watch')],
   'clone': ['clone', v('clone')],
   'puzzles': ['puzzles', v('puzzles')],
   'puzzles/storm': ['puzzles', () => import('./views/puzzles.js').then(m => root => m.render(root, 'storm'))],
@@ -42,20 +43,20 @@ const ROUTES = {
   'analysis/insights': ['analysis', v('dash'), true],
   'analysis/openings': ['analysis', () => import('./views/openings.js').then(m => root => m.render(root, 'tree')), true],
   'players': [null, v('players')],
-  'profile': [null, () => Promise.resolve(() => go(ME.user ? '/members/' + encodeURIComponent(ME.user.name) : '/login', true))],
+  'profile': [null, () => Promise.resolve(() => go(ME.user ? '/member/' + encodeURIComponent(ME.user.name) : '/login', true))],
   'settings': [null, v('settings')],
   'game': [null, v('gameview')],
   'playbook': [null, v('playbook')],
   'about': [null, v('about')],
   'login': [null, v('login')],
   'signup': [null, () => import('./views/login.js').then(m => root => m.render(root, 'up'))],
-  'members': [null, v('user')],
+  'member': [null, v('user')],
   'forgot': [null, v('reset', 'forgot')],
   'reset': [null, v('reset')],
   'admin': [null, v('admin')],
 };
 // old links keep working
-const LEGACY = { '@': 'members', dash: 'analysis/insights', games: 'analysis/games', review: 'analysis/review', 'drills/fix': 'train/fix', 'drills/recap': 'train/recap', drills: 'train/fix',
+const LEGACY = { '@': 'member', members: 'member', dash: 'analysis/insights', games: 'analysis/games', review: 'analysis/review', 'drills/fix': 'train/fix', 'drills/recap': 'train/recap', drills: 'train/fix',
   'convert/won': 'train/won', 'convert/mates': 'train/mates', convert: 'train/won', 'openings/tree': 'analysis/openings', 'openings/drill': 'train/speedrun', openings: 'analysis/openings', start: 'analysis', 'play/clone': 'clone' };
 const NAV = [['play', 'Play', 'play'], ['puzzles', 'Puzzles', 'puzzles'], ['bullet', 'Bullet', 'bullet'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis'], ['profile', 'Profile', 'profile']];
 
@@ -76,11 +77,11 @@ function header() {
     const u = ME.user;
     adminTab.hidden = !(u && (u.role === 'admin' || u.role === 'mod'));
     if (u === undefined) return acct.replaceChildren();
-    const prof = document.querySelector('#nav a[data-k="profile"]'); if (prof) prof.href = u ? '/members/' + encodeURIComponent(u.name) : '/login';
+    const prof = document.querySelector('#nav a[data-k="profile"]'); if (prof) prof.href = u ? '/member/' + encodeURIComponent(u.name) : '/login';
     if (!u) return acct.replaceChildren(ME.offline ? '' : h('a', { class: 'button button-empty signin', href: '/login' }, 'Log in'), ME.offline ? '' : h('a', { class: 'button signup', href: '/signup' }, 'Sign up'));
     const r = u.ratings && (u.ratings.hyper.games >= u.ratings.bullet.games ? u.ratings.hyper : u.ratings.bullet);
     // chess.com-style account menu: click your name for profile, settings and sign out
-    const profUrl = '/members/' + encodeURIComponent(u.name);
+    const profUrl = '/member/' + encodeURIComponent(u.name);
     const item = (href, t, sub) => h('a', { class: 'mm-item', href }, h('b', null, t), sub ? h('span', null, sub) : null);
     const menu = h('div', { class: 'me-menu', hidden: true, role: 'menu' },
       item(profUrl, 'Profile', 'Your games and stats'), item('/settings/profile', 'Edit profile', 'Picture, bio, country'),
@@ -121,7 +122,7 @@ const CLEANUPS = ['landing', 'gameview', 'puzzles', 'convert', 'openings', 'clon
 let seq = 0;
 let userReady = Promise.resolve();
 // pages anyone can see; everything else asks visitors to sign up first
-const PUBLIC = new Set(['', 'play', 'members', 'players', 'about', 'login', 'signup', 'forgot', 'reset', 'game', 'review']);
+const PUBLIC = new Set(['', 'play', 'member', 'players', 'about', 'login', 'signup', 'forgot', 'reset', 'game', 'review']);
 let LANDING = null;
 // page changes feel like real pages: a loading bar runs, the old page dims, the new one settles in
 const PG = { bar: null, t0: 0, first: true };
@@ -145,7 +146,7 @@ async function stale() {
   const v = await getVer(); return !!v && v !== VER.v;
 }
 export async function route() {
-  if (!/^\/play\/(live|rated|game)/.test(location.pathname) && await stale()) { location.reload(); return; }
+  if (!/^\/play\/(live|rated|game|watch)/.test(location.pathname) && await stale()) { location.reload(); return; }
   const my = ++seq; pageStart();
   // old #/ links (bookmarks, shared links) become real paths
   if (location.hash.startsWith('#/')) { history.replaceState(null, '', location.hash.slice(1) || '/'); }
@@ -164,7 +165,7 @@ export async function route() {
   await (ME.ready || loadMe()); if (my !== seq) return;
   const top = key.split('/')[0];
   // visitors may play bots (unrated, kept in this browser); rated games and replays need an account
-  if (!ME.user && !ME.offline && (!PUBLIC.has(top) || key === 'play/rated' || key === 'play/replay') && key !== 'play/live') { go('/signup?next=' + encodeURIComponent('/' + path), true); return; }
+  if (!ME.user && !ME.offline && (!PUBLIC.has(top) || key === 'play/rated' || key === 'play/replay') && key !== 'play/live' && key !== 'play/watch') { go('/signup?next=' + encodeURIComponent('/' + path), true); return; }
   if (!ME.user && key === '') { document.body.dataset.section = 'landing'; // visitors: the landing page (also in index.html for search engines)
     await cleanup(); document.querySelectorAll('#nav a').forEach(a => a.classList.remove('active'));
     document.documentElement.classList.remove('signed-in'); $('#main').replaceChildren(LANDING.cloneNode(true)); import('./views/landing.js').then(m => { if (my === seq) m.mount($('#main')); }); document.title = 'Hypechess · fast chess, played properly'; window.scrollTo({ top: 0 }); pageEnd(my); return;
@@ -174,7 +175,7 @@ export async function route() {
   if (key === 'play' && !ME.user) document.title = 'Play bullet chess against bots, no account · Hypechess';
   const [section, loader, needsPlayer] = ROUTES[key];
   document.body.dataset.section = section || key.split('/')[0] || 'play';
-  const navKey = section || ({ members: 'profile', settings: 'profile', game: 'profile' })[key.split('/')[0]] || key.split('/')[0];
+  const navKey = section || ({ member: 'profile', settings: 'profile', game: 'profile' })[key.split('/')[0]] || key.split('/')[0];
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.k === navKey));
   const main = $('#main');
   try {

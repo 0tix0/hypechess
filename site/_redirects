@@ -5,8 +5,10 @@
 /train/*       /  200
 /analysis      /  200
 /analysis/*    /  200
-/members       /  200
-/members/*     /  200
+/member        /  200
+/member/*      /  200
+/members       /member          301
+/members/*     /member/:splat   301
 /players       /  200
 /profile       /  200
 /settings      /  200

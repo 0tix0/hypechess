@@ -21,14 +21,14 @@ export function cleanup() { alive = false; if (onKey) removeEventListener('keydo
 async function loadGame(src, id) {
   if (src === 'bot') {
     const j = await api('/game/' + encodeURIComponent(id)); const g = j.game; if (!g) throw new Error('Game not found');
-    const me = { name: g.name, href: '/members/' + encodeURIComponent(g.name) }, bot = { name: botName(g.bot_r) };
+    const me = { name: g.name, href: '/member/' + encodeURIComponent(g.name) }, bot = { name: botName(g.bot_r) };
     return { key: 'bot:' + id, white: g.colour === 'w' ? me : bot, black: g.colour === 'w' ? bot : me, moves: (g.moves || '').split(' ').filter(Boolean).filter(u => !u.endsWith('!')),
       clocks: (g.clocks || '').split(' ').filter(Boolean).map(c => +c / 100), tc: g.tc, result: g.result === 'draw' ? '½-½' : (g.result === 'win') === (g.colour === 'w') ? '1-0' : '0-1', reason: g.reason, orient: g.colour, back: '/game/' + id };
   }
   if (src === 'live') {
     const r = await fetch('/api/live/' + encodeURIComponent(id)); if (!r.ok) throw new Error('Game not found'); const j = await r.json();
     const a = j.archived ? { w: j.archived.w, b: j.archived.b, moves: (j.archived.moves || '').split(' ').filter(Boolean), tc: j.archived.tc, winner: j.archived.result, reason: j.archived.reason, clocks: (j.archived.clocks || '').split(' ').filter(Boolean).map(c => +c / 100) } : { ...j, clocks: [] };
-    const p = n => ({ name: n, href: '/members/' + encodeURIComponent(n) });
+    const p = n => ({ name: n, href: '/member/' + encodeURIComponent(n) });
     return { key: 'live:' + id, white: p(a.w), black: p(a.b), moves: a.moves, clocks: a.clocks, tc: a.tc, result: a.winner === 'w' ? '1-0' : a.winner === 'b' ? '0-1' : a.winner === 'd' ? '½-½' : '*', reason: a.reason, back: '/play/live/' + id };
   }
   if (src === 'cc') {

@@ -50,6 +50,7 @@ export default {
       if (p === '/api/texts') return await TX.texts(req, env);
       if (p === '/api/admin/text' && m === 'POST') return await TX.setText(req, env);
       if (p === '/api/game/new' && m === 'POST') return await newGame(req, env);
+      if (p === '/api/cast/new' && m === 'POST') return await newCast(req, env);
       let x;
       if ((x = p.match(/^\/api\/game\/([A-Za-z0-9_-]{16})\/ws$/))) return await gameSocket(req, env, x[1]);
       if ((x = p.match(/^\/api\/game\/([A-Za-z0-9_-]{16})$/))) return await gameInfo(req, env, x[1]);
@@ -101,16 +102,37 @@ async function newGame(req, env) {
   const id = [...crypto.getRandomValues(new Uint8Array(16))].map(x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[x & 63]).join('');
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   const knob = 0; // calibration step per bot, tuned from results later
+  // one game at a time
+  const you = { name: s.name, flair: s.flair || null }, bot = { bot: true, botR };
+  const c = await claim(env, s.id, { id, kind: 'bot', w: me === 'w' ? you : bot, b: me === 'w' ? bot : you, tc: String(tc) });
+  if (c.busy) return json({ error: "You're already in a game.", playing: c.busy }, 409);
   const stub = env.GAME.get(env.GAME.idFromName(id));
-  const r = await stub.fetch('https://game/init', { method: 'POST', body: JSON.stringify({ id, userId: s.id, name: s.name, pool, base, inc, tcId: tc, botR, me, seed, knob, rated: rated && s.role !== 'admin', founder: s.role === 'admin' }) });
-  if (!r.ok) return bad('Could not start the game', 500);
+  const r = await stub.fetch('https://game/init', { method: 'POST', body: JSON.stringify({ id, userId: s.id, name: s.name, flair: s.flair || null, pool, base, inc, tcId: tc, botR, me, seed, knob, rated: rated && s.role !== 'admin', founder: s.role === 'admin' }) });
+  if (!r.ok) { await lobby(env, '/ended', { id }); return bad('Could not start the game', 500); }
   await env.DB.prepare('INSERT OR REPLACE INTO live_games (id, user_id, pool, tc, bot_r, rated, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, s.id, pool, tc, botR, rated ? 1 : 0, now()).run();
   return json({ id, rated, me, seed, knob });
 }
+const lobby = (env, path, body) => env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://l' + path, { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
+const claim = (env, uid, game) => lobby(env, '/claim', { uids: [uid], game });
+// a clone game runs in the browser; this opens a room it reports its moves to, so it can be watched like any other
+async function newCast(req, env) {
+  const s = await A.requireUser(req, env), b = await body(req);
+  const opp = String(b.opp || ''), base = Math.round(+b.base), inc = Math.round(+b.inc || 0), me = b.colour === 'b' ? 'b' : 'w';
+  if (!/^[\w-]{1,30}$/.test(opp) || !(base >= 5 && base <= 3600) || !(inc >= 0 && inc <= 60)) return bad('Bad game');
+  const id = [...crypto.getRandomValues(new Uint8Array(16))].map(x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[x & 63]).join('');
+  const label = base < 60 ? base + 's' : `${+(base / 60).toFixed(1)}+${inc}`;
+  const you = { uid: s.id, name: s.name, flair: s.flair || null }, bot = { uid: 0, name: opp + ' (clone)' }, w = me === 'w' ? you : bot, bl = me === 'w' ? bot : you;
+  const pl = x => ({ name: x.name, flair: x.flair || null, bot: !x.uid });
+  const c = await claim(env, s.id, { id, kind: 'clone', w: pl(w), b: pl(bl), tc: 'c', label });
+  if (c.busy) return json({ error: "You're already in a game.", playing: c.busy }, 409);
+  const r = await env.PVP.get(env.PVP.idFromName(id)).fetch('https://g/init', { method: 'POST', body: JSON.stringify({ id, w, b: bl, tc: 'c', cast: me, label, base, inc }) });
+  if (!r.ok) { await lobby(env, '/ended', { id }); return bad('Could not start', 500); }
+  return json({ id });
+}
 async function gameSocket(req, env, id) {
   if (req.headers.get('upgrade') !== 'websocket') return bad('WebSocket only', 426);
-  const s = await A.requireUser(req, env);
-  const h = new Headers(req.headers); h.set('x-user', String(s.id));
+  const s = await A.session(req, env).catch(() => null); // anyone can watch; the room knows whose game it is
+  const h = new Headers(req.headers); h.set('x-user', String(s && !A.isBanned(s) ? s.id : 0));
   return env.GAME.get(env.GAME.idFromName(id)).fetch(new Request('https://game/ws', { headers: h }));
 }
 // live games between people (see pvp.js)
@@ -135,7 +157,8 @@ async function liveInfo(req, env, id) {
 async function gameInfo(req, env, id) {
   const g = await env.DB.prepare('SELECT g.id, g.pool, g.tc, g.colour, g.bot_r, g.moves, g.clocks, g.result, g.reason, g.rated, g.r_before, g.r_after, g.created_at, u.name FROM games g JOIN users u ON u.id = g.user_id WHERE g.id = ?').bind(id).first();
   if (g) return json({ game: g });
-  const r = await env.GAME.get(env.GAME.idFromName(id)).fetch('https://game/state');
+  const s = await A.session(req, env).catch(() => null);
+  const r = await env.GAME.get(env.GAME.idFromName(id)).fetch('https://game/state', { headers: { 'x-user': String(s ? s.id : 0) } });
   return r.ok ? json({ live: await r.json() }) : bad('No such game', 404);
 }
 // Lichess-style eligibility: 30+ rated games, settled rating (RD < 80), played in the last 7 days, not marked

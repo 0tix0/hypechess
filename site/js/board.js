@@ -16,6 +16,12 @@ export function boardBox(extra = '') { return h('div', { class: 'board-wrap ' + 
 
 // ---------- promotion picker (or auto-queen) ----------
 export function needsPromo(ch, from, to) { const p = ch.get(from); return p && p.type === 'p' && (to[1] === '8' || to[1] === '1'); }
+// a flip button for boards outside the game screen; the f key does the same
+export function flipBtn(cg) {
+  const b = h('button', { class: 'flip-btn', type: 'button', title: 'Flip board (f)', 'aria-label': 'Flip board', onclick: () => cg.toggleOrientation() }, '⇅ Flip board');
+  const key = e => { if (!b.isConnected) return document.removeEventListener('keydown', key); if (e.key === 'f' && !e.ctrlKey && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) cg.toggleOrientation(); };
+  setTimeout(() => document.addEventListener('keydown', key), 0); return b;
+}
 export function pickPromotion(boardEl, color, to, flipped) {
   if (prefs.get('autoQueen', true)) return Promise.resolve('q');
   return new Promise(res => {

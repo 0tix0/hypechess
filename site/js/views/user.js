@@ -1,4 +1,4 @@
-// hypechess — public player profile at /members/<name> (AGPL-3.0-or-later)
+// hypechess — public player profile at /member/<name> (AGPL-3.0-or-later)
 // Anyone can open it. On your own profile you can change your picture and bio.
 import { TCS, tcOf } from '../shared/config.js';
 import { flairSrc } from '../config.js';
@@ -62,7 +62,7 @@ export async function render(root, name) {
     const rows = games.filter(g => filter === 'all' || (filter === 'people' ? g.pvp : ['hyper', 'bullet', 'blitz', 'rapid'].includes(filter) ? tcOf(g.tc).pool === filter : g.result === filter));
     list.replaceChildren(...(rows.length ? rows.map(g => h('tr', { class: 'clickable', onclick: () => go((g.pvp ? '/play/live/' : '/game/') + g.id) },
       h('td', { class: 'gh-tc' }, h('b', null, tcOf(g.tc).label || TC[g.tc] || g.tc + 's'), h('span', null, tcOf(g.tc).kind || KIND[g.tc] || '')),
-      h('td', { class: 'gh-players' }, h('div', null, h('i', { class: 'pc ' + g.colour }), p.name), h('div', null, h('i', { class: 'pc ' + (g.colour === 'w' ? 'b' : 'w') }), g.pvp ? h('a', { href: '/members/' + encodeURIComponent(g.opp), onclick: e => e.stopPropagation() }, g.opp) : botName(g.bot_r))),
+      h('td', { class: 'gh-players' }, h('div', null, h('i', { class: 'pc ' + g.colour }), p.name), h('div', null, h('i', { class: 'pc ' + (g.colour === 'w' ? 'b' : 'w') }), g.pvp ? h('a', { href: '/member/' + encodeURIComponent(g.opp), onclick: e => e.stopPropagation() }, g.opp) : botName(g.bot_r))),
       h('td', { class: 'gh-res' }, h('span', { class: 'rg-mark ' + (g.result === 'win' ? 'good' : g.result === 'loss' ? 'bad' : '') }, g.result === 'win' ? 'W' : g.result === 'loss' ? 'L' : 'D'), h('span', { class: 'muted small' }, g.reason || RES[g.result])),
       h('td', { class: 'num muted' }, g.plies ? Math.ceil(g.plies / 2) : '—'),
       h('td', { class: 'num muted' }, dateStr(Math.floor(g.created_at / 1000))))) :

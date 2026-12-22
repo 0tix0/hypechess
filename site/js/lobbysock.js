@@ -4,30 +4,34 @@ import { h, bus, go, toast } from './util.js';
 import { ME } from './account.js';
 import { play } from './sound.js';
 import { TCS, PVP_TCS } from './shared/config.js';
-import { flairSrc } from './config.js';
+import { flairSrc, botName } from './config.js';
+import { gameSocket } from './gamesock.js';
 
 export const LOBBY = { online: [], games: [], incoming: [], outgoing: null, playing: null, up: false };
 export const DECLINE = { generic: "I'm not accepting challenges at the moment.", later: 'This is not the right time for me, please ask again later.', tc: "I'm not accepting challenges with this time control." };
 export const flairUrl = f => (f ? '/' + flairSrc(f).replace(/^\//, '') : null);
-let ws = null, retry = 0, pinger = 0, want = false;
+let sock = null, wantId = null;
 const emit = () => bus.emit('lobby', LOBBY);
-const tx = o => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(o)); return true; } toast('Not connected. Try again in a moment.', 'bad'); return false; };
+const tx = o => { if (sock && sock.send(o)) return true; toast('Not connected. Try again in a moment.', 'bad'); return false; };
+
+// ---------- games in progress ----------
+export const gameOf = id => LOBBY.games.find(g => g.id === id) || null;
+export const sideName = p => (p.botR ? botName(p.botR) : p.name);
+export const watchHref = id => { const g = gameOf(id); return (g && g.kind === 'bot' ? '/play/watch/' : '/play/live/') + id; };
+export const tcOfGame = g => (TCS[g.tc] || {}).label || g.label || g.tc;
+// your own running game: where to go back to (a clone game only lives in the tab that plays it)
+export const myGame = () => { const g = LOBBY.playing && gameOf(LOBBY.playing); return g && g.kind !== 'clone' ? { ...g, href: (g.kind === 'bot' ? '/play/rated/' : '/play/live/') + g.id } : null; };
 
 export function startLobby() {
-  bus.on('me', () => { if (ME.user && !want) connect(); else if (!ME.user && want) stop(); });
-  if (ME.user) connect();
+  const check = () => { const id = ME.user ? ME.user.name : null; if (id === wantId) return; stop(); wantId = id; if (id) connect(); };
+  bus.on('me', check); check();
 }
-function stop() { want = false; clearInterval(pinger); if (ws) { try { ws.close(); } catch (e) {} ws = null; } Object.assign(LOBBY, { online: [], games: [], incoming: [], outgoing: null, up: false }); emit(); }
-function connect() {
-  want = true; if (ws && ws.readyState <= 1) return;
-  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/lobby/ws`);
-  ws.onopen = () => { retry = 0; LOBBY.up = true; clearInterval(pinger); pinger = setInterval(() => tx({ t: 'ping' }), 25000); emit(); };
-  ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } onMsg(m); };
-  ws.onclose = () => { LOBBY.up = false; clearInterval(pinger); emit(); if (want) setTimeout(connect, [500, 1500, 4000, 10000][Math.min(retry++, 3)]); };
-}
+function stop() { if (sock) sock.close(); sock = null; Object.assign(LOBBY, { online: [], games: [], incoming: [], outgoing: null, playing: null, up: false }); emit(); }
+function connect() { sock = gameSocket('/api/lobby/ws', { onMsg, beat: 15000, onUp: () => { LOBBY.up = true; emit(); }, onDown: () => { LOBBY.up = false; emit(); } }); }
 function onMsg(m) {
   const me = ME.user && ME.user.name;
   switch (m.t) {
+    case 'pong': return;
     case 'hello':
       LOBBY.online = m.list; LOBBY.games = m.games || []; LOBBY.playing = m.playing;
       LOBBY.incoming = m.challenges.filter(c => c.to.name === me); LOBBY.outgoing = m.challenges.find(c => c.from.name === me) || null;

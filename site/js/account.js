@@ -7,7 +7,7 @@ export const ME = { user: undefined, ready: null }; // undefined = not loaded ye
 export async function api(path, data, method) {
   const r = await fetch('/api' + path, { method: method || (data ? 'POST' : 'GET'), headers: data ? { 'content-type': 'application/json' } : {}, body: data ? JSON.stringify(data) : undefined, credentials: 'same-origin' });
   let j = null; try { j = await r.json(); } catch (e) {}
-  if (!r.ok) { const e = new Error((j && j.error) || (r.status === 404 ? 'Server not available yet' : 'Request failed (' + r.status + ')')); e.status = r.status; throw e; }
+  if (!r.ok) { const e = new Error((j && j.error) || (r.status === 404 ? 'Server not available yet' : 'Request failed (' + r.status + ')')); e.status = r.status; e.data = j; throw e; }
   return j;
 }
 // remembered sign-in state, read by hint.js before the page draws (avoids a logged-out flash on reload)

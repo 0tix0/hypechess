@@ -12,7 +12,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { Chess } from 'chess.js';
 import { thinkMs } from '../../site/js/shared/botcore.js';
 import { rate } from '../../site/js/shared/glicko2.js';
-import { freeMove } from '../../site/js/shared/freemove.js';
+import { applyToken, replay } from '../../site/js/shared/replay.js';
 import { getConfig } from './config.js';
 
 const LAG = { 15: [150, 450, 1050, 300], 30: [250, 750, 1750, 400], 60: [350, 1050, 2450, 500], 120: [450, 1350, 3150, 600], 180: [500, 1500, 3500, 700], 182: [500, 1500, 3500, 700], 300: [550, 1650, 3850, 800] };
@@ -23,11 +23,25 @@ const day = t => new Date(t).toISOString().slice(0, 10);
 export class GameRoom extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.s = null; this.ch = null; }
   async load() {
-    if (!this.s) { this.s = await this.ctx.storage.get('g'); if (this.s) { this.ch = new Chess(); for (const m of this.s.moves) this.ch.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] }); } }
+    if (!this.s) { this.s = await this.ctx.storage.get('g'); if (this.s) this.ch = replay(Chess, this.s.moves).ch; }
     return this.s;
   }
   save() { return this.ctx.storage.put('g', this.s); }
-  send(msg) { for (const ws of this.ctx.getWebSockets()) { try { ws.send(JSON.stringify(msg)); } catch (e) {} } }
+  send(msg) { for (const ws of this.ctx.getWebSockets('me')) { try { ws.send(JSON.stringify(msg)); } catch (e) {} } }
+  // ---- watching: spectators get the same messages as a live game between people, and never the bot's seed ----
+  cast(msg) { const t = JSON.stringify(msg); for (const ws of this.ctx.getWebSockets('watch')) { try { ws.send(t); } catch (e) {} } }
+  watchers(gone = null) { return this.ctx.getWebSockets('watch').filter(w => w !== gone).length; }
+  crowd(gone = null) { const n = this.watchers(gone); this.send({ t: 'watchers', n }); this.cast({ t: 'crowd', here: { w: true, b: true, spec: n }, gone: {}, now: Date.now() }); }
+  wb(c) { return this.s.me === 'w' ? { w: c.me, b: c.bot } : { w: c.bot, b: c.me }; }
+  winner() { const s = this.s, o = s.me === 'w' ? 'b' : 'w'; return s.result === 'win' ? s.me : s.result === 'loss' ? o : s.result === 'draw' ? 'd' : null; }
+  why() { const s = this.s, me = s.me === 'w' ? 'White' : 'Black'; return s.reason === 'Resigned' ? me + ' resigned' : s.reason === 'Time' || s.reason === 'Bot flagged' ? 'Time out' : s.reason === 'Disconnected' ? me + ' left the game' : s.reason; }
+  watchState() {
+    const s = this.s, bot = s.me === 'w' ? 'b' : 'w';
+    return { t: 'state', id: s.id, you: null, bot, botR: s.botR, w: s.me === 'w' ? s.name : null, b: s.me === 'b' ? s.name : null, wf: s.me === 'w' ? s.flair || null : null, bf: s.me === 'b' ? s.flair || null : null,
+      free: !!s.sandbox, tc: String(s.tcId || s.base), base: s.base, inc: s.inc || 0, moves: s.moves, clocks: this.wb(this.clocks()), turn: this.ch.turn(), started: !!s.started, status: s.status, winner: this.winner(), reason: s.status === 'over' ? this.why() : null,
+      offers: {}, gone: {}, here: { w: true, b: true, spec: this.watchers() }, chat: [], firstLeft: null, goneMs: 0, rematch: null, presets: [], now: Date.now() };
+  }
+  castMove(mv, showIn) { this.cast({ t: 'move', showIn, uci: mv.uci, san: mv.san, ply: this.s.moves.length, clocks: this.wb({ me: this.s.clk.me, bot: this.s.clk.bot }), started: true, free: mv.free || undefined, fen: mv.fen }); }
   pub() { const s = this.s; return { t: 'state', id: s.id, fen: this.ch.fen(), moves: s.moves, me: s.me, founder: !!s.founder, sandbox: !!s.sandbox, fen0: s.sandbox ? this.ch.fen() : undefined, base: s.base, tc: s.tcId || s.base, inc: s.inc || 0, botR: s.botR, rated: s.rated, clocks: this.clocks(), turn: this.turn(), status: s.status, seed: s.seed, knob: s.knob, botDueIn: s.botDue ? Math.max(0, s.botDue - Date.now()) : null, result: s.result, reason: s.reason, rating: s.rating || null, ply: s.moves.length }; }
   turn() { return this.ch.turn() === this.s.me ? 'me' : 'bot'; }
   // clocks as of now (ms), counting the running side
@@ -50,39 +64,45 @@ export class GameRoom extends DurableObject {
     }
     if (url.pathname === '/ws') {
       if (!(await this.load())) return new Response('No game', { status: 404 });
-      if (req.headers.get('x-user') !== String(this.s.userId)) return new Response('Not your game', { status: 403 });
-      const pair = new WebSocketPair(); this.ctx.acceptWebSocket(pair[1]);
-      pair[1].send(JSON.stringify(this.pub()));
+      const pair = new WebSocketPair();
+      if (req.headers.get('x-user') !== String(this.s.userId)) { // anyone else just watches
+        this.ctx.acceptWebSocket(pair[1], ['watch']); pair[1].send(JSON.stringify(this.watchState())); this.crowd();
+        return new Response(null, { status: 101, webSocket: pair[0] });
+      }
+      this.ctx.acceptWebSocket(pair[1], ['me']);
+      pair[1].send(JSON.stringify(this.pub())); pair[1].send(JSON.stringify({ t: 'watchers', n: this.watchers() }));
       if (this.s.status === 'playing' && this.turn() === 'bot' && !this.s.botDue) await this.botTurn();
       if (this.s.status === 'playing' && this.turn() === 'me' && !this.s.started) { this.s.turnStart = Date.now(); await this.save(); await this.ctx.storage.setAlarm(Date.now() + FIRST_MOVE_MS); }
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
-    if (url.pathname === '/state') { if (!(await this.load())) return new Response('No game', { status: 404 }); return Response.json(this.pub()); }
+    if (url.pathname === '/state') { if (!(await this.load())) return new Response('No game', { status: 404 }); return Response.json(url.searchParams.get('full') ? this.pub() : { ...this.watchState(), mine: req.headers.get('x-user') === String(this.s.userId) }); }
     return new Response('Not found', { status: 404 });
   }
 
   async webSocketMessage(ws, raw) {
     if (!(await this.load()) || typeof raw !== 'string' || raw.length > 300) return;
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
-    const s = this.s;
-    if (m.t === 'ping') return ws.send(JSON.stringify({ t: 'pong', clocks: this.clocks(), at: m.at }));
+    const s = this.s, watch = this.ctx.getTags(ws).includes('watch');
+    if (m.t === 'ping') return ws.send(JSON.stringify({ t: 'pong', at: m.at, ply: s.moves.length }));
+    if (m.t === 'sync') return ws.send(JSON.stringify(watch ? this.watchState() : this.pub()));
+    if (watch) return; // spectators only listen
     if (s.status !== 'playing') return ws.send(JSON.stringify(this.pub()));
     if (m.t === 'resign') return this.end(s.moves.length < 2 ? 'abort' : 'loss', s.moves.length < 2 ? 'Aborted' : 'Resigned');
-    if (m.t === 'move' && this.turn() === 'me') return this.userMove(m);
+    if (m.t === 'move' && (this.turn() === 'me' || (m.free && s.founder))) return this.userMove(m);
+    if (m.t === 'move') return ws.send(JSON.stringify({ ...this.pub(), refused: true }));
     if (m.t === 'bot' && this.turn() === 'bot') return this.botMove(m);
   }
-  async webSocketClose() {}
-
-  apply(uci) {
-    let mv = null; try { mv = this.ch.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' }); } catch (e) {}
-    if (mv) this.s.moves.push(mv.from + mv.to + (mv.promotion || ''));
-    return mv;
+  async webSocketClose(ws, code) {
+    try { ws.close(code === 1005 || code === 1006 || !code ? 1000 : code); } catch (e) { /* already closed */ }
+    if (this.ctx.getTags(ws).includes('watch') && await this.load()) this.crowd(ws);
   }
+
+  apply(tok) { const mv = applyToken(this.ch, tok); if (mv) this.s.moves.push(mv.uci); else this.ch = replay(Chess, this.s.moves).ch; return mv; }
   async userMove(m) {
-    const s = this.s, t = Date.now();
-    if (typeof m.uci !== 'string' || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(m.uci) || m.ply !== s.moves.length) return;
+    const s = this.s, t = Date.now(), refuse = () => this.send({ ...this.pub(), refused: true }), mine = this.turn() === 'me';
+    if (typeof m.uci !== 'string' || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(m.uci) || m.ply !== s.moves.length) return refuse();
     let charge = 0;
-    if (s.started) {
+    if (s.started && mine) {
       const elapsed = Math.max(0, t - s.turnStart);
       const clientThink = m.pre ? 0 : Math.max(0, Math.min(elapsed, +m.think || 0));
       const [gain, , max, cap] = lagOf(s);
@@ -90,18 +110,18 @@ export class GameRoom extends DurableObject {
       charge = elapsed - comp; s.quota = Math.min(max, s.quota - comp + gain);
       if (s.clk.me - charge <= 0) { s.clk.me = 0; return this.flag('me'); }
     }
-    let mv;
-    if (m.free && s.founder) { mv = freeMove(this.ch, m.uci, s.me === 'w' ? 'b' : 'w'); if (mv) { s.moves.push(m.uci.slice(0, 4) + '!'); s.sandbox = true; } }
-    else mv = this.apply(m.uci);
-    if (!mv) return this.send(this.pub());
-    s.clk.me -= charge; if (s.started && s.inc) s.clk.me += s.inc * 1000; s.thinks.push(m.pre ? -1 : Math.round(charge)); s.clocksLog.push(s.clk.me);
+    const free = !!m.free && s.founder;
+    const mv = this.apply(free ? m.uci + '!' + (s.me === 'w' ? 'b' : 'w') : m.uci);
+    if (!mv) return refuse();
+    if (free) s.sandbox = true;
+    s.clk.me -= charge; if (s.started && s.inc && mine) s.clk.me += s.inc * 1000; s.thinks.push(m.pre ? -1 : Math.round(charge)); s.clocksLog.push(s.clk.me);
     s.started = true;
-    this.send({ t: 'moved', by: 'me', uci: s.moves.at(-1).replace('!', ''), free: !!mv.free, fen: mv.free ? this.ch.fen() : undefined, ply: s.moves.length, clocks: { me: s.clk.me, bot: s.clk.bot } });
+    this.send({ t: 'moved', by: 'me', uci: mv.uci, free: mv.free, fen: mv.fen, ply: s.moves.length, clocks: { me: s.clk.me, bot: s.clk.bot } }); this.castMove(mv);
     if (await this.checkEnd()) return;
-    await this.botTurn();
+    await this.botTurn(); // a free move while the bot was thinking starts its turn again on the new position
   }
   async botTurn() {
-    const s = this.s, ply = s.moves.length, last = this.ch.history({ verbose: true }).at(-1);
+    const s = this.s, ply = s.moves.length, last = this.ch.history({ verbose: true }).at(-1); // (empty right after a free move)
     const legal = this.ch.moves({ verbose: true });
     const ms = thinkMs(s.seed, { ply, legal: legal.length, recapture: !!(last && last.captured && legal.some(x => x.to === last.to)), clockMs: s.clk.bot, baseS: s.base, R: s.botR });
     s.botThink = ms; s.botDue = Date.now() + ms;
@@ -116,12 +136,13 @@ export class GameRoom extends DurableObject {
     if (typeof m.uci !== 'string' || m.ply !== s.moves.length || !s.botDue) return;
     const mv = this.apply(m.uci); if (!mv) return this.send(this.pub());
     s.clk.bot -= s.botThink;
-    if (s.clk.bot <= 0) { s.clk.bot = 0; s.moves.pop(); this.ch.undo(); return this.flag('bot'); }
+    if (s.clk.bot <= 0) { s.clk.bot = 0; s.moves.pop(); this.ch = replay(Chess, s.moves).ch; return this.flag('bot'); }
     if (s.inc) s.clk.bot += s.inc * 1000;
     s.clocksLog.push(s.clk.bot);
     s.turnStart = s.started ? s.botDue : Math.max(Date.now(), s.botDue);
     s.botDue = null;
-    this.send({ t: 'moved', by: 'bot', uci: s.moves.at(-1), ply: s.moves.length, clocks: { me: s.clk.me, bot: s.clk.bot }, showIn: Math.max(0, s.turnStart - Date.now()) });
+    this.send({ t: 'moved', by: 'bot', uci: s.moves.at(-1), ply: s.moves.length, clocks: { me: s.clk.me, bot: s.clk.bot }, showIn: Math.max(0, s.turnStart - Date.now()) }); this.castMove(mv, Math.max(0, s.turnStart - Date.now()));
+    if (mv.captured === 'k') return this.end('loss', 'King captured'); // only possible after a free move
     if (await this.checkEnd()) return;
     await this.save();
     await this.ctx.storage.setAlarm(s.turnStart + (s.started ? s.clk.me : FIRST_MOVE_MS) + 50);
@@ -181,6 +202,8 @@ export class GameRoom extends DurableObject {
     await this.env.DB.prepare('DELETE FROM live_games WHERE id = ?').bind(s.id).run().catch(() => {});
     await this.save();
     this.send({ t: 'end', result, reason, rating, clocks: { me: s.clk.me, bot: s.clk.bot } });
+    this.cast({ t: 'end', winner: this.winner(), reason: this.why(), clocks: this.wb({ me: s.clk.me, bot: s.clk.bot }) });
+    await this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby')).fetch('https://l/ended', { method: 'POST', body: JSON.stringify({ id: s.id }) }).catch(() => {});
     for (const ws of this.ctx.getWebSockets()) { try { ws.close(1000, 'over'); } catch (e) {} }
   }
 }

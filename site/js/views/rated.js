@@ -1,14 +1,15 @@
 // hypechess — rated game vs a bot, refereed by the server (AGPL-3.0-or-later)
 // The server owns the clocks; this page shows them, sends your moves, and computes the bot's move from
 // the game's seed (same choice the server-side replay would make).
-import { freeMove } from '../shared/freemove.js';
+import { applyToken, replay } from '../shared/replay.js';
+import { gameSocket, again } from '../gamesock.js';
 import { tcOf } from '../shared/config.js';
 import { h, fx, toast, now, prefs, liveGames, go } from '../util.js';
 import { col, needsPromo, pickPromotion } from '../board.js';
 import { Round, confirmBtn, plainBtn, resultText, winnerOf, reasonWord } from '../round.js';
 import { flairSrc } from '../config.js';
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
-import { Chess, dests } from '../chesslib.js';
+import { Chess, dests, START } from '../chesslib.js';
 import { Eng, analyseGame } from '../engine.js';
 import { analyse } from '../chesslib.js';
 import { gameAccuracy, oneFix, label } from '../accuracy.js';
@@ -23,33 +24,35 @@ import { Maia } from '../brain/maia.js';
 import { loadPersona } from '../brain/persona.js';
 import { S } from '../data.js';
 
-let ws = null, alive = false, clock = null, timers = [], SANS = [], freeUsed = false, free = false;
-export function cleanup() { alive = false; timers.forEach(clearTimeout); timers = []; if (ws) { try { ws.close(); } catch (e) {} ws = null; } if (clock) clock.stop(); liveGames.n = Math.max(0, liveGames.n - (counted ? 1 : 0)); counted = false; }
-let counted = false;
+let cur = null; // the game on screen; everything belongs to it, so an old game can never touch a new one
+export function cleanup() { if (!cur) return; const c = cur; cur = null; c.dead = true; c.timers.forEach(clearTimeout); if (c.sock) c.sock.close(); if (c.clock) c.clock.stop(); uncount(c); }
+function uncount(c) { if (c.counted) { c.counted = false; liveGames.n = Math.max(0, liveGames.n - 1); } }
 
 export async function render(root, id) {
-  cleanup(); alive = true; free = false;
+  cleanup(); const cx = cur = { dead: false, timers: [], sock: null, clock: null, counted: false };
+  const later = (f, ms) => cx.timers.push(setTimeout(() => { if (!cx.dead) f(); }, ms));
+  let SANS = [], freeUsed = false, free = false, pend = null, hold = null, watchers = 0;
   const u = ME.user;
-  let G = null, ch = new Chess(), turnAt = 0, over = false, strength = null, retry = 0, botBusy = -1, lastMv = null;
+  let G = null, ch = new Chess(), turnAt = 0, over = false, strength = null, botBusy = -1, lastMv = null;
   const ui = Round(root, { onLive: () => sync(lastMv) });
-  const cg = ui.cg; clock = ui.clock;
-  const meInfo = () => ({ name: u ? u.name : 'You', href: u ? '/members/' + encodeURIComponent(u.name) : null, flair: u && u.flair ? '/' + flairSrc(u.flair).replace(/^\//, '') : null });
+  const cg = ui.cg, clock = cx.clock = ui.clock;
+  const meInfo = () => ({ name: u ? u.name : 'You', href: u ? '/member/' + encodeURIComponent(u.name) : null, flair: u && u.flair ? '/' + flairSrc(u.flair).replace(/^\//, '') : null });
   ui.players({ name: 'Bot', bot: true }, meInfo());
   ui.notice('Connecting…');
   Eng.init();
-  liveGames.n++; counted = true;
+  liveGames.n++; cx.counted = true;
 
-  const sync = (mv) => { if (mv !== undefined) lastMv = mv; if (!ui.live) return; return cg.set({ fen: ch.fen(), turnColor: col(ch.turn()), lastMove: lastMv ? [lastMv.from, lastMv.to] : undefined, check: ch.inCheck() ? col(ch.turn()) : false,
+  const sync = (mv) => { if (mv !== undefined) lastMv = mv; if (!ui.live) return; return cg.set({ fen: ch.fen(), turnColor: col(ch.turn()), lastMove: lastMv ? lastMv.last : undefined, check: ch.inCheck() ? col(ch.turn()) : false,
     movable: free && !over ? { free: true, color: 'both', dests: new Map() } : { free: false, color: over ? undefined : col(G.me), dests: !over && ch.turn() === G.me ? dests(ch) : new Map() } }); };
   const setClocks = c => { clock.stop(); clock.t = { me: c.me / 1000, op: c.bot / 1000 }; clock.draw(); };
-  const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
-  const drawMoves = () => {};
-  const pushMove = (san, mv) => ui.push(san, ch.fen(), mv ? [mv.from, mv.to] : undefined);
-  const resignBtn = () => SANS.length < 2 ? confirmBtn('x', 'Abort game', () => send({ t: 'resign' })) : confirmBtn('flag', 'Resign', () => send({ t: 'resign' }));
-  const controls = () => ui.controls(freeBtn, resignBtn());
+  const send = (o, sure = false) => cx.sock && cx.sock.send(o, sure);
+  const add = mv => { lastMv = mv; SANS.push(mv.san); ui.push(mv.san, mv.fen, mv.last, mv); };
+  const resign = () => { send({ t: 'resign' }, true); later(() => { if (!over) { cx.sock.reopen(); send({ t: 'resign' }, true); } }, 2500); }; // no answer: fresh connection, ask again
+  // only redrawn when something changed, so an open "Resign?" doesn't vanish when the bot moves
+  const controls = () => ui.controlsFor([SANS.length < 2, !!freeBtn].join(), () => [freeBtn, SANS.length < 2 ? confirmBtn('x', 'Abort game', resign) : confirmBtn('flag', 'Resign', resign)]);
   let freeBtn = null;
   const metaFor = (status = '') => { const t = tcOf(G.tc || G.base), white = G.me === 'w' ? meInfo() : { name: botName(G.botR) }, black = G.me === 'w' ? { name: botName(G.botR) } : meInfo();
-    ui.meta({ tc: t.label, kind: cap(t.kind), mode: G.rated ? 'Rated' : 'Casual', white, black, status }); };
+    ui.meta({ tc: t.label, kind: cap(t.kind), mode: (G.rated ? 'Rated' : 'Casual') + (watchers ? ` • ${watchers} watching` : ''), white, black, status }); };
 
   // the bot's move: book early (steered into your weak openings if we know them), then the hunter.
   // dueIn = how long the server gives the bot to "think"; the hunter must finish inside it.
@@ -58,6 +61,11 @@ export async function render(root, id) {
   Maia.load().catch(() => {});
   async function botThink(ply, dueIn) {
     if (botBusy === ply || over) return; botBusy = ply;
+    // after a free move your king can be left hanging: the bot takes it (engines crash on such positions)
+    const taken = ch.moves({ verbose: true }).find(m => m.captured === 'k'); if (taken) return send({ t: 'bot', uci: taken.from + taken.to + (taken.promotion || ''), ply }, true);
+    try { await think(ply, dueIn); } catch (e) { console.error(e); if (!cx.dead && !over && SANS.length === ply) { const m = ch.moves({ verbose: true })[0]; if (m) send({ t: 'bot', uci: m.from + m.to + (m.promotion || ''), ply }, true); } }
+  }
+  async function think(ply, dueIn) {
     const t0 = now(), budget = Math.max(40, (dueIn ?? 300) - 40);
     const played = ch.history({ verbose: true }).map(m => m.from + m.to + (m.promotion || ''));
     const legal = ch.moves({ verbose: true }).map(m => m.from + m.to + (m.promotion || '')).sort();
@@ -71,72 +79,78 @@ export async function render(root, id) {
         user: { elo: persona ? persona.elo : myR, persona, left: clock.t.me, base: G.base } };
       pick = L ? await humanPick(o) : await hunterPick(o);
     }
-    if (!alive || SANS.length !== ply) return;
+    if (cx.dead || over || SANS.length !== ply) return;
     hunts.push(pick.why);
-    send({ t: 'bot', uci: pick.uci, ply });
+    send({ t: 'bot', uci: pick.uci, ply }, true);
   }
   function onMsg(m) {
     if (m.t === 'state') {
-      G = m; over = m.status === 'over'; strength = strengthOf(m.botR, m.knob || 0);
-      ch = new Chess(); SANS = []; freeUsed = !!m.sandbox; const list = []; let mv = null;
-      for (const u of m.moves) { if (u.endsWith('!')) { mv = freeMove(ch, u, ch.turn() === 'w' ? 'b' : 'w'); SANS.push(u.slice(0, 2) + '-' + u.slice(2, 4) + '!'); mv = { from: u.slice(0, 2), to: u.slice(2, 4) }; } else { mv = ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); SANS.push(mv ? mv.san : u); } list.push({ san: SANS.at(-1), fen: ch.fen(), last: mv ? [mv.from, mv.to] : undefined }); }
-      lastMv = mv;
+      const first = !G; G = m; over = m.status === 'over'; strength = strengthOf(m.botR, m.knob || 0); hold = null; botBusy = -1;
+      const r = replay(Chess, m.moves); ch = r.ch; lastMv = r.list.at(-1) || null; SANS = r.list.map(x => x.san); freeUsed = !!m.sandbox;
       if (m.founder) setupFree(m);
-      ui.notice(''); ui.orient(m.me); ui.players({ name: botName(m.botR), bot: true }, meInfo()); clock.t0me = m.base; metaFor();
-      cg.set({ premovable: { enabled: true, showDests: true, castle: true }, movable: { free: false, showDests: true, events: { after: userMove } } });
-      ui.reset(new Chess().fen(), list); sync(); setClocks(m.clocks);
-      if (over) return showEnd(m);
+      ui.orient(m.me); ui.players({ name: botName(m.botR), bot: true }, meInfo()); clock.t0me = m.base; metaFor();
+      if (first) cg.set({ premovable: { enabled: true, showDests: true, castle: true }, movable: { free: false, showDests: true, events: { after: userMove } } });
+      ui.reset(START, r.list.map(x => ({ san: x.san, fen: x.fen, last: x.last, by: x.by, uci: x.uci }))); setClocks(m.clocks);
+      const p = pend; pend = null;
+      if (over) { sync(); return showEnd(m); }
       if (m.turn === 'me') { turnAt = now(); if (m.ply > 0) clock.start('me'); }
       else { clock.start('op'); if (m.botDueIn != null) botThink(m.ply, m.botDueIn); }
-      controls(); if (!m.ply) play('start');
+      sync(); controls(); if (first && !m.ply) play('start');
+      // our move was lost with the connection: play it again on the position it was meant for
+      if (again(p, m) && (p.free || m.turn === 'me')) { const mv = applyToken(ch, p.free ? p.uci + '!' + botCol() : p.uci); if (mv) { add(mv); sync(); post(p.uci, p.free, p.pre, p.tries + 1); clock.start('op'); } }
     } else if (m.t === 'botTurn') {
       setClocks(m.clocks); clock.start('op'); botThink(m.ply, m.dueIn);
     } else if (m.t === 'moved') {
-      if (m.by === 'me') { setClocks(m.clocks); if (SANS.length < m.ply) { /* missed our own move (reconnect) */ } return; }
-      const apply = () => {
-        if (!alive) return;
-        const mv = ch.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] || 'q' }); if (mv) { SANS.push(mv.san); pushMove(mv.san, mv); }
-        sync(mv); moveSound(mv); setClocks(m.clocks); if (!over) controls();
-        if (!over) { turnAt = now(); clock.start('me'); if (ui.live) cg.playPremove(); }
+      if (m.by === 'me') { const l = ui.list.at(-1); if (m.ply === SANS.length && l && l.uci === m.uci) { pend = null; setClocks(m.clocks); } else send({ t: 'sync' }); return; }
+      // the bot's move arrives early and is shown when its think time is up
+      const f = hold = () => {
+        if (hold !== f || cx.dead) return; hold = null;
+        if (m.ply !== SANS.length + 1) return send({ t: 'sync' });
+        const mv = applyToken(ch, m.uci); if (!mv) return send({ t: 'sync' });
+        add(mv); sync(); moveSound(mv); setClocks(m.clocks); if (!over) controls();
+        if (!over) { turnAt = now(); clock.start('me'); if (ui.live && !free) cg.playPremove(); }
       };
-      if (m.showIn > 0) timers.push(setTimeout(apply, m.showIn)); else apply();
-    } else if (m.t === 'end') { over = true; timers.push(setTimeout(() => showEnd(m), 30)); }
+      if (m.showIn > 0) later(f, m.showIn); else f();
+    } else if (m.t === 'watchers') { if (watchers !== m.n) { watchers = m.n; if (G && !over) metaFor(); } }
+    else if (m.t === 'pong') { if (m.ply != null && m.ply !== SANS.length && !pend && !hold && !over) send({ t: 'sync' }); }
+    else if (m.t === 'end') { over = true; pend = null; later(() => { if (hold) hold(); showEnd(m); }, 30); }
   }
+  const botCol = () => (G.me === 'w' ? 'b' : 'w');
   // founder only: a switch that lets you move any piece anywhere (the game then doesn't count)
   function setupFree(m) {
     if (freeBtn) return;
-    const b = freeBtn = plainBtn('wand', 'Free moves (founder): move any piece anywhere. The game will not count.', () => { free = !free; draw(); sync(); });
-    const draw = () => { b.classList.toggle('on', free); b.title = free ? 'Free moves: ON' : 'Free moves: off (founder)'; };
+    const b = freeBtn = plainBtn('wand', 'Free moves (founder)', () => { free = !free; draw(); sync(); });
+    const draw = () => { b.classList.toggle('on', free); b.title = free ? 'Free moves: ON. Any piece, any time. The game will not count.' : 'Free moves: off (founder)'; };
     draw(); if (m.sandbox) ui.notice('Sandbox game: not counted');
   }
+  function post(uci, isFree, pre, tries = 0) {
+    const p = pend = { uci, free: isFree, pre, ply: SANS.length - 1, tries };
+    send({ t: 'move', uci, free: isFree || undefined, ply: p.ply, think: Math.round(now() - turnAt), pre });
+    later(() => { if (pend === p) send({ t: 'sync' }); }, 2000); later(() => { if (pend === p) cx.sock.reopen(); }, 4000);
+  }
   async function userMove(o, d, meta) {
-    if (over || ch.turn() !== G.me) return;
-    if (free) {
-      const mv = freeMove(ch, o + d, G.me === 'w' ? 'b' : 'w');
-      if (!mv) { sync(); return; }
-      SANS.push(o + '-' + d + '!'); freeUsed = true; pushMove(SANS.at(-1), { from: o, to: d });
-      send({ t: 'move', uci: o + d, free: true, ply: SANS.length - 1, think: Math.round(now() - turnAt), pre: false });
-      clock.stop(); sync({ from: o, to: d }); moveSound(mv); clock.start('op');
-      return;
-    }
-    let promo = 'q';
-    if (needsPromo(ch, o, d) && !(meta && meta.premove)) promo = await pickPromotion(cg.state.dom.elements.board, col(G.me), d, G.me === 'b');
-    let mv = null; try { mv = ch.move({ from: o, to: d, promotion: promo }); } catch (e) {}
-    if (!mv) { sync(); return; }
-    const pre = !!(meta && meta.premove);
-    SANS.push(mv.san); pushMove(mv.san, mv);
-    send({ t: 'move', uci: mv.from + mv.to + (mv.promotion || ''), ply: SANS.length - 1, think: Math.round(now() - turnAt), pre });
-    clock.stop(); sync(mv); moveSound(mv); clock.start('op'); controls();
+    if (over || !G) return sync();
+    if (free && hold) hold(); // a free move while the bot's move is waiting to be shown: show it first
+    for (let i = 0; pend && free && i < 50; i++) await new Promise(r => setTimeout(r, 30)); // quick free moves wait for the one before
+    if (cx.dead) return; if (pend || over) return sync();
+    const legal = ch.turn() === G.me && ch.moves({ square: o, verbose: true }).some(x => x.to === d);
+    if (!legal && !free) return sync();
+    let uci = o + d; const pre = !!(meta && meta.premove);
+    if (legal && needsPromo(ch, o, d)) { uci += pre ? 'q' : await pickPromotion(cg.state.dom.elements.board, col(G.me), d, cg.state.orientation === 'black'); if (cx.dead || over || ch.turn() !== G.me) return sync(); }
+    const mv = applyToken(ch, legal ? uci : uci + '!' + botCol()); // with the switch on, legal moves are still normal moves
+    if (!mv) { if (free) toast('A king can\'t be taken with a free move.', 'bad'); return sync(); }
+    if (!legal) freeUsed = true;
+    add(mv); post(uci, !legal, pre); clock.stop(); sync(); moveSound(mv); clock.start('op'); controls();
   }
   async function showEnd(m) {
     if (m.clocks) setClocks(m.clocks); clock.stop(); cg.set({ movable: { color: undefined, dests: new Map() } }); cg.cancelPremove();
-    if (counted) { counted = false; liveGames.n = Math.max(0, liveGames.n - 1); }
+    uncount(cx); if (cx.sock) cx.sock.close();
     const res = m.result, [score, line] = resultText(winnerOf(res, G.me), res === 'abort' ? '' : reasonWord(m.reason));
     ui.result(score, line); ui.controls(); ui.notice(''); metaFor(line);
     const post = ui.post;
     ui.after(h('button', { class: 'button', onclick: () => newRated(G.tc || G.base, G.botR, G.me === 'w' ? 'b' : 'w') }, 'Rematch'),
       h('a', { class: 'button button-empty', href: '/play' }, 'New opponent'),
-      res !== 'abort' && SANS.length > 1 ? h('a', { class: 'button review-btn', href: '/review/bot/' + encodeURIComponent(id) }, 'Game Review') : null);
+      res !== 'abort' && SANS.length > 1 && !freeUsed ? h('a', { class: 'button review-btn', href: '/review/bot/' + encodeURIComponent(id) }, 'Game Review') : null);
     const r = m.rating;
     if (r) post.replaceChildren(h('p', { class: 'postgame' }, h('span', { class: 'res' }, `${r.after}${r.provisional ? '?' : ''} `), h('b', { class: r.delta >= 0 ? 'good' : 'bad' }, (r.delta >= 0 ? '+' : '') + r.delta)));
     endSound(res); loadMe();
@@ -148,7 +162,7 @@ export async function render(root, id) {
     const hist = ch.history({ verbose: true }); if (hist.length < 6) return;
     const g = { id: 'rated:' + id, site: 'bot', c: G.me, tc: String(G.base), san: hist.map(x => x.san), clk: hist.map(() => null), s: res === 'win' ? 1 : res === 'draw' ? 0.5 : 0, how: m.reason };
     post.append(h('p', { class: 'muted small' }, 'Analysing…'));
-    const e = await analyseGame(g, 30000); if (!alive) return;
+    const e = await analyseGame(g, 30000); if (cx.dead) return;
     const a = analyse(g, e), acc = gameAccuracy(e.ev, true), fix = oneFix(a), op = await openingName(a.fens);
     const cnt = {}; for (const x of a.moves) { const [k] = label(x); cnt[k] = (cnt[k] || 0) + 1; }
     post.lastChild.remove();
@@ -157,17 +171,18 @@ export async function render(root, id) {
       op ? h('p', { class: 'muted small' }, `${op.eco} ${op.name}`) : null,
       fix ? h('p', { class: 'fixbox' }, h('b', null, 'Fix: '), `move ${fix.n}, ${fix.san}`) : h('p', { class: 'good' }, 'No blunders.'));
   }
-  function connect() {
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(`${proto}//${location.host}/api/game/${encodeURIComponent(id)}/ws`);
-    ws.onopen = () => { retry = 0; ui.notice(''); };
-    ws.onmessage = ev => { try { onMsg(JSON.parse(ev.data)); } catch (e) { console.error(e); } };
-    ws.onclose = () => { if (!alive || over) return; const wait = [250, 500, 1000, 2000][Math.min(retry++, 3)]; ui.notice('Reconnecting…', 'warn'); timers.push(setTimeout(connect, wait)); };
-  }
-  connect();
+  // someone else's game: watch it instead
+  fetch('/api/game/' + encodeURIComponent(id)).then(r => r.ok ? r.json() : null).then(j => { if (cx.dead || !j) return; if (j.live && !j.live.mine) go('/play/watch/' + id, true); else if (j.game && !(u && j.game.name === u.name)) go('/game/' + id, true); }).catch(() => {});
+  cx.sock = gameSocket(`/api/game/${encodeURIComponent(id)}/ws`, { onMsg, onUp: () => ui.notice(freeUsed ? 'Sandbox game: not counted' : ''), onDown: () => { if (!over) ui.notice('Reconnecting…', 'warn'); } });
+}
+// one game at a time: if one is still running, go back to it
+export function backToGame(e) {
+  const p = e.data && e.data.playing; if (!p || !p.id) return false;
+  const href = { bot: '/play/rated/', pvp: '/play/live/' }[p.kind];
+  toast(href ? 'You\'re already in a game. Finish it first.' : 'Your clone game is still open. Finish it first.', 'bad'); if (href) go(href + p.id); return true;
 }
 export async function newRated(tc, bot, colour) {
   const { api } = await import('../account.js');
   try { const j = await api('/game/new', { tc: +tc, bot: +bot, colour }); go('/play/rated/' + j.id); }
-  catch (e) { toast(e.message, 'bad'); }
+  catch (e) { if (!backToGame(e)) toast(e.message, 'bad'); }
 }

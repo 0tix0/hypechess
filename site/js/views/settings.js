@@ -54,7 +54,7 @@ function profile(panel) {
     field('Bio', bio, null), count,
     field('Country', country),
     field('chess.com account', cc, 'Used for analysis, clones and puzzles picked for you.'),
-    h('div', { class: 'set-actions' }, save, h('a', { class: 'button button-empty', href: '/members/' + encodeURIComponent(u.name) }, 'View profile')));
+    h('div', { class: 'set-actions' }, save, h('a', { class: 'button button-empty', href: '/member/' + encodeURIComponent(u.name) }, 'View profile')));
   panel.replaceChildren(form);
 }
 

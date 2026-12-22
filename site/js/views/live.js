@@ -1,185 +1,209 @@
-// Hypechess — a live game between two people, or watching one (AGPL-3.0-or-later)
-// The server (worker/src/pvp.js) owns the clocks and the rules; this page shows the game, sends moves and
-// offers, and follows Lichess for everything around them.
+// Hypechess — a live game between two people, or watching any game: people, bots or clones (AGPL-3.0-or-later)
+// The server (worker/src/pvp.js, game.js) owns the clocks and the rules; this page shows the game, sends moves
+// and offers, and follows Lichess for everything around them. Whenever this page and the server disagree about
+// the position, the page asks for the real game and redraws it; it never guesses.
 import { h, now, go, prefs, toast } from '../util.js';
 import { col, needsPromo, pickPromotion } from '../board.js';
-import { Chess, dests } from '../chesslib.js';
+import { Chess, dests, START } from '../chesslib.js';
 import { moveSound, play, endSound } from '../sound.js';
 import { ME, loadMe } from '../account.js';
+import { botName } from '../config.js';
 import { TCS } from '../shared/config.js';
+import { applyToken, replay } from '../shared/replay.js';
 import { Round, confirmBtn, plainBtn, resultText } from '../round.js';
 import { flairUrl } from '../lobbysock.js';
-import { freeMove } from '../shared/freemove.js';
+import { gameSocket, again } from '../gamesock.js';
 
-let ws = null, alive = false, timers = [], ticker = 0, pings = 0;
-export function cleanup() { alive = false; timers.forEach(clearTimeout); timers = []; clearInterval(ticker); if (ws) { try { ws.close(); } catch (e) {} ws = null; } }
+let cur = null; // the game on screen; everything belongs to it, so an old game can never touch a new one
+export function cleanup() { if (!cur) return; const c = cur; cur = null; c.dead = true; c.timers.forEach(clearTimeout); clearInterval(c.ticker); if (c.sock) c.sock.close(); }
+export const render = (root, id) => show(root, id, 'live');
+export const watch = (root, id) => show(root, id, 'game'); // a bot game (its player is on /play/rated)
 
-export async function render(root, id) {
-  cleanup(); alive = true; await (ME.ready || loadMe());
-  let G = null, ch = new Chess(), me = null, over = false, lastMv = null, rtt = 120, retry = 0, chatLines = [], free = false;
-  const plies = () => ui.list.length;
-  // every move we send must come back from the server; if it doesn't within 2 s, ask for the real game state
-  let waitFor = 0, waitT = 0;
-  const expect = n => { waitFor = n; clearTimeout(waitT); waitT = setTimeout(() => { if (alive && waitFor === n) send({ t: 'sync' }); }, 2000); };
-  const ui = Round(root, { chat: true, onLive: () => sync() });
-  const cg = ui.cg, clock = ui.clock;
+const other = c => (c === 'w' ? 'b' : 'w');
+async function show(root, id, src) {
+  cleanup(); const cx = cur = { dead: false, timers: [], ticker: 0, sock: null };
+  const later = (f, ms) => cx.timers.push(setTimeout(() => { if (!cx.dead) f(); }, ms));
+  await (ME.ready || loadMe()); if (cx.dead) return;
+  const base = `/api/${src === 'game' ? 'game' : 'live'}/${encodeURIComponent(id)}`;
+  let G = null, ch = new Chess(), me = null, over = false, lastMv = null, rtt = 120, chatLines = [], free = false, asked = 0;
+  let pend = null; // our move, until the server confirms it: { uci, free, ply, tries }
+  const ui = Round(root, { chat: true, onLive: () => sync() }), cg = ui.cg, clock = ui.clock;
   ui.notice('Connecting…');
-  const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
-  const bottom = () => (me === 'b' ? 'b' : 'w'), top = () => (bottom() === 'w' ? 'b' : 'w');
-  const nameOf = c => (c === 'w' ? G.w : G.b), flairOf = c => flairUrl(c === 'w' ? G.wf : G.bf);
-  const player = c => ({ name: nameOf(c), href: '/members/' + encodeURIComponent(nameOf(c)), flair: flairOf(c), online: G.here ? !!G.here[c] : null });
-  const isPlayer = () => me === 'w' || me === 'b';
+  const send = (o, sure = false) => cx.sock && cx.sock.send(o, sure);
+  const resync = () => { const t = now(); if (t - asked < 400) return; asked = t; send({ t: 'sync' }); };
+  const plies = () => ui.list.length, isPlayer = () => me === 'w' || me === 'b';
+  const bottom = () => (isPlayer() ? me : G && G.bot ? other(G.bot) : 'w'), top = () => other(bottom());
+  const nameOf = c => (c === 'w' ? G.w : G.b) || (G.botR ? botName(G.botR) : 'Bot');
+  const hrefOf = c => (c === G.bot ? null : '/member/' + encodeURIComponent(nameOf(c)));
+  const player = c => ({ name: nameOf(c), href: hrefOf(c), flair: flairUrl(c === 'w' ? G.wf : G.bf), bot: c === G.bot, online: G.here ? !!G.here[c] : null });
 
   function sync() {
     if (!ui.live || !G) return;
     const mine = isPlayer() && !over, myTurn = mine && ch.turn() === me;
-    cg.set({ fen: ch.fen(), turnColor: col(ch.turn()), lastMove: lastMv ? [lastMv.from, lastMv.to] : undefined, check: ch.inCheck() ? col(ch.turn()) : false,
-      movable: free && myTurn ? { free: true, color: 'both', dests: new Map() } : { free: false, color: mine ? col(me) : undefined, dests: myTurn ? dests(ch) : new Map() } });
+    // the founder's free moves work at any time, also while the opponent is thinking
+    cg.set({ fen: ch.fen(), turnColor: col(ch.turn()), lastMove: lastMv ? lastMv.last : undefined, check: ch.inCheck() ? col(ch.turn()) : false,
+      movable: free && mine ? { free: true, color: 'both', dests: new Map() } : { free: false, color: mine ? col(me) : undefined, dests: myTurn ? dests(ch) : new Map() } });
   }
   function setClocks(c, running = !over && G.started) {
     clock.stop(); clock.t = { me: c[bottom()] / 1000, op: c[top()] / 1000 }; clock.draw();
     if (running) clock.start(ch.turn() === bottom() ? 'me' : 'op');
   }
   function meta() {
-    const t = TCS[G.tc] || { label: G.tc, kind: '' }, spec = G.here ? G.here.spec : 0;
-    ui.meta({ tc: t.label, kind: t.kind, mode: 'Casual' + (spec ? ` • ${spec} watching` : ''), white: { name: G.w, href: '/members/' + encodeURIComponent(G.w) }, black: { name: G.b, href: '/members/' + encodeURIComponent(G.b) },
-      status: over ? (G.winner ? resultText(G.winner, G.reason)[1] : 'Game aborted') : '' });
+    const t = TCS[G.tc] || { label: G.label || G.tc, kind: G.base >= 600 ? 'Rapid' : G.base >= 180 ? 'Blitz' : 'Bullet' }, n = G.here ? G.here.spec : 0;
+    ui.meta({ tc: t.label, kind: t.kind, mode: 'Casual' + (n ? ` • ${n} watching` : ''), white: { name: nameOf('w'), href: hrefOf('w') }, black: { name: nameOf('b'), href: hrefOf('b') },
+      status: over ? (G.winner ? resultText(G.winner, G.reason)[1] : G.reason || 'Game aborted') : '' });
   }
   // ---------- controls and offers ----------
+  const resign = t => { send({ t }, true); later(() => { if (!over) { cx.sock.reopen(); send({ t }, true); } }, 2500); }; // no answer: fresh connection, ask again
   function controls() {
     if (!isPlayer() || over) return ui.controls();
-    const wand = G.youFounder ? plainBtn('wand', free ? 'Free moves: ON (founder). Your opponent sees them.' : 'Free moves: off (founder)', () => { free = !free; controls(); sync(); }, free ? 'on' : '') : null;
-    if (!G.started) return ui.controls(wand, confirmBtn('x', 'Abort game', () => send({ t: 'abort' })));
-    const tbSent = G.offers.takeback === me, drawSent = G.offers.draw === me;
-    const tb = plainBtn('back', tbSent ? 'Takeback sent' : 'Propose a takeback', () => { if (!tbSent) send({ t: 'tb-offer' }); }, tbSent ? 'on' : '');
-    tb.disabled = tbSent || plies() < (me === 'w' ? 1 : 2);
-    const draw = drawSent ? plainBtn('half', 'Draw offer sent', () => {}, 'on') : confirmBtn('half', 'Offer draw', () => send({ t: 'draw-offer' }));
-    ui.controls(wand, tb, draw, confirmBtn('flag', 'Resign', () => send({ t: 'resign' })));
+    const o = G.offers || {}, moved = ui.list.some(m => m.by === me), tbSent = o.takeback === me, drawSent = o.draw === me;
+    // only redrawn when something changed, so a confirm you just opened doesn't vanish when your opponent moves
+    ui.controlsFor([G.started, moved, tbSent, drawSent, free, !!G.youFounder].join(), () => {
+      const wand = G.youFounder ? plainBtn('wand', free ? 'Free moves: ON (founder). Any piece, any time.' : 'Free moves: off (founder)', () => { free = !free; controls(); sync(); }, free ? 'on' : '') : null;
+      if (!G.started) return [wand, confirmBtn('x', 'Abort game', () => resign('abort'))];
+      const tb = plainBtn('back', tbSent ? 'Takeback sent' : 'Propose a takeback', () => { if (!tbSent) send({ t: 'tb-offer' }, true); }, tbSent ? 'on' : ''); tb.disabled = tbSent || !moved;
+      const draw = drawSent ? plainBtn('half', 'Draw offer sent', () => {}, 'on') : confirmBtn('half', 'Offer draw', () => send({ t: 'draw-offer' }, true));
+      return [wand, tb, draw, confirmBtn('flag', 'Resign', () => resign('resign'))];
+    });
   }
+  let noticeKey = '';
   function offers() {
-    const op = me === 'w' ? 'b' : 'w', o = G.offers || {}, kids = [];
-    if (G.free) kids.push(h('div', { class: 'r-offer warn' }, 'Founder free moves were used in this game (marked !).'));
+    const op = other(me), o = G.offers || {}, kids = [], key = [];
+    const add = (k, el) => { key.push(k); kids.push(el); };
     const ask = (text, yes, no) => h('div', { class: 'r-offer' }, h('span', null, text), h('button', { class: 'r-btn yes', title: 'Accept', onclick: yes }, '✓'), h('button', { class: 'r-btn no', title: 'Decline', onclick: no }, '✕'));
+    if (G.free) add('free', h('div', { class: 'r-offer warn' }, 'Founder free moves were used in this game (marked !).'));
     if (isPlayer() && !over) {
-      if (o.draw === op) kids.push(ask('Your opponent offers a draw', () => send({ t: 'draw-offer' }), () => send({ t: 'draw-no' })));
-      if (o.takeback === op) kids.push(ask('Your opponent proposes a takeback', () => send({ t: 'tb-yes' }), () => send({ t: 'tb-no' })));
+      if (o.draw === op) add('draw', ask('Your opponent offers a draw', () => send({ t: 'draw-offer' }, true), () => send({ t: 'draw-no' }, true)));
+      if (o.takeback === op) add('tb', ask('Your opponent proposes a takeback', () => send({ t: 'tb-yes' }, true), () => send({ t: 'tb-no' }, true)));
       const gone = G.gone && G.gone[op];
       if (gone && G.started) {
-        const left = Math.ceil((gone + G.goneMs - serverNow()) / 1000);
-        if (left > 0) kids.push(h('div', { class: 'r-offer warn' }, `Your opponent left the game. You can claim victory in ${left} seconds.`));
-        else kids.push(h('div', { class: 'r-offer warn col' }, h('span', null, 'Your opponent left the game.'), h('div', { class: 'row' },
-          h('button', { class: 'button small', onclick: () => send({ t: 'claim' }) }, 'Force resignation'), h('button', { class: 'button small button-empty', onclick: () => send({ t: 'claim', draw: true }) }, 'Force draw'))));
+        const left = Math.ceil((gone + G.goneMs - (Date.now() + offset)) / 1000);
+        if (left > 0) add('gone' + left, h('div', { class: 'r-offer warn' }, `Your opponent left the game. You can claim victory in ${left} seconds.`));
+        else add('claim', h('div', { class: 'r-offer warn col' }, h('span', null, 'Your opponent left the game.'), h('div', { class: 'row' },
+          h('button', { class: 'button small', onclick: () => send({ t: 'claim' }, true) }, 'Force resignation'), h('button', { class: 'button small button-empty', onclick: () => send({ t: 'claim', draw: true }, true) }, 'Force draw'))));
       }
     }
-    if (!over && !G.started && G.status === 'playing') {
-      const left = Math.max(0, Math.ceil((firstDeadline - now()) / 1000)), whoMoves = ch.turn();
-      kids.push(h('div', { class: 'r-offer ' + (left <= 5 ? 'warn' : '') }, isPlayer() && whoMoves === me ? `You have ${left} seconds to play your first move!` : `${whoMoves === 'w' ? 'White' : 'Black'} has ${left} seconds to play the first move.`));
+    if (!over && !G.started && G.firstLeft != null) {
+      const left = Math.max(0, Math.ceil((firstDeadline - now()) / 1000)), who = ch.turn();
+      add('first' + left + who, h('div', { class: 'r-offer ' + (left <= 5 ? 'warn' : '') }, isPlayer() && who === me ? `You have ${left} seconds to play your first move!` : `${who === 'w' ? 'White' : 'Black'} has ${left} seconds to play the first move.`));
     }
-    ui.notice(kids.length ? kids : '');
+    if (key.join() === noticeKey) return; noticeKey = key.join(); ui.notice(kids.length ? kids : '');
   }
   function after() {
     if (!over) return ui.after();
-    const op = me === 'w' ? 'b' : 'w', o = G.offers || {};
-    if (!isPlayer()) return ui.after(G.winner && !G.free && plies() > 1 ? h('a', { class: 'button review-btn', href: '/review/live/' + encodeURIComponent(id) }, 'Game Review') : null, h('a', { class: 'button button-empty', href: '/play' }, 'Watch other games'));
-    const rm = o.rematch === me ? h('button', { class: 'button', onclick: () => send({ t: 'rematch-no' }) }, 'Rematch offer sent · Cancel')
-      : o.rematch === op ? h('button', { class: 'button glow', onclick: () => send({ t: 'rematch' }) }, 'Accept rematch')
-      : h('button', { class: 'button', onclick: () => send({ t: 'rematch' }) }, 'Rematch');
-    const rv = G.winner && !G.free && plies() > 1 ? h('a', { class: 'button review-btn', href: '/review/live/' + encodeURIComponent(id) }, 'Game Review') : null;
-    ui.after(rv, rm, o.rematch === op ? h('button', { class: 'button button-empty', onclick: () => send({ t: 'rematch-no' }) }, 'Decline rematch') : null, h('a', { class: 'button button-empty', href: '/play' }, 'New opponent'));
+    const op = other(me), o = G.offers || {}, src2 = src === 'game' ? 'bot' : 'live';
+    const rv = G.winner && !G.free && plies() > 1 && !(G.bot && src === 'live') ? h('a', { class: 'button review-btn', href: `/review/${src2}/` + encodeURIComponent(id) }, 'Game Review') : null;
+    if (!isPlayer()) return ui.after(G.rematch ? h('a', { class: 'button', href: '/play/live/' + G.rematch }, 'Watch the rematch') : null, rv, h('a', { class: 'button button-empty', href: '/play' }, 'Watch other games'));
+    const opHere = !G.here || G.here[op];
+    const rm = G.rematch ? h('a', { class: 'button glow', href: '/play/live/' + G.rematch }, 'Go to the rematch')
+      : o.rematch === me ? h('button', { class: 'button', onclick: () => send({ t: 'rematch-no' }, true) }, 'Rematch offer sent · Cancel')
+      : o.rematch === op ? h('button', { class: 'button glow', onclick: () => send({ t: 'rematch' }, true) }, 'Accept rematch')
+      : h('button', { class: 'button', disabled: !opHere, onclick: e => { e.currentTarget.disabled = true; send({ t: 'rematch' }, true); } }, opHere ? 'Rematch' : 'Opponent left');
+    ui.after(rv, rm, o.rematch === op && !G.rematch ? h('button', { class: 'button button-empty', onclick: () => send({ t: 'rematch-no' }, true) }, 'Decline rematch') : null, h('a', { class: 'button button-empty', href: '/play' }, 'New opponent'));
   }
-  // ---------- chat (preset messages only) ----------
-  const chatList = h('div', { class: 'cl', 'aria-live': 'polite' });
+  // ---------- chat ----------
+  const chatList = h('div', { class: 'cl', 'aria-live': 'polite' }); let chatInput = null, chatSent = '', chatFor = null;
   function drawChat() {
-    chatList.replaceChildren(...chatLines.map(l => h('div', { class: l.by === me ? 'mine' : '' }, h('b', null, nameOf(l.by)), l.text != null ? l.text : (G.presets || [])[l.i] || '')));
-    chatList.scrollTop = chatList.scrollHeight;
+    const stick = chatList.scrollHeight - chatList.scrollTop - chatList.clientHeight < 40;
+    chatList.replaceChildren(...(chatLines.length ? chatLines.map(l => h('div', { class: l.by === me ? 'mine' : '' }, h('b', null, nameOf(l.by)), l.text != null ? l.text : (G.presets || [])[l.i] || '')) : [h('span', { class: 'sys' }, isPlayer() ? 'Say hello!' : 'No messages yet.')]));
+    if (stick) chatList.scrollTop = chatList.scrollHeight;
   }
   function chatBox() {
-    if (!isPlayer()) { ui.chatEl.replaceChildren(h('h3', null, 'Chat room'), chatList, h('p', { class: 'muted small', style: 'padding:8px 12px;margin:0' }, 'Only the players can write here.')); return drawChat(); }
-    const input = h('input', { class: 'chat-in', maxlength: '140', placeholder: 'Please be nice in the chat!', autocomplete: 'off', 'aria-label': 'Chat message' });
-    const form = h('form', { class: 'chat-form', onsubmit: e => { e.preventDefault(); const t = input.value.trim(); if (!t) return; send({ t: 'chat', text: t }); input.value = ''; } }, input);
-    const presets = h('div', { class: 'presets', hidden: prefs.get('chatPresets', true) === false }, ...(G.presets || []).map((t, i) => h('button', { type: 'button', onclick: () => send({ t: 'chat', i }) }, t)));
+    if (G.bot) { ui.chatEl.hidden = true; return; } // bots don't talk
+    const as = isPlayer() ? me : 's'; if (chatFor === as) return drawChat(); chatFor = as;
+    if (!isPlayer()) { ui.chatEl.replaceChildren(h('h3', null, 'Chat room'), chatList, h('p', { class: 'muted small chat-ro' }, 'Only the players can write here.')); return drawChat(); }
+    chatInput = h('input', { class: 'chat-in', maxlength: '140', placeholder: 'Please be nice in the chat!', autocomplete: 'off', enterkeyhint: 'send', 'aria-label': 'Chat message' });
+    const form = h('form', { class: 'chat-form', onsubmit: e => { e.preventDefault(); const t = chatInput.value.trim(); if (!t) return; chatSent = t; send({ t: 'chat', text: t }, true); chatInput.value = ''; } }, chatInput, h('button', { class: 'chat-send', type: 'submit', 'aria-label': 'Send' }, '➤'));
+    const presets = h('div', { class: 'presets', hidden: prefs.get('chatPresets', true) === false }, ...(G.presets || []).map((t, i) => h('button', { type: 'button', onclick: () => send({ t: 'chat', i }, true) }, t)));
     const tog = h('button', { class: 'chat-tog', type: 'button', title: 'Quick phrases', onclick: () => { presets.hidden = !presets.hidden; prefs.set('chatPresets', !presets.hidden); } }, '…');
     ui.chatEl.replaceChildren(h('h3', null, 'Chat room', tog), chatList, presets, form); drawChat();
   }
   // ---------- messages ----------
-  let firstDeadline = 0, offset = 0; const serverNow = () => Date.now() + offset;
+  let firstDeadline = 0, offset = 0;
+  let held = null; // watching a bot: its move is shown when its thinking time is up, the same moment the player sees it
   function onMsg(m) {
-    if (m.t === 'state') {
-      waitFor = 0; G = m; me = m.you === 'w' || m.you === 'b' ? m.you : null; over = m.status === 'over';
-      ch = new Chess(); const list = []; lastMv = null;
-      m.moves.forEach((u, i) => { let mv; if (u.endsWith('!')) { mv = freeMove(ch, u.slice(0, -1), i % 2 ? 'w' : 'b'); if (mv) mv.san = u.slice(0, 2) + '-' + u.slice(2, 4) + '!'; } else mv = ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); if (!mv) return; lastMv = mv; list.push({ san: mv.san, fen: ch.fen(), last: [mv.from, mv.to] }); });
-      ui.orient(bottom()); ui.players(player(top()), player(bottom()));
-      cg.set({ premovable: { enabled: true, showDests: true, castle: true }, movable: { free: false, showDests: true, events: { after: userMove } }, viewOnly: !isPlayer() });
-      ui.reset(new Chess().fen(), list); clock.t0me = m.base; chatLines = m.chat || [];
-      firstDeadline = m.firstLeft != null ? now() + m.firstLeft : 0;
-      if (!ui.chatEl.childElementCount) chatBox(); else drawChat();
-      meta(); sync(); setClocks(m.clocks); controls(); offers(); after();
-      if (over) showEnd(false); else if (!m.moves.length) play('start');
-      if (m.rematch && isPlayer()) go('/play/live/' + m.rematch, true);
-      return;
-    }
+    if (m.now) offset = m.now - Date.now();
+    if (m.t === 'state') held = null;
+    if (held && (m.t === 'move' || m.t === 'end' || m.t === 'pong')) { if (m.t !== 'pong') held.push(m); return; }
+    if (m.showIn > 0) { const q = held = [{ ...m, showIn: 0 }]; return later(() => { if (held !== q) return; held = null; q.forEach(onMsg); }, m.showIn); }
+    if (m.t === 'state') return onState(m);
     if (!G) return;
     if (m.t === 'move') {
-      G.offers = m.offers || G.offers; G.started = m.started;
-      if (m.firstLeft != null) firstDeadline = now() + m.firstLeft;
-      if (m.free) G.free = true;
-      if (m.ply === waitFor) waitFor = 0;
-      if (m.ply === plies()) { /* our own move coming back */ setClocks(m.clocks); controls(); offers(); return; }
-      let mv = null;
-      if (m.free) { mv = freeMove(ch, m.uci.slice(0, -1), ch.turn() === 'w' ? 'b' : 'w'); if (mv) { mv.san = m.san; if (m.fen && ch.fen() !== m.fen) ch.load(m.fen, { skipValidation: true }); } }
-      else { try { mv = ch.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] || 'q' }); } catch (e) {} }
-      if (!mv) return location.reload();
-      lastMv = mv; ui.push(mv.san, ch.fen(), [mv.from, mv.to]); sync(); moveSound(mv); setClocks(m.clocks); controls(); offers();
-      if (isPlayer() && ch.turn() === me && ui.live) cg.playPremove();
-    } else if (m.t === 'offers') { const before = G.offers || {}; G.offers = m.offers; const op = me === 'w' ? 'b' : 'w';
-      if (isPlayer() && ((m.offers.draw === op && before.draw !== op) || (m.offers.takeback === op && before.takeback !== op) || (m.offers.rematch === op && before.rematch !== op))) play('notify');
+      if (m.offers) G.offers = m.offers; G.started = m.started; G.firstLeft = m.firstLeft; if (m.firstLeft != null) firstDeadline = now() + m.firstLeft; if (m.free) G.free = true;
+      const last = ui.list.at(-1);
+      if (m.ply === plies() && last && last.uci === m.uci) { /* our own move, confirmed */ if (pend && pend.ply === m.ply - 1) pend = null; setClocks(m.clocks); controls(); offers(); return; }
+      if (m.ply !== plies() + 1 || pend) return resync();
+      const mv = applyToken(ch, m.uci); if (!mv || mv.fen !== m.fen) return resync();
+      lastMv = mv; ui.push(mv.san, mv.fen, mv.last, mv); sync(); moveSound(mv); setClocks(m.clocks); controls(); offers();
+      if (isPlayer() && !free && ch.turn() === me && ui.live) cg.playPremove();
+    } else if (m.t === 'offers') {
+      const b = G.offers || {}, op = other(me); G.offers = m.offers;
+      if (isPlayer() && ['draw', 'takeback', 'rematch'].some(k => m.offers[k] === op && b[k] !== op)) play('notify');
       controls(); offers(); after();
-    } else if (m.t === 'crowd') { G.here = m.here; G.gone = m.gone; ui.players(player(top()), player(bottom())); meta(); offers(); }
-    else if (m.t === 'chat') { chatLines.push(m.line); drawChat(); if (m.line.by !== me) play('chat'); }
-    else if (m.t === 'chat-slow') { toast('Slow down a little.', 'bad'); }
-    else if (m.t === 'end') { over = true; G.status = 'over'; G.winner = m.winner; G.reason = m.reason; setClocks(m.clocks, false); showEnd(true); }
-    else if (m.t === 'rematch') { if (isPlayer()) { play('start'); go('/play/live/' + m.id); } else ui.after(h('a', { class: 'button', href: '/play/live/' + m.id }, 'Watch the rematch')); }
-    else if (m.t === 'pong') { rtt = Math.min(2000, Date.now() - m.at); if (m.ply != null && m.ply !== plies() && !waitFor) send({ t: 'sync' }); } // out of step: fetch the real game
+    } else if (m.t === 'crowd') { G.here = m.here; G.gone = m.gone; ui.players(player(top()), player(bottom())); meta(); offers(); if (over) after(); }
+    else if (m.t === 'chat') { chatLines.push(m.line); drawChat(); if (m.line.by !== me) play('chat'); else chatSent = ''; }
+    else if (m.t === 'chat-slow') { toast('Slow down a little.', 'bad'); if (chatInput && !chatInput.value) chatInput.value = chatSent; }
+    else if (m.t === 'err') { toast(m.text, 'bad'); after(); }
+    else if (m.t === 'end') { over = true; pend = null; Object.assign(G, { status: 'over', winner: m.winner, reason: m.reason }); setClocks(m.clocks, false); showEnd(true); }
+    else if (m.t === 'rematch') { G.rematch = m.id; if (isPlayer()) { play('start'); go('/play/live/' + m.id); } else after(); }
+    else if (m.t === 'pong') { rtt = Math.min(2000, Date.now() - m.at); if (m.ply != null && m.ply !== plies() && !pend) resync(); }
+  }
+  function onState(m) {
+    const first = !G, wasLive = ui.live, moved = !first && m.moves.length !== plies();
+    G = m; me = m.you === 'w' || m.you === 'b' ? m.you : null; over = m.status === 'over'; if (!m.youFounder) free = false;
+    const r = replay(Chess, m.moves); ch = r.ch; lastMv = r.list.at(-1) || null;
+    ui.orient(bottom()); ui.players(player(top()), player(bottom()));
+    if (first) cg.set({ premovable: { enabled: isPlayer(), showDests: true, castle: true }, movable: { free: false, showDests: true, events: { after: userMove } }, viewOnly: !isPlayer() });
+    ui.reset(START, r.list.map(x => ({ san: x.san, fen: x.fen, last: x.last, by: x.by, uci: x.uci })));
+    clock.t0me = m.base; chatLines = m.chat || []; firstDeadline = m.firstLeft != null ? now() + m.firstLeft : 0; noticeKey = '-';
+    // our move was lost with the connection: play it again, once the position is the one it was meant for
+    const p = pend; pend = null;
+    if (!over && again(p, m) && (p.free || ch.turn() === me)) {
+      const mv = applyToken(ch, p.free ? p.uci + '!' + other(me) : p.uci);
+      if (mv) { lastMv = mv; ui.push(mv.san, mv.fen, mv.last, mv); post(p.uci, p.free, p.tries + 1); }
+    }
+    chatBox(); meta(); sync(); setClocks(m.clocks); controls(); offers(); after();
+    if (over) showEnd(false); else if (first && !m.moves.length) play('start'); else if (moved && !wasLive) sync();
+    if (m.rematch && isPlayer() && !first) go('/play/live/' + m.rematch); // it started while we were reconnecting
   }
   function showEnd(fresh) {
     clock.stop(); cg.set({ movable: { color: undefined, dests: new Map() } }); cg.cancelPremove();
     const [score, line] = resultText(G.winner, G.winner ? G.reason : '');
-    ui.result(G.winner ? score : '', G.winner ? line : 'Game aborted'); controls(); offers(); after(); meta();
+    ui.result(G.winner ? score : '', G.winner ? line : G.reason || 'Game aborted'); controls(); offers(); after(); meta();
     if (fresh) endSound(!isPlayer() ? 'draw' : G.winner === me ? 'win' : G.winner === 'd' || !G.winner ? 'draw' : 'loss');
+    if (G.bot && cx.sock) cx.sock.close(); // bot and clone games are finished for good
   }
-  async function userMove(o, d, meta2) {
-    if (over || !isPlayer() || ch.turn() !== me) return sync();
-    if (free) { // founder: any piece anywhere; the server replays it the same way
-      const mv = freeMove(ch, o + d, me === 'w' ? 'b' : 'w'); if (!mv) return sync();
-      mv.san = o + '-' + d + '!'; lastMv = mv; G.free = true; ui.push(mv.san, ch.fen(), [o, d]);
-      send({ t: 'move', uci: o + d, free: true, ply: plies() - 1, lag: Math.round(rtt / 2) }); expect(plies());
-      if (G.started) { clock.stop(); clock.start('op'); }
-      sync(); moveSound(mv); controls(); offers(); return;
-    }
-    let promo = 'q';
-    if (needsPromo(ch, o, d) && !(meta2 && meta2.premove)) promo = await pickPromotion(cg.state.dom.elements.board, col(me), d, me === 'b');
-    let mv = null; try { mv = ch.move({ from: o, to: d, promotion: promo }); } catch (e) {}
-    if (!mv) return sync();
-    lastMv = mv; ui.push(mv.san, ch.fen(), [mv.from, mv.to]);
-    send({ t: 'move', uci: mv.from + mv.to + (mv.promotion || ''), ply: plies() - 1, lag: Math.round(rtt / 2) }); expect(plies());
-    if (G.started) { clock.stop(); clock.start('op'); }
-    sync(); moveSound(mv); controls();
+  // ---------- our moves ----------
+  function post(uci, isFree, tries = 0) {
+    const p = pend = { uci, free: isFree, ply: plies() - 1, tries };
+    send({ t: 'move', uci, free: isFree || undefined, ply: p.ply, lag: Math.round(rtt / 2) });
+    later(() => { if (pend === p) resync(); }, 2000); later(() => { if (pend === p) cx.sock.reopen(); }, 4000);
   }
-  function connect() {
-    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/live/${encodeURIComponent(id)}/ws`);
-    ws.onopen = () => { retry = 0; ui.notice(''); };
-    ws.onmessage = ev => { try { onMsg(JSON.parse(ev.data)); } catch (e) { console.error(e); } };
-    ws.onclose = () => { if (!alive) return; ui.notice('Reconnecting…', 'warn'); timers.push(setTimeout(connect, [250, 500, 1000, 2000, 4000][Math.min(retry++, 4)])); };
+  async function userMove(o, d, m2) {
+    if (over || !isPlayer()) return sync();
+    for (let i = 0; pend && free && i < 50; i++) await new Promise(r => setTimeout(r, 30)); // quick free moves wait for the one before
+    if (cx.dead) return; if (pend || over) return sync();
+    const myTurn = ch.turn() === me, legal = myTurn && ch.moves({ square: o, verbose: true }).some(x => x.to === d);
+    if (!legal && !free) return sync();
+    let uci = o + d;
+    if (legal && needsPromo(ch, o, d)) { uci += (m2 && m2.premove) ? 'q' : await pickPromotion(cg.state.dom.elements.board, col(me), d, cg.state.orientation === 'black'); if (cx.dead || over || ch.turn() !== me) return sync(); }
+    const mv = applyToken(ch, legal ? uci : uci + '!' + other(me)); // with the switch on, legal moves are still normal moves
+    if (!mv) { if (free) toast('A king can\'t be taken with a free move.', 'bad'); return sync(); }
+    lastMv = mv; if (!legal) G.free = true; ui.push(mv.san, mv.fen, mv.last, mv); post(uci, !legal);
+    if (G.started) { clock.stop(); clock.start(ch.turn() === me ? 'me' : 'op'); }
+    sync(); moveSound(mv); controls(); offers();
   }
   // check the game exists first: a finished game whose room is gone is shown from the archive
   try {
-    const r = await fetch('/api/live/' + encodeURIComponent(id)); if (!alive) return;
+    const r = await fetch(base); if (cx.dead) return;
     if (r.status === 404) { root.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'No such game'), h('p', { class: 'muted' }, 'This game does not exist or was aborted.'), h('a', { class: 'button', href: '/play' }, 'Back to Play'))); return; }
-    const j = await r.json();
-    if (j.archived) { const a = j.archived; return onMsg({ t: 'state', id, you: null, w: a.w, b: a.b, tc: String(a.tc), base: (TCS[a.tc] || {}).base || 60, moves: (a.moves || '').split(' ').filter(Boolean), clocks: { w: 0, b: 0 }, turn: 'w', started: true, status: 'over',
+    const j = await r.json(); if (cx.dead) return;
+    if (src === 'game') { if (j.game) return go('/game/' + id, true); if (j.live && j.live.mine) return go('/play/rated/' + id, true); }
+    if (j.archived) { const a = j.archived; return onState({ t: 'state', id, you: null, w: a.w, b: a.b, tc: String(a.tc), base: (TCS[a.tc] || {}).base || 60, moves: (a.moves || '').split(' ').filter(Boolean), clocks: { w: 0, b: 0 }, started: true, status: 'over', free: /!/.test(a.moves || ''),
       winner: a.result, reason: a.reason, offers: {}, gone: {}, here: { w: false, b: false, spec: 0 }, chat: (() => { try { return JSON.parse(a.chat || '[]'); } catch (e) { return []; } })(), presets: [] }); }
-  } catch (e) { /* offline: the socket will retry */ }
-  // a once-a-second refresh for countdowns, and a ping for lag
-  ticker = setInterval(() => { if (!alive) return clearInterval(ticker); if (G && !over && (!G.started || (G.gone && (G.gone.w || G.gone.b)))) offers(); if (ws && ws.readyState === 1 && ++pings % 3 === 0) send({ t: 'ping', at: Date.now() }); }, 1000);
-  connect();
+  } catch (e) { /* offline: the connection will retry */ }
+  if (cx.dead) return;
+  cx.ticker = setInterval(() => { if (G && !over) offers(); }, 1000); // countdowns
+  cx.sock = gameSocket(base + '/ws', { onMsg, onUp: () => { noticeKey = '-'; ui.notice(''); }, onDown: () => { noticeKey = '-'; ui.notice('Reconnecting…', 'warn'); } });
 }

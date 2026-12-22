@@ -7,11 +7,13 @@ import { S, ccSync } from '../data.js';
 import { START } from '../chesslib.js';
 import { Live } from '../board.js';
 import { Round, confirmBtn, resultText, winnerOf, reasonWord } from '../round.js';
-import { ME, POOL } from '../account.js';
+import { api, ME, POOL } from '../account.js';
 import { Maia } from '../brain/maia.js';
 import { speedCounts, trimForBuild, MIN_GAMES, SPEEDS } from '../brain/persona.js';
 import { loadPersona5 as loadPersona } from '../brain/persona5.js';
 import { ClonePlayer5 } from '../brain/clone5.js';
+import { gameSocket } from '../gamesock.js';
+import { backToGame } from './rated.js';
 
 let game = null;
 const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]);
@@ -76,6 +78,12 @@ function card(P) {
     fw.length ? h('div', { class: 'cc-sec' }, h('span', { class: 'cc-k' }, 'As white'), ...ops(fw, tw)) : null,
     fb.length ? h('div', { class: 'cc-sec' }, h('span', { class: 'cc-k' }, 'As black'), ...ops(fb, tb)) : null);
 }
+
+// the room this game is reported to (see newCast in worker/src/index.js)
+let cast = null, starting = false;
+function openCast(id) { const c = cast = { last: null, sock: null }; c.sock = gameSocket(`/api/live/${id}/ws`, { onMsg: () => {}, onUp: () => { if (c.last) c.sock.send(c.last); } }); }
+function report(g, me) { if (!cast) return; const t = g.clock.t, w = Math.round(1000 * t.me), b = Math.round(1000 * t.op); cast.last = { t: 'cast', moves: g.ch.history({ verbose: true }).map(m => m.from + m.to + (m.promotion || '')), clocks: me === 'w' ? { w, b } : { w: b, b: w } }; cast.sock.send(cast.last); }
+function endCast(winner = null, reason = 'Player left') { if (!cast) return; const c = cast; cast = null; c.sock.send({ t: 'cast-end', winner, reason }, true); setTimeout(() => c.sock.close(), 1500); }
 
 export async function render(root, preset) {
   if (game) game.kill(); if (detach) { detach(); detach = null; }
@@ -187,9 +195,18 @@ export async function render(root, preset) {
     // start on the clock they play now
     if (P.tc && [...tc.options].some(o => o.value === P.tc && !o.disabled)) tc.value = P.tc;
   }
-  go.onclick = () => {
-    if (!P) return; if (game) game.kill();
-    const me = colour === 'r' ? rnd(['w', 'b']) : colour, [T, inc] = tc.value.split('+').map(Number);
+  go.onclick = async () => {
+    if (!P || starting) return; if (game) game.kill(); endCast();
+    const mePick = colour === 'r' ? rnd(['w', 'b']) : colour, [T0, inc0] = tc.value.split('+').map(Number); let castId = null;
+    if (ME.user) { // one game at a time, and others can watch this one
+      starting = true; go.disabled = true;
+      try { castId = (await api('/cast/new', { opp: P.name, colour: mePick, base: T0, inc: inc0 || 0 })).id; }
+      catch (e) { if (e.status === 409) { backToGame(e); return; } } // the server being away doesn't stop a clone game
+      finally { starting = false; go.disabled = !P; }
+      if (vid !== liveView || !P) { if (castId) { openCast(castId); endCast(); } return; }
+      if (castId) openCast(castId);
+    }
+    const me = mePick, T = T0, inc = inc0;
     const pool = POOL[T];
     const myR = ME.user && ME.user.ratings && pool && ME.user.ratings[pool] ? ME.user.ratings[pool].r : P.rating;
     const bot = new ClonePlayer5(P);
@@ -201,10 +218,10 @@ export async function render(root, preset) {
     game = new Live({ cg, clock, fen: START, me, myTime: T, opTime: T, inc: inc || 0, isPast: () => !ui.live,
       pick: async ch => { const r = await bot.pick(ch, { left: clock.left('op'), oppLeft: clock.left('me'), base: T, inc: inc || 0, oppElo: myR }); return r.move; },
       delay: () => bot.last ? bot.last.ms : 300,
-      onMove: g => { const hist = g.ch.history({ verbose: true }), m = hist.at(-1); if (m && hist.length === ui.list.length + 1) ui.push(m.san, g.ch.fen(), [m.from, m.to]); if (!g.over) ui.controls(resign()); },
+      onMove: g => { const hist = g.ch.history({ verbose: true }), m = hist.at(-1); if (m && hist.length === ui.list.length + 1) ui.push(m.san, g.ch.fen(), [m.from, m.to]); report(g, me); if (!g.over) ui.controlsFor(g.log.some(l => l.by === 'me'), () => [resign()]); },
       onEnd: (res, why, g, kind) => {
         const [score, line] = resultText(winnerOf(res, me), res === 'abort' ? '' : reasonWord(kind === 'resign' ? (me === 'w' ? 'White resigned' : 'Black resigned') : why));
-        ui.result(score, line); ui.controls(); side.classList.remove('playing');
+        ui.result(score, line); ui.controls(); side.classList.remove('playing'); report(g, me); endCast(winnerOf(res, me), line.split(' • ')[0]);
         const s = bot.stats; if (res !== 'abort') status.textContent = `${s.book} moves from ${P.name}'s own games, ${s.human} in their style.`;
         const histV = g.ch.history(), meN = meP().name;
         ui.after(res !== 'abort' && histV.length > 1 ? h('button', { class: 'button review-btn', onclick: () => import('./review.js').then(m => m.openReview({ white: { name: me === 'w' ? meN : cloneP.name }, black: { name: me === 'w' ? cloneP.name : meN },
@@ -232,4 +249,4 @@ export async function render(root, preset) {
   }
 }
 // leaving the page stops a game in progress; a build keeps going (it is in its own worker) and is shown again on return
-export function cleanup() { if (game) game.kill(); if (detach) { detach(); detach = null; } }
+export function cleanup() { if (game) game.kill(); endCast(); liveView++; if (detach) { detach(); detach = null; } }

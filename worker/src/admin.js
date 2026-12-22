@@ -200,7 +200,7 @@ export async function gameFull(req, env, id) {
   await requireMod(req, env);
   const g = await env.DB.prepare('SELECT g.*, u.name FROM games g JOIN users u ON u.id = g.user_id WHERE g.id = ?').bind(id).first();
   if (g) return json({ game: g });
-  const r = await env.GAME.get(env.GAME.idFromName(id)).fetch('https://game/state');
+  const r = await env.GAME.get(env.GAME.idFromName(id)).fetch('https://game/state?full=1');
   return r.ok ? json({ live: await r.json() }) : bad('No such game', 404);
 }
 // ---- flairs: upload, list, remove; served publicly at /api/flair/<id> ----

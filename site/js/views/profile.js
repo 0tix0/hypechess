@@ -15,7 +15,7 @@ function accountBox() {
   const oldPw = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', placeholder: 'Current password' });
   const newPw = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', placeholder: 'New password (8+)' });
   return h('div', { class: 'box' }, h('h2', null, 'Account'),
-    F.ratings && h('div', { class: 'kpis' }, ...['hyper', 'bullet'].map(p => { const r = u.ratings[p]; return h('a', { class: 'kpi', href: '/members/' + encodeURIComponent(u.name) }, h('strong', null, ratingText(r)), h('span', null, POOL_NAME[p]), h('em', null, `${r.games} rated games`)); })),
+    F.ratings && h('div', { class: 'kpis' }, ...['hyper', 'bullet'].map(p => { const r = u.ratings[p]; return h('a', { class: 'kpi', href: '/member/' + encodeURIComponent(u.name) }, h('strong', null, ratingText(r)), h('span', null, POOL_NAME[p]), h('em', null, `${r.games} rated games`)); })),
     u.marked ? h('p', { class: 'alert' }, 'Your account is marked for breaking fair-play rules. Your games are unrated.') : null,
     h('p', { class: 'muted small' }, `Signed in as ${u.name}${u.role !== 'user' ? ' · ' + u.role : ''}`),
     h('div', { class: 'row' }, u.lichess || !F.lichessLogin ? null : h('a', { class: 'button button-empty', href: '/api/auth/lichess' }, 'Link Lichess'),
