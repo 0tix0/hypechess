@@ -252,8 +252,9 @@ export async function render(root, preset) {
       name = nm; counts = meta; const want = prefs.get('cloneSpeed', null);
       cls = want && counts[want] && counts[want].n >= MIN_GAMES ? want : SPEEDS.filter(s => counts[s].n >= MIN_GAMES).sort((a, b) => counts[b].n - counts[a].n)[0];
       const p = cls && await loadPersona(name, cls);
-      if (p) { setSpeeds(); setClocks(); show(p); }
+      if (p) { setSpeeds(); setClocks(); return show(p); }
     }
+    if (preset && vid === liveView) return start(nm); // they asked for this player by name: don't make them press Clone twice
   }
 }
 // leaving the page stops a game in progress; a build keeps going (it is in its own worker) and is shown again on return
