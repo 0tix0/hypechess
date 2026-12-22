@@ -46,9 +46,9 @@ async function pickPuzzle(I, target, { seen, theme = null, spots = null } = {}) 
   return null;
 }
 
-// your weak spots, from analysed chess.com games: themes behind your blunders and the openings you lose in
+// your weak spots, from analysed games: themes behind your blunders and the openings you lose in
 async function weakSpots(I) {
-  const key = 'pzprof:' + (S.user || ''), cached = prefs.get(key, null);
+  const key = 'pzprof:' + S.site + ':' + (S.user || ''), cached = prefs.get(key, null);
   if (cached && Date.now() - cached.at < 864e5) return cached;
   const out = { themes: [], openings: [], at: Date.now() };
   if (!S.user || !S.games || !S.games.length) return out;
@@ -79,7 +79,7 @@ async function loadState(force) {
 class PuzzleBoard {
   constructor(el) { this.cg = makeBoard(el, { movable: { free: false, showDests: true, events: { after: (o, d) => this.user(o, d) } }, premovable: { enabled: false }, drawable: { enabled: true } }); }
   load(p, opts) {
-    clearTimeout(this.t); this.p = p; this.o = opts; this.ch = new Chess(p.fen); this.step = 0; this.done = false; this.hints = 0; this.line = []; this.last = undefined;
+    clearTimeout(this.t); if (this.gone) return; this.p = p; this.o = opts; this.ch = new Chess(p.fen); this.step = 0; this.done = false; this.hints = 0; this.line = []; this.last = undefined;
     this.side = this.ch.turn() === 'w' ? 'b' : 'w';
     this.cg.set({ fen: p.fen, orientation: col(this.side), lastMove: undefined, check: false, turnColor: col(this.ch.turn()), movable: { color: undefined, dests: new Map() }, drawable: { autoShapes: [] } });
     this.t = setTimeout(() => { this.reply(); this.start = performance.now(); }, opts.firstMs ?? 420);
@@ -134,6 +134,7 @@ class PuzzleBoard {
     run();
   }
   stop() { clearTimeout(this.t); this.done = true; }
+  leave() { this.stop(); this.gone = true; } // the page is closed: nothing may move or sound any more
 }
 
 let ACTIVE = []; // timers and listeners to clear when leaving
@@ -165,7 +166,7 @@ export async function render(root, mode = 'rated') {
 function frame(root, side) {
   const boardEl = h('div', { class: 'cg-board-el' });
   root.replaceChildren(h('div', { class: 'play-grid puzzles' }, h('div', { class: 'board-col' }, h('div', { class: 'board-wrap' }, boardEl)), side));
-  const pb = new PuzzleBoard(boardEl); boardEl.parentNode.after(flipBtn(pb.cg)); return pb;
+  const pb = new PuzzleBoard(boardEl); boardEl.parentNode.after(flipBtn(pb.cg)); ACTIVE.push(() => pb.leave()); return pb;
 }
 
 async function rated(root, I, st) {
@@ -187,7 +188,7 @@ async function rated(root, I, st) {
   const picked = h('p', { class: 'small' });
   const drawPicked = () => picked.replaceChildren(focus !== 'you' ? '' : spots.themes.length || spots.openings.length
     ? h('span', null, h('span', { class: 'muted' }, 'Your weak spots: '), [...spots.themes.map(NICE), ...spots.openings.map(o => o.replace(/_/g, ' '))].join(' · '))
-    : h('span', { class: 'muted' }, 'Add your chess.com name in ', h('a', { href: '/settings/profile' }, 'Settings'), ' and analyse some games: puzzles will then aim at your mistakes.'));
+    : h('span', { class: 'muted' }, 'Load your games in ', h('a', { href: '/analysis' }, 'Analysis'), ' and analyse some: puzzles will then aim at your mistakes.'));
   drawPicked();
   const auto = h('label', { class: 'chk muted small' }, h('input', { type: 'checkbox', checked: autoNext, onchange: e => { autoNext = e.target.checked; prefs.set('pzAuto', autoNext); } }), ' Next puzzle automatically after a solve');
   const side = h('div', { class: 'box side pz-side' },
@@ -199,14 +200,15 @@ async function rated(root, I, st) {
   const board = frame(root, side);
 
   async function report(win) {
+    const cur0 = cur; // the player may already be on the next puzzle when the answer arrives
     st.ids.add(cur.id); prefs.set('pzSeen', [...st.ids].slice(-3000));
     try {
       const r = await api('/puzzle/result', { id: cur.id, rating: cur.rating, win, line: win ? board.line : [] });
       if (!r.repeat) {
-        Object.assign(me, { r: r.r, rd: r.rd, vol: r.vol ?? me.vol, n: (me.n || 0) + 1 }); rating.textContent = r.r;
+        Object.assign(me, { r: r.r, rd: r.rd, vol: r.vol ?? me.vol, n: (me.n || 0) + 1, wins: (me.wins || 0) + (win ? 1 : 0) }); rating.textContent = r.r;
         delta.textContent = (r.delta >= 0 ? '+' : '') + r.delta; delta.className = 'pz-delta ' + (r.delta >= 0 ? 'good' : 'bad');
         st.history.push([Date.now(), r.r, win ? 1 : 0]); sparkBox.replaceChildren(spark(st.history)); drawLevels();
-        for (const t of cur.themes) { const o = st.themes[t] || (st.themes[t] = [0, 0]); o[0]++; if (win) o[1]++; }
+        for (const t of cur0.themes) { const o = st.themes[t] || (st.themes[t] = [0, 0]); o[0]++; if (win) o[1]++; }
       }
     } catch (e) { toast(e.message, 'bad'); }
   }
@@ -223,10 +225,10 @@ async function rated(root, I, st) {
     status.className = 'fb'; info.replaceChildren(); delta.textContent = '';
     board.load(p, {
       onStatus: (t, c) => { status.className = 'fb ' + c; status.textContent = t; },
-      onWrong: async () => { status.className = 'fb bad'; status.textContent = "That's not the move! Try something else."; if (!failed) { failed = true; await report(false); addStrip(false, cur); } },
+      onWrong: async () => { status.className = 'fb bad'; status.textContent = "That's not the move! Try something else."; if (!failed) { failed = true; report(false); addStrip(false, cur); } },
       onSolved: async secs => {
         status.className = 'fb ' + (failed ? '' : 'good'); status.textContent = failed ? 'Puzzle complete!' : `Success! ${secs.toFixed(1)}s`;
-        if (!failed) { await report(true); addStrip(true, cur); }
+        if (!failed) { report(true); addStrip(true, cur); }
         showInfo(); ctl.replaceChildren(btn('Continue training', next, 'button'), btn('Retry', () => play1(cur, true)));
         if (autoNext && !failed) { const t = setTimeout(() => { if (cur === p) next(); }, 1100); ACTIVE.push(() => clearTimeout(t)); }
       },
@@ -234,7 +236,7 @@ async function rated(root, I, st) {
     status.textContent = `Your turn — find the best move for ${board.side === 'w' ? 'white' : 'black'}.`;
     ctl.replaceChildren(btn('Hint', () => { if (!failed) { failed = true; report(false); addStrip(false, cur); } board.hint(); status.className = 'fb'; status.textContent = board.hints === 1 ? 'Move this piece. (Counts as a miss.)' : 'Play the arrow.'; }),
       btn('Solution', () => { if (!failed) { failed = true; report(false); addStrip(false, cur); } status.className = 'fb'; status.textContent = 'Solution:'; board.reveal(() => { showInfo(); ctl.replaceChildren(btn('Continue training', next, 'button'), btn('Retry', () => play1(cur, true))); }); }),
-      btn('Skip', () => { if (!failed) { report(false); addStrip(false, cur); } next(); }));
+      btn('Skip (a miss)', () => { if (!failed) { report(false); addStrip(false, cur); } next(); }));
   }
   function replay(p) { play1(p, true); }
   async function next() {
@@ -250,16 +252,17 @@ async function rated(root, I, st) {
 // ---------- Storm: 3 minutes, rising difficulty, a wrong move costs 10 seconds ----------
 async function storm(root, I, st) {
   const LEN = 180, best = st.best.storm || 0;
+  const bestEl = h('span', null, `solved · best ${best}`);
   const clock = h('div', { class: 'pz-timer' }, '3:00'), score = h('strong', null, '0'), combo = h('span', { class: 'muted small' });
   const status = h('p', { class: 'fb' }), ctl = h('div', { class: 'row pz-ctl' }), strip = h('div', { class: 'pz-session' });
   const side = h('div', { class: 'box side pz-side' }, h('h2', null, 'Puzzle Storm'),
     h('p', { class: 'muted small' }, 'Three minutes. Puzzles get harder as you go. A wrong move costs 10 seconds; every 5 in a row gives 3 back.'),
-    h('div', { class: 'pz-storm' }, clock, h('div', { class: 'pz-rating' }, score, h('span', null, `solved · best ${best}`)), combo), status, ctl, strip);
+    h('div', { class: 'pz-storm' }, clock, h('div', { class: 'pz-rating' }, score, bestEl), combo), status, ctl, strip);
   const board = frame(root, side);
   let left = LEN, end = 0, raf = 0, n = 0, run = 0, mistakes = 0, top = 0, target = 700, running = false;
   const seen = new Set(st.ids);
   const tick = () => { const t = Math.max(0, (end - performance.now()) / 1000); clock.textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`; clock.classList.toggle('low', t < 20); if (t <= 0) return over(); raf = requestAnimationFrame(tick); };
-  ACTIVE.push(() => cancelAnimationFrame(raf));
+  ACTIVE.push(() => { running = false; cancelAnimationFrame(raf); });
   async function nextP() {
     const p = await pickPuzzle(I, target, { seen }); if (!p || !running) return; seen.add(p.id);
     board.load(p, { strict: true, firstMs: 150, replyMs: 120,
@@ -271,10 +274,11 @@ async function storm(root, I, st) {
     });
   }
   function begin() { running = true; n = 0; run = 0; mistakes = 0; top = 0; target = 700; strip.replaceChildren(); score.textContent = '0'; status.textContent = ''; end = performance.now() + LEN * 1000; ctl.replaceChildren(); tick(); nextP(); }
+  let bestN = best;
   async function over() {
-    if (!running) return; running = false; board.stop(); cancelAnimationFrame(raf); clock.textContent = '0:00';
+    if (!running) return; running = false; const rec = n > bestN; bestN = Math.max(bestN, n); bestEl.textContent = `solved · best ${bestN}`; board.stop(); cancelAnimationFrame(raf); clock.textContent = '0:00';
     let b = best; try { b = (await api('/puzzle/run', { mode: 'storm', score: n })).best; st.best.storm = b; } catch (e) {}
-    status.className = 'fb good'; status.textContent = `${n} solved · ${mistakes} mistake${mistakes === 1 ? '' : 's'}${top ? ` · hardest ${top}` : ''}${n >= b && n ? ' · new best!' : ''}`;
+    status.className = 'fb good'; status.textContent = `${n} solved · ${mistakes} mistake${mistakes === 1 ? '' : 's'}${top ? ` · hardest ${top}` : ''}${rec ? ' · new best!' : ''}`;
     ctl.replaceChildren(h('button', { class: 'button', onclick: begin }, 'Play again'));
   }
   status.textContent = 'Ready when you are.';
@@ -283,11 +287,11 @@ async function storm(root, I, st) {
 
 // ---------- Streak: no clock, rising difficulty, one mistake ends it (one skip allowed) ----------
 async function streak(root, I, st) {
-  const best = st.best.streak || 0;
+  const best = st.best.streak || 0, bestEl = h('span', null, `in a row · best ${best}`); let bestN = best;
   const score = h('strong', null, '0'), status = h('p', { class: 'fb' }), ctl = h('div', { class: 'row pz-ctl' }), strip = h('div', { class: 'pz-session' });
   const side = h('div', { class: 'box side pz-side' }, h('h2', null, 'Puzzle Streak'),
     h('p', { class: 'muted small' }, 'No clock. Each puzzle is a little harder. One wrong move ends the streak. You can skip once.'),
-    h('div', { class: 'pz-rating' }, score, h('span', null, `in a row · best ${best}`)), status, ctl, strip);
+    h('div', { class: 'pz-rating' }, score, bestEl), status, ctl, strip);
   const board = frame(root, side);
   let n = 0, target = 900, skip = true, live = false; const seen = new Set(st.ids);
   async function nextP() {
@@ -301,9 +305,9 @@ async function streak(root, I, st) {
     });
   }
   async function over(p) {
-    live = false; strip.append(h('i', { class: 'pz-dot bad', title: p.rating }));
+    live = false; const rec = n > bestN; bestN = Math.max(bestN, n); bestEl.textContent = `in a row · best ${bestN}`; strip.append(h('i', { class: 'pz-dot bad', title: p.rating }));
     let b = best; try { b = (await api('/puzzle/run', { mode: 'streak', score: n })).best; st.best.streak = b; } catch (e) {}
-    status.className = 'fb bad'; status.textContent = `Streak over at ${n}.${n >= b && n ? ' New best!' : ''}`;
+    status.className = 'fb bad'; status.textContent = `Streak over at ${n}.${rec ? ' New best!' : ''}`;
     ctl.replaceChildren(h('button', { class: 'button', onclick: begin }, 'Start again'), h('button', { class: 'button button-empty', onclick: () => board.reveal() }, 'Show the solution'));
   }
   function begin() { live = true; n = 0; target = 900; skip = true; score.textContent = '0'; strip.replaceChildren(); nextP(); }

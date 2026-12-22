@@ -20,7 +20,7 @@ export async function render(root) {
   root.replaceChildren(h('div', { class: 'box about' },
     h('h1', null, 'About ' + CFG.v.look.siteName),
     ...(extra ? extra.split(/\n{2,}/).map(t => h('p', null, t)) : []),
-    h('p', null, 'Hypechess is a free fast-chess site: play bullet against human-like bots, clone any chess.com player, and analyse your own games.'),
+    h('p', null, 'Hypechess is a free fast-chess site: play bullet against human-like bots, clone any chess.com or Lichess player, and analyse your own games.'),
     h('p', null, 'Made by ', h('b', null, 'Tix'), '. Discord: ', h('b', null, '@benthecreatord'), '.'),
     h('h2', null, 'How the analysis works'),
     h('ul', null,

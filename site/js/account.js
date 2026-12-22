@@ -14,7 +14,8 @@ export async function api(path, data, method) {
 export function setHint(on) { try { localStorage.setItem('hc:in', on ? '1' : '0'); } catch (e) { /* storage blocked */ } document.documentElement.classList.toggle('signed-in', !!on); }
 bus.on('me', u => setHint(!!u));
 export function loadMe() {
-  return ME.ready = api('/me').then(j => { ME.user = j.user; ME.site = j.site || {}; ME.banned = j.banned || null; bus.emit('me', ME.user); return ME.user; }).catch(() => { ME.user = null; ME.offline = true; return null; });
+  const ask = () => api('/me');
+  return ME.ready = ask().catch(e => e.status && e.status < 500 ? Promise.reject(e) : new Promise(r => setTimeout(r, 1200)).then(ask)).then(j => { ME.offline = false; ME.user = j.user; ME.site = j.site || {}; ME.banned = j.banned || null; bus.emit('me', ME.user); return ME.user; }).catch(() => { ME.user = null; ME.offline = true; return null; });
 }
 let argon = null;
 async function clientHash(password, salt) {

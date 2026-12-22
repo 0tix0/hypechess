@@ -8,9 +8,10 @@ import { makeBoard, col } from '../board.js';
 import { Chess, dests } from '../chesslib.js';
 import { moveSound, play } from '../sound.js';
 import { getIndex, shard, unpack } from './puzzles.js';
+import { markActivity } from '../streak.js';
 
-let alive = false, raf = 0, timers = [];
-export function cleanup() { alive = false; cancelAnimationFrame(raf); timers.forEach(clearTimeout); timers = []; }
+let stopRun = null, raf = 0, timers = [];
+export function cleanup() { if (stopRun) stopRun(); stopRun = null; cancelAnimationFrame(raf); timers.forEach(clearTimeout); timers = []; }
 const later = (f, ms) => timers.push(setTimeout(f, ms));
 const QUICK = new Set(['oneMove', 'mateIn1', 'hangingPiece', 'mateIn2', 'short']);
 const FAST = 600, OK = 1400; // reaction bands (ms): fast / fine / slow
@@ -30,7 +31,7 @@ function tier(t) {
 }
 
 export async function render(root) {
-  cleanup(); alive = true;
+  cleanup();
   let LEN = prefs.get('spLen', 60);
   const boardEl = h('div', { class: 'cg-board-el' });
   const clockEl = h('div', { class: 'sp-clock' }, '1:00'), scoreEl = h('b', null, '0');
@@ -40,6 +41,7 @@ export async function render(root) {
   root.replaceChildren(h('div', { class: 'sp' }, h('div', { class: 'sp-board' }, h('div', { class: 'board-wrap' }, boardEl), dots), side));
   const cg = makeBoard(boardEl, { animation: { enabled: true, duration: 60 }, movable: { free: false, showDests: true, events: { after: user } }, premovable: { enabled: true, showDests: true, castle: true } });
 
+  let dead = false; stopRun = () => { dead = true; running = false; };
   let running = false, end = 0, score = 0, combo = 0, n = 0, wrong = 0, pres = 0, times = [], cur = null, step = 0, ch = null, me = 'w', t0 = 0, queue = [], bonus = 0;
   async function next() {
     const t = Math.min(5, Math.floor(score / 12));
@@ -48,7 +50,8 @@ export async function render(root) {
     return queue.shift();
   }
   async function load() {
-    if (!running) return; cur = await next(); if (!cur || !running) return;
+    if (!running) return; const r = run; const p = await next().catch(() => null); if (!running || r !== run) return;
+    if (!p) { end = performance.now(); flash.textContent = 'Could not load positions'; return; } cur = p;
     ch = new Chess(cur.fen); me = ch.turn() === 'w' ? 'b' : 'w'; step = 0;
     cg.set({ orientation: col(me), fen: cur.fen, lastMove: undefined, check: false, turnColor: col(ch.turn()), movable: { color: col(me), dests: new Map() }, drawable: { autoShapes: [] } });
     later(opp, 120); // their move lands, then the clock on your reply starts
@@ -98,7 +101,10 @@ export async function render(root) {
     if (left <= 0) return finish();
     raf = requestAnimationFrame(tick);
   }
-  function begin() {
+  let run = 0;
+  async function begin() {
+    timers.forEach(clearTimeout); timers = []; run++;
+    pane.replaceChildren(h('p', { class: 'muted small' }, 'Get ready…')); try { await tier(0); } catch (e) {} if (dead) return; // the clock never runs while positions load
     running = true; score = 0; combo = 0; n = 0; wrong = 0; pres = 0; times = []; bonus = 0; queue = [];
     dots.replaceChildren(); scoreEl.textContent = '0'; comboBar.style.width = '0%'; flash.textContent = ''; stats();
     pane.replaceChildren(h('button', { class: 'button button-empty small sp-stop', onclick: () => { end = performance.now(); } }, 'Stop'));
@@ -107,7 +113,7 @@ export async function render(root) {
   async function finish() {
     running = false; cancelAnimationFrame(raf); cg.set({ movable: { color: undefined, dests: new Map() } }); cg.cancelPremove();
     const real = times.filter(x => x > 0), avg = real.length ? real.reduce((a, b) => a + b, 0) / real.length : null, fastest = real.length ? Math.min(...real) : null;
-    const hist = await kv.get('sp:hist', []); hist.push({ at: Date.now(), len: LEN, score, avg, pres: n ? pres / n : 0, wrong }); await kv.set('sp:hist', hist.slice(-50));
+    const hist = await kv.get('sp:hist', []); hist.push({ at: Date.now(), len: LEN, score, avg, pres: n ? pres / n : 0, wrong }); await kv.set('sp:hist', hist.slice(-50)); markActivity('bullet').catch(() => {});
     const key = 'sp:best:' + LEN, b = await kv.get(key, 0), rec = score > b; if (rec) await kv.set(key, score);
     play(rec ? 'win' : 'draw');
     pane.replaceChildren(h('div', { class: 'sp-end' },

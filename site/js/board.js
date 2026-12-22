@@ -96,11 +96,12 @@ export class Live {
   async userMove(o, d, meta) {
     if (this.over || this.ch.turn() !== this.me) return;
     let promo = 'q';
-    if (needsPromo(this.ch, o, d) && !(meta && meta.premove)) { promo = await pickPromotion(this.cg.state.dom.elements.board, col(this.me), d, this.me === 'b'); if (this.over) return; }
+    if (needsPromo(this.ch, o, d) && !(meta && meta.premove)) { promo = await pickPromotion(this.cg.state.dom.elements.board, col(this.me), d, this.cg.state.orientation === 'black'); if (this.over || this.ch.turn() !== this.me) return; }
     let mv = null; try { mv = this.ch.move({ from: o, to: d, promotion: promo }); } catch (e) {}
     if (!mv) { this.sync(); return; }
     const pre = !!(meta && meta.premove);
-    this.clock.stop(); if (pre) this.clock.charge('me', 0.02); // premoves cost 0.02s (Lichess charges ~0)
+    this.clock.stop(); if (this.clock.t.me <= 0) { this.ch.undo(); return this.flag('me'); }
+    if (pre) this.clock.charge('me', 0.02); // premoves cost 0.02s (Lichess charges ~0)
     if (this.inc) this.clock.charge('me', -this.inc);
     this.moves++; this.log.push({ san: mv.san, by: 'me', pre, left: this.clock.t.me });
     this.sync(mv); moveSound(mv); this.onMove && this.onMove(this);
@@ -114,7 +115,7 @@ export class Live {
     const t0 = now(); let mv = await this.pick(this.ch);
     const wait = this.delay(this.ch) - (now() - t0); if (wait > 0) await sleep(wait);
     if (this.over || g !== GEN) return;
-    this.clock.stop(); if (this.clock.t.op <= 0) return;
+    this.clock.stop(); if (this.clock.t.op <= 0) return this.flag('op'); // (in a hidden tab the clock's own timer is asleep)
     if (this.inc) this.clock.charge('op', -this.inc);
     let m = null; try { m = mv && this.ch.move(mv); } catch (e) {}
     if (!m) m = this.ch.move(rnd(this.ch.moves({ verbose: true })));

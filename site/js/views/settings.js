@@ -118,7 +118,7 @@ function account(panel) {
       h('button', { class: 'button button-empty', onclick: async () => { await logout(true); go('/'); toast('Signed out everywhere', 'ok'); } }, 'Sign out on all devices')),
     h('h3', null, 'Your data'), h('p', { class: 'set-help' }, 'Download everything Hypechess stores about you.'),
     h('div', { class: 'set-actions' }, h('a', { class: 'button button-empty', href: '/api/account/export' }, 'Download my data')),
-    h('h3', { class: 'danger' }, 'Delete account'), h('p', { class: 'set-help' }, 'Removes your account, games and picture for good. This cannot be undone.'),
+    h('h3', { class: 'danger' }, 'Delete account'), h('p', { class: 'set-help' }, 'Removes your account, bot games, puzzles and picture for good. Games against other people stay, without your name. This cannot be undone.'),
     h('div', { class: 'set-actions' }, h('button', { class: 'button button-red', onclick: async () => {
       const c = prompt(`Delete your account for good? Type ${u.name} to confirm.`); if (!c) return;
       try { await api('/account/delete', { confirm: c }); ME.user = null; go('/'); toast('Account deleted', 'ok'); } catch (e) { toast(e.message, 'bad'); } } }, 'Delete my account'))));

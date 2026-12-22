@@ -14,8 +14,8 @@ import { TCS, tcOf } from '../shared/config.js';
 import { review, KINDS, ORDER, coach, scoreText, whiteEp, ep, perfFromAcc, evalPos } from '../review/core.js';
 import { icon } from '../round.js';
 
-let alive = false, onKey = null;
-export function cleanup() { alive = false; if (onKey) removeEventListener('keydown', onKey); onKey = null; Eng.stop(); }
+let cur = null, onKey = null;
+export function cleanup() { if (cur) cur.on = false; cur = null; if (onKey) removeEventListener('keydown', onKey); onKey = null; Eng.stop(); }
 
 // a finished game from any source → one shape
 async function loadGame(src, id) {
@@ -58,10 +58,10 @@ const boardBadge = kind => { const K = KINDS[kind]; // drawn by chessground on t
   return { html: `<g transform="translate(74 4)"><circle cx="13" cy="13" r="13" fill="${K.c}" stroke="rgba(0,0,0,.35)" stroke-width="1.5"/><text x="13" y="${K.sym.length > 1 ? 18 : 18.5}" text-anchor="middle" font-family="Noto Sans, Arial, sans-serif" font-weight="800" font-size="${K.sym.length > 1 ? 14 : 16}" fill="#fff">${K.sym.replace('<', '&lt;')}</text></g>` }; };
 
 export async function render(root, src, id) {
-  cleanup(); alive = true;
+  cleanup(); const me = cur = { on: true }; // this page only: a review left behind can't draw or run on
   root.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Loading game…')));
   let G; try { G = await loadGame(src, id); } catch (e) { root.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Game not found'), h('p', { class: 'muted' }, e.message), h('a', { class: 'button', href: '/analysis' }, 'Analysis'))); return; }
-  if (!alive) return;
+  if (!me.on) return;
   document.title = `Game Review · ${G.white.name} vs ${G.black.name} · Hypechess`;
   const T = G.tc ? (TCS[G.tc] || tcOf(String(G.tc).split('+')[0])) : null;
 
@@ -226,14 +226,14 @@ export async function render(root, src, id) {
   // ---------- run the engine ----------
   const pf = progress.querySelector('.rv-prog-f'), pt = progress.querySelector('span');
   Eng.init();
-  R = await review({ key: G.key, moves: G.moves, startFen: G.startFen }, { stop: () => !alive, onProgress: (f) => { pf.style.width = (100 * f).toFixed(1) + '%'; pt.textContent = `Analysing… ${Math.round(100 * f)}%`; } });
-  if (!alive || !R) return;
+  R = await review({ key: G.key, moves: G.moves, startFen: G.startFen }, { stop: () => !me.on, onProgress: (f) => { pf.style.width = (100 * f).toFixed(1) + '%'; pt.textContent = `Analysing… ${Math.round(100 * f)}%`; } });
+  if (!me.on || !R) return;
   progress.remove(); drawSummary(); drawGraph(); goto(N, false);
 }
 
 // ---------- paste a PGN ----------
 export async function importPage(root) {
-  cleanup(); alive = true;
+  cleanup();
   const { parsePgn } = await import('../review/core.js');
   const ta = h('textarea', { class: 'input pgn-in', placeholder: '[Event "Live Chess"]\n[White "…"]\n[Black "…"]\n\n1. e4 e5 2. Nf3 Nc6 …', spellcheck: 'false', 'aria-label': 'PGN' });
   const err = h('p', { class: 'bad small' });

@@ -3,7 +3,8 @@ import { flairSrc } from './config.js';
 // Sections: Play (home) · Train · Analysis · Players · Profile, plus About and Settings.
 import { initTexts, editButton } from './textedit.js';
 import { h, $, prefs, toast, bus, go } from './util.js';
-import { S, loadUser, setTc, tcLabel, setUser } from './data.js';
+import { S, loadUser, setTc, tcLabel, setUser, playerId, isLi, nameOf } from './data.js';
+const idOf = u => (u.site === 'lc' ? 'li:' : '') + u.user;
 import { Eng } from './engine.js';
 import { tabs } from './views/nav.js';
 import { CFG, ready as cfgReady } from './config.js';
@@ -12,7 +13,9 @@ import { F, isHidden } from './features.js';
 import { fixPiece, fixBoard } from './themes.js';
 import { startLobby, challengeButton } from './lobbysock.js';
 
-const v = (file, fn = 'render') => () => import(`./views/${file}.js`).then(m => m[fn]);
+const USED = new Set(); // only pages that were opened need cleaning up (this used to download every page on the first visit)
+const load = file => { USED.add(file); return import(`./views/${file}.js`); };
+const v = (file, fn = 'render') => () => load(file).then(m => m[fn]);
 // each route: [section, loader, ...fixed args]; the router wraps section pages with their tabs
 const ROUTES = {
   '': ['play', v('lobby')],
@@ -22,26 +25,26 @@ const ROUTES = {
   'play/watch': ['play', v('live', 'watch')],
   'clone': ['clone', v('clone')],
   'puzzles': ['puzzles', v('puzzles')],
-  'puzzles/storm': ['puzzles', () => import('./views/puzzles.js').then(m => root => m.render(root, 'storm'))],
-  'puzzles/streak': ['puzzles', () => import('./views/puzzles.js').then(m => root => m.render(root, 'streak'))],
+  'puzzles/storm': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'storm'))],
+  'puzzles/streak': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'streak'))],
   'bullet': ['bullet', v('bullet')],
-  'puzzles/themes': ['puzzles', () => import('./views/puzzles.js').then(m => root => m.render(root, 'themes'))],
+  'puzzles/themes': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'themes'))],
   'play/rated': ['play', v('rated')],
-  'play/replay': ['play', () => import('./views/convert.js').then(m => root => m.render(root, 'replay'))],
+  'play/replay': ['play', () => load('convert').then(m => root => m.render(root, 'replay'))],
   'train': ['train', v('daily')],
   'train/daily': ['train', v('daily')],
-  'train/fix': ['train', () => import('./views/drills.js').then(m => root => m.render(root, 'fix')), true],
-  'train/recap': ['train', () => import('./views/drills.js').then(m => root => m.render(root, 'recap')), true],
-  'train/won': ['train', () => import('./views/convert.js').then(m => root => m.render(root, 'won')), true],
-  'train/mates': ['train', () => import('./views/convert.js').then(m => root => m.render(root, 'mates')), true],
-  'train/speedrun': ['train', () => import('./views/openings.js').then(m => root => m.render(root, 'drill')), true],
+  'train/fix': ['train', () => load('drills').then(m => root => m.render(root, 'fix')), true],
+  'train/recap': ['train', () => load('drills').then(m => root => m.render(root, 'recap')), true],
+  'train/won': ['train', () => load('convert').then(m => root => m.render(root, 'won')), true],
+  'train/mates': ['train', () => load('convert').then(m => root => m.render(root, 'mates')), true],
+  'train/speedrun': ['train', () => load('openings').then(m => root => m.render(root, 'drill')), true],
   'analysis': ['analysis', v('home'), true],
   'analysis/games': ['analysis', v('games'), true],
-  'analysis/review': ['analysis', () => import('./views/review.js').then(m => (root, id) => m.render(root, 'cc', id)), true],
+  'analysis/review': ['analysis', () => load('review').then(m => (root, id) => m.render(root, 'cc', id)), true],
   'analysis/import': ['analysis', v('review', 'importPage')],
   'review': ['analysis', v('review')],
   'analysis/insights': ['analysis', v('dash'), true],
-  'analysis/openings': ['analysis', () => import('./views/openings.js').then(m => root => m.render(root, 'tree')), true],
+  'analysis/openings': ['analysis', () => load('openings').then(m => root => m.render(root, 'tree')), true],
   'players': [null, v('players')],
   'profile': [null, () => Promise.resolve(() => go(ME.user ? '/member/' + encodeURIComponent(ME.user.name) : '/login', true))],
   'settings': [null, v('settings')],
@@ -49,7 +52,7 @@ const ROUTES = {
   'playbook': [null, v('playbook')],
   'about': [null, v('about')],
   'login': [null, v('login')],
-  'signup': [null, () => import('./views/login.js').then(m => root => m.render(root, 'up'))],
+  'signup': [null, () => load('login').then(m => root => m.render(root, 'up'))],
   'member': [null, v('user')],
   'forgot': [null, v('reset', 'forgot')],
   'reset': [null, v('reset')],
@@ -65,14 +68,15 @@ function header() {
   tc.value = S.tc; tc.onchange = () => { setTc(tc.value); route(); };
   // type any chess.com username from any page to analyse it
   const dl = h('datalist', { id: 'recent-players' });
-  const who = h('input', { class: 'input who-box', list: 'recent-players', placeholder: 'chess.com username', 'aria-label': 'Analyse a chess.com player', autocomplete: 'off', spellcheck: 'false' });
-  const fill = () => { who.value = S.user && S.site === 'cc' ? S.user : S.user ? S.user + ' (imported)' : ''; dl.replaceChildren(...prefs.get('recent', []).filter(u => u.site === 'cc').map(u => h('option', { value: u.user }))); };
+  const who = h('input', { class: 'input who-box', list: 'recent-players', placeholder: 'chess.com name or li:name', 'aria-label': 'Analyse a player: a chess.com name, or li:name for Lichess', autocomplete: 'off', spellcheck: 'false' });
+  const fill = () => { who.value = S.user && S.site !== 'li' ? idOf(S) : S.user ? S.user + ' (imported)' : ''; dl.replaceChildren(...prefs.get('recent', []).filter(u => u.site !== 'li').map(u => h('option', { value: idOf(u) }))); };
   fill(); bus.on('user', fill);
-  const form = h('form', { class: 'who-form', onsubmit: e => { e.preventDefault(); const u = who.value.trim().replace(/\s*\(imported\)$/, ''); if (u && u.toLowerCase() !== S.user.toLowerCase()) go('/u/' + encodeURIComponent(u)); else { who.blur(); go('/analysis'); } } }, who, dl);
+  const form = h('form', { class: 'who-form', onsubmit: e => { e.preventDefault(); const u = who.value.trim().replace(/\s*\(imported\)$/, ''); if (u && playerId(u).toLowerCase() !== idOf(S).toLowerCase()) go('/u/' + encodeURIComponent(playerId(u))); else { who.blur(); go('/analysis'); } } }, who, dl);
   who.onfocus = () => who.select();
   const gear = h('a', { class: 'gear', href: '/settings', title: 'Settings', 'aria-label': 'Settings' }, '⚙');
   const acct = h('span', { class: 'acct' });
   const adminTab = h('a', { href: '/admin', dataset: { k: 'admin' }, class: 'admin-tab', hidden: true }, 'Admin');
+  let closeMenu = () => {}; document.addEventListener('click', e => { if (!acct.contains(e.target)) closeMenu(); }); addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
   const drawAcct = () => {
     const u = ME.user;
     adminTab.hidden = !(u && (u.role === 'admin' || u.role === 'mod'));
@@ -90,8 +94,7 @@ function header() {
       h('button', { class: 'mm-item mm-out', onclick: async () => { const { logout } = await import('./account.js'); await logout(); go('/'); } }, h('b', null, 'Sign out')));
     const close = () => { menu.hidden = true; chip.setAttribute('aria-expanded', 'false'); };
     menu.addEventListener('click', e => { if (e.target.closest('a')) close(); });
-    document.addEventListener('click', e => { if (!acct.contains(e.target)) close(); });
-    addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    closeMenu = close;
     const chip = h('button', { class: 'me-chip', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => { menu.hidden = !menu.hidden; chip.setAttribute('aria-expanded', String(!menu.hidden)); } }, u.avatar ? h('img', { class: 'avatar sm', src: `/api/avatar/${encodeURIComponent(u.name)}?v=${u.avatar}`, alt: '' }) : h('span', { class: 'avatar sm letter' }, u.name[0].toUpperCase()), u.flair ? h('img', { class: 'flair', src: flairSrc(u.flair), alt: '' }) : '', u.name, r && F.ratings ? h('span', { class: 'rt' }, ratingText(r)) : '', h('span', { class: 'caret' }, '▾'));
     acct.replaceChildren(chip, menu);
   };
@@ -109,16 +112,17 @@ function header() {
 // shareable player links: /u/<chess.com username> opens their Analysis
 async function openPlayer(main, name) {
   if (!name) { go('/analysis'); return; }
-  if (name.toLowerCase() !== S.user.toLowerCase() || S.site !== 'cc' || !S.games.length) {
-    setUser('cc', name); bus.emit('user');
+  const my = seq, id = playerId(name), site = isLi(id) ? 'lc' : 'cc'; name = nameOf(id);
+  if (name.toLowerCase() !== S.user.toLowerCase() || S.site !== site || !S.games.length) {
+    setUser(site, name); bus.emit('user');
     main.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Loading ' + name + '…'), h('p', { class: 'muted small', id: 'bootmsg' })));
     try { await loadUser({ sync: true, onProgress: t => { const m = $('#bootmsg'); if (m) m.textContent = t; } }); }
-    catch (e) { main.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Could not load ' + name), h('p', null, e.message), h('a', { class: 'button', href: '/analysis' }, 'Try another name'))); return; }
+    catch (e) { if (my !== seq) return; pageEnd(my); main.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Could not load ' + name), h('p', null, e.message), h('a', { class: 'button', href: '/analysis' }, 'Try another name'))); return; }
   }
-  go('/analysis', true);
+  if (my === seq) go('/analysis', true); // unless they went somewhere else meanwhile
 }
 
-const CLEANUPS = ['landing', 'gameview', 'puzzles', 'convert', 'openings', 'clone', 'lobby', 'drills', 'daily', 'rated', 'admin', 'live', 'review', 'bullet'];
+const TITLES = { clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', bullet: 'Bullet trainer', analysis: 'Analysis', 'analysis/games': 'Your games', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'About', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
 let seq = 0;
 let userReady = Promise.resolve();
 // pages anyone can see; everything else asks visitors to sign up first
@@ -150,17 +154,21 @@ export async function route() {
   const my = ++seq; pageStart();
   // old #/ links (bookmarks, shared links) become real paths
   if (location.hash.startsWith('#/')) { history.replaceState(null, '', location.hash.slice(1) || '/'); }
-  let path = decodeURI(location.pathname).replace(/^\/+/, '').replace(/\/+$/, '');
+  let path; try { path = decodeURI(location.pathname); } catch (e) { path = ''; } // a broken link must not break the site
+  path = path.replace(/^\/+/, '').replace(/\/+$/, '');
   if (path === 'index.html') path = '';
   if (path.startsWith('u/') || path === 'u') { await cleanup(); return openPlayer($('#main'), decodeURIComponent(path.slice(2))); }
   // longest matching route prefix; the rest are arguments
   let parts = path ? path.split('/') : [], key = null, args = [];
   for (let n = parts.length; n >= 0; n--) {
     const k = parts.slice(0, n).join('/');
+    if (!k && parts.length) break; // "" is the home page, not a match for every unknown address
     if (k in ROUTES) { key = k; args = parts.slice(n); break; }
     if (k in LEGACY) { go('/' + [LEGACY[k], ...parts.slice(n)].filter(Boolean).join('/'), true); return; }
   }
-  if (key == null) { key = ''; args = []; }
+  if (key == null) { // no such page
+    await cleanup(); document.title = 'Page not found · Hypechess'; $('#main').replaceChildren(h('div', { class: 'box empty' }, h('h2', null, 'Page not found'), h('a', { class: 'button', href: '/' }, 'Back to Play'))); pageEnd(my); return;
+  }
   if (isHidden(key)) { go('/', true); return; } // paused features (see features.js)
   await (ME.ready || loadMe()); if (my !== seq) return;
   const top = key.split('/')[0];
@@ -168,11 +176,11 @@ export async function route() {
   if (!ME.user && !ME.offline && (!PUBLIC.has(top) || key === 'play/rated' || key === 'play/replay') && key !== 'play/live' && key !== 'play/watch') { go('/signup?next=' + encodeURIComponent('/' + path), true); return; }
   if (!ME.user && key === '') { document.body.dataset.section = 'landing'; // visitors: the landing page (also in index.html for search engines)
     await cleanup(); document.querySelectorAll('#nav a').forEach(a => a.classList.remove('active'));
-    document.documentElement.classList.remove('signed-in'); $('#main').replaceChildren(LANDING.cloneNode(true)); import('./views/landing.js').then(m => { if (my === seq) m.mount($('#main')); }); document.title = 'Hypechess · fast chess, played properly'; window.scrollTo({ top: 0 }); pageEnd(my); return;
+    document.documentElement.classList.remove('signed-in'); $('#main').replaceChildren(LANDING.cloneNode(true)); load('landing').then(m => { if (my === seq) m.mount($('#main')); }); document.title = 'Hypechess · fast chess, played properly'; window.scrollTo({ top: 0 }); pageEnd(my); return;
   }
   // each public page names its own address for search engines (index.html ships with the home page's)
   { const c = document.querySelector('link[rel="canonical"]'); if (c) c.href = 'https://hypechess.pro/' + path; }
-  if (key === 'play' && !ME.user) document.title = 'Play bullet chess against bots, no account · Hypechess';
+  document.title = key === 'play' && !ME.user ? 'Play bullet chess against bots, no account · Hypechess' : (TITLES[key] || TITLES[top] ? (TITLES[key] || TITLES[top]) + ' · Hypechess' : 'Hypechess · fast chess, played properly');
   const [section, loader, needsPlayer] = ROUTES[key];
   document.body.dataset.section = section || key.split('/')[0] || 'play';
   const navKey = section || ({ member: 'profile', settings: 'profile', game: 'profile' })[key.split('/')[0]] || key.split('/')[0];
@@ -192,7 +200,7 @@ export async function route() {
     window.scrollTo({ top: 0 });
   } catch (e) { console.error(e); pageEnd(my); main.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Something went wrong'), h('pre', null, String(e && e.message || e)), h('a', { class: 'button', href: '/' }, 'Back to Play'))); }
 }
-async function cleanup() { await Promise.all(CLEANUPS.map(f => import(`./views/${f}.js`).then(m => m.cleanup?.()).catch(() => {}))); }
+async function cleanup() { await Promise.all([...USED].map(f => import(`./views/${f}.js`).then(m => m.cleanup?.()).catch(() => {}))); }
 
 async function boot() {
   const D = document.documentElement;
@@ -218,7 +226,7 @@ async function boot() {
   let wasIn = null; // re-route only when someone signs in or out, never mid-game
   bus.on('me', () => { const now = !!ME.user; if (wasIn !== null && now !== wasIn) route(); wasIn = now; });
   // background updates refresh only pages that show data, never a game or drill in progress
-  bus.on('rerender', () => { if (!/^\/(play|train|clone|game|puzzles)/.test(location.pathname)) route(); });
+  bus.on('rerender', () => { if (/^\/analysis(\/(games|insights|openings))?\/?$/.test(location.pathname)) route(); });
   Eng.init();
   initTexts();
   loadMe(); startLobby();

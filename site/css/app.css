@@ -1028,3 +1028,6 @@ html:has(.round.zen) #top, html:has(.round.zen) #foot, html:has(.round.zen) #mai
 .now-box { display: flex; align-items: center; gap: 12px; padding: 10px 18px; border-left: 3px solid var(--primary); } .now-box[hidden] { display: none; } .now-box b { color: var(--clear); } .now-box .button { margin-left: auto; }
 .button[disabled] { pointer-events: none; }
 .flip-btn { display: block; margin: 6px 0 0 auto; border: 0; background: none; color: var(--dim, #999); font: 13px 'Noto Sans', sans-serif; padding: 6px 8px; cursor: pointer; border-radius: var(--radius); } .flip-btn:hover { color: var(--clear); background: var(--box2); } .navbtns .flip-btn { margin: 0; }
+/* chess.com / Lichess choice */
+.clone-setup .clone-form { flex-wrap: wrap; } .clone-form .clone-site { flex: 1 0 100%; display: flex; } .clone-form .clone-site button { flex: 1; justify-content: center; }
+.lob-clone { flex-wrap: wrap; } .lob-clone .select { flex: 1 0 100%; } .lob-clone .input { min-width: 0; flex: 1; }

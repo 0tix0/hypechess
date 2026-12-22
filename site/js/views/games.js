@@ -123,7 +123,7 @@ export async function review(root, id) {
   };
   const nav = h('div', { class: 'row navbtns' }, ...[['⏮', () => go(0)], ['◀', () => go(ply - 1)], ['▶', () => go(ply + 1)], ['⏭', () => go(R.fens.length - 1)]].map(([t, f]) => h('button', { class: 'button button-empty', onclick: f, 'aria-label': t }, t)), h('button', { class: 'button button-empty', onclick: () => cg.toggleOrientation() }, 'Flip'));
   const head = h('div', { class: 'box review-head' }, h('h1', null, `${g.c === 'w' ? S.user : g.opp} vs ${g.c === 'w' ? g.opp : S.user}`),
-    h('p', { class: 'muted' }, `${dateStr(g.end)} · ${g.tc}s · ${RES[g.s]} by ${g.how} · ${g.r ?? '—'} vs ${g.or ?? '—'}${g.eco ? ' · ' + g.eco : ''} · `, link(g.url, 'Open on ' + (g.site === 'cc' ? 'chess.com' : 'the site'))));
+    h('p', { class: 'muted' }, `${dateStr(g.end)} · ${g.tc}s · ${RES[g.s]} by ${g.how} · ${g.r ?? '—'} vs ${g.or ?? '—'}${g.eco ? ' · ' + g.eco : ''} · `, link(g.url, 'Open on ' + (g.site === 'cc' ? 'chess.com' : g.site === 'lc' ? 'Lichess' : 'the site'))));
   root.replaceChildren(h('div', { class: 'page review' }, head, h('div', { class: 'review-grid' }, h('div', null, wrap, nav), h('div', { class: 'box side' }, accBox, info, moveList, keyBox)), h('div', { class: 'box' }, graphBox)));
   if (A) practical(g, A, clockModel(view()));
   drawGraph(); drawKeys(); drawAcc(); go(ply);

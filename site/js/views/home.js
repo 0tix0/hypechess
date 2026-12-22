@@ -1,7 +1,7 @@
 // hypechess — Analysis overview: profile, sync, today's session, weekly focus (AGPL-3.0-or-later)
 import { isHidden } from '../features.js';
 import { h, fx, fint, toast, dateStr, link, sleep } from '../util.js';
-import { S, view, loadUser, saveLocal, lastSync, tcLabel, importPgn, mergeGames, setUser, key } from '../data.js';
+import { S, view, loadUser, saveLocal, lastSync, tcLabel, importPgn, mergeGames, setUser, key, SITE_NAME } from '../data.js';
 import { analysedCount, progressLine, core } from '../ctx.js';
 import { fixes } from '../core.js';
 import { scoreOf } from '../stats.js';
@@ -23,7 +23,7 @@ export async function render(root) {
   const G = view();
   const prof = S.profile, st = prof?.stats?.[{ blitz: 'chess_blitz', '180': 'chess_blitz', '300': 'chess_blitz', rapid: 'chess_rapid' }[S.tc] || 'chess_bullet'];
   // --- header: who, sync, analysis status ---
-  const syncBtn = h('button', { class: 'button button-empty' }, S.site === 'cc' ? 'Sync' : 'Import PGN');
+  const syncBtn = h('button', { class: 'button button-empty' }, S.site !== 'li' ? 'Sync' : 'Import PGN');
   const prog = progressLine();
   const ls = await lastSync();
   // deep analysis: your newest 500 games first, then older ones in blocks of 200 when you ask
@@ -42,13 +42,13 @@ export async function render(root) {
   const bar = h('div', { class: 'tbar an-bar' }, h('i'));
   const live = h('div', { class: 'an-live', hidden: true }, mini, h('div', { class: 'an-side' }, h('p', { class: 'an-title' }, 'Analysing your games'), bar, now, h('p', { class: 'muted small' }, 'Runs in the background and pauses while you play. Stats fill in as it goes.')));
   const head = h('section', { class: 'box' },
-    h('h1', null, prof?.name || S.user, ' ', h('span', { class: 'muted small' }, S.site === 'cc' ? 'chess.com' : 'imported')),
+    h('h1', null, prof?.name || S.user, ' ', h('span', { class: 'muted small' }, SITE_NAME[S.site])),
     count,
-    h('p', { class: 'muted small' }, (st ? `${{ blitz: 'Blitz', '180': 'Blitz', '300': 'Blitz', rapid: 'Rapid' }[S.tc] || 'Bullet'} ${st.last?.rating ?? '—'} (best ${st.best?.rating ?? '—'})` : '') + (ls ? `${st ? ' · ' : ''}synced ${new Date(ls).toLocaleDateString('en-GB')}` : '')),
+    h('p', { class: 'muted small' }, (st ? `${{ blitz: 'Blitz', '180': 'Blitz', '300': 'Blitz', rapid: 'Rapid' }[S.tc] || 'Bullet'} ${st.last?.rating ?? '—'} ${st.best?.rating ? `(best ${st.best.rating})` : ''}` : '') + (ls ? `${st ? ' · ' : ''}synced ${new Date(ls).toLocaleDateString('en-GB')}` : '')),
     h('div', { class: 'row an-actions' }, syncBtn, todoRecent.length || todoOlder.length ? go : null, todoRecent.length || todoOlder.length ? stop : h('span', { class: 'muted small' }, 'Every game here is analysed.'), prog),
     live);
   syncBtn.onclick = async () => {
-    if (S.site !== 'cc') return pickFile();
+    if (S.site === 'li') return pickFile();
     syncBtn.disabled = true;
     try { await loadUser({ sync: true, onProgress: t => prog.set(0, 0, t) }); toast('Synced', 'ok'); } catch (e) { toast(e.message, 'bad'); }
     syncBtn.disabled = false; bus.emit('rerender');

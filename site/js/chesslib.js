@@ -81,7 +81,7 @@ export function spentArr(g) {
   for (let i = 0; i < g.san.length; i++) { const side = i % 2, c = g.clk[i]; if (c == null || !base) { out.push(null); continue; } out.push(+(last[side] - c + (i > 1 ? inc : 0)).toFixed(2)); last[side] = c; }
   return out;
 }
-export const precise = g => g.site === 'cc' || g.clk.some(c => c != null && c % 1 !== 0);
+export const precise = g => g.site === 'cc' || g.site === 'lc' || g.clk.some(c => c != null && c % 1 !== 0);
 
 // Per-move analysis of one game with engine evals (white POV). Cached.
 const cache = new Map();

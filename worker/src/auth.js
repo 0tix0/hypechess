@@ -37,9 +37,11 @@ async function startSession(req, env, userId) {
 }
 // sliding expiry: refresh the session weekly
 export async function touch(env, s) {
-  if (s && now() - s.s_created > 7 * DAY) {
+  if (s && s.expires_at < now() + 23 * DAY) {
     await env.DB.prepare('UPDATE sessions SET expires_at = ? WHERE hash = ?').bind(now() + 30 * DAY, await sha256(s.token)).run();
+    return { 'set-cookie': cookie(SESSION, s.token, 30 * 86400) }; // the browser's copy must live longer too, or it still signs you out after 30 days
   }
+  return {};
 }
 export const isBanned = u => u && u.banned_until && (u.banned_until === -1 || u.banned_until > now());
 const banText = u => `Banned${u.banned_until === -1 ? '' : ' until ' + new Date(u.banned_until).toISOString().slice(0, 10)}${u.ban_reason ? ': ' + u.ban_reason : ''}`;
@@ -185,12 +187,12 @@ export async function me(req, env) {
   const cfg = await getConfig(env); if (!site.announce) { const sch = activeScheduled(cfg); if (sch) site.announce = sch; }
   const s = await session(req, env); if (!s) return json({ user: null, site });
   if (isBanned(s)) return json({ user: null, banned: banText(s), site });
-  await touch(env, s);
+  const fresh = await touch(env, s);
   if (!s.last_seen || now() - s.last_seen > 600e3) await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(now(), s.id).run();
   const R = await env.DB.prepare('SELECT pool, r, rd, vol, games, last_at, peak FROM ratings WHERE user_id = ?').bind(s.id).all();
   const ratings = {}; for (const r of R.results) ratings[r.pool] = r;
   for (const p of Object.keys(POOLS)) ratings[p] ||= { pool: p, r: cfg.accounts.startRating, rd: G2.rd, vol: G2.vol, games: 0 };
-  return json({ user: { name: s.name, role: s.role, flair: s.flair, lichess: !!s.lichess_id, email: !!s.email, chesscom: s.chesscom, marked: !!s.marked, avatar: s.avatar_v || null, bio: s.bio || '', country: s.country || null, ratings }, site });
+  return json({ user: { name: s.name, role: s.role, flair: s.flair, lichess: !!s.lichess_id, email: !!s.email, chesscom: s.chesscom, marked: !!s.marked, avatar: s.avatar_v || null, bio: s.bio || '', country: s.country || null, ratings }, site }, 200, fresh);
 }
 export async function exportData(req, env) {
   const s = await requireUser(req, env);
@@ -205,7 +207,7 @@ export async function deleteAccount(req, env) {
   const anon = 'deleted-' + randomB64(4).toLowerCase().replace(/[^a-z0-9]/g, 'x');
   await env.DB.batch([
     env.DB.prepare(`UPDATE users SET name = ?, name_lc = ?, email = NULL, email_lc = NULL, pw = NULL, salt_c = NULL, lichess_id = NULL, chesscom = NULL, flair = NULL, bio = NULL, country = NULL, avatar_v = NULL, closed = 1 WHERE id = ?`).bind(anon, anon, s.id),
-    env.DB.prepare('DELETE FROM avatars WHERE user_id = ?').bind(s.id),
+    ...['avatars', 'games', 'live_games', 'ratings', 'activity', 'puzzle_ratings', 'puzzle_log', 'puzzle_best', 'reset_tokens'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(s.id),
     env.DB.prepare('DELETE FROM auth_events WHERE user_id = ?').bind(s.id),
   ]);

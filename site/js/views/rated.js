@@ -21,7 +21,7 @@ import { markActivity } from '../streak.js';
 import { botName } from '../config.js';
 import { hunterPick, steerBook, huntSummary, humanPick, levelOf } from '../brain/hunter.js';
 import { Maia } from '../brain/maia.js';
-import { loadPersona } from '../brain/persona.js';
+import { loadYou } from '../brain/you.js';
 import { S } from '../data.js';
 
 let cur = null; // the game on screen; everything belongs to it, so an old game can never touch a new one
@@ -57,7 +57,6 @@ export async function render(root, id) {
   // the bot's move: book early (steered into your weak openings if we know them), then the hunter.
   // dueIn = how long the server gives the bot to "think"; the hunter must finish inside it.
   let persona = null, hunts = [];
-  loadPersona(ME.user && ME.user.chesscom || S.user).then(p => { persona = p; });
   Maia.load().catch(() => {});
   async function botThink(ply, dueIn) {
     if (botBusy === ply || over) return; botBusy = ply;
@@ -85,7 +84,7 @@ export async function render(root, id) {
   }
   function onMsg(m) {
     if (m.t === 'state') {
-      const first = !G; G = m; over = m.status === 'over'; strength = strengthOf(m.botR, m.knob || 0); hold = null; botBusy = -1;
+      const first = !G; G = m; over = m.status === 'over'; if (first && !over) loadYou(m.base).then(p => { persona = p; }).catch(() => {}); strength = strengthOf(m.botR, m.knob || 0); hold = null; botBusy = -1;
       const r = replay(Chess, m.moves); ch = r.ch; lastMv = r.list.at(-1) || null; SANS = r.list.map(x => x.san); freeUsed = !!m.sandbox;
       if (m.founder) setupFree(m);
       ui.orient(m.me); ui.players({ name: botName(m.botR), bot: true }, meInfo()); clock.t0me = m.base; metaFor();
@@ -172,7 +171,8 @@ export async function render(root, id) {
       fix ? h('p', { class: 'fixbox' }, h('b', null, 'Fix: '), `move ${fix.n}, ${fix.san}`) : h('p', { class: 'good' }, 'No blunders.'));
   }
   // someone else's game: watch it instead
-  fetch('/api/game/' + encodeURIComponent(id)).then(r => r.ok ? r.json() : null).then(j => { if (cx.dead || !j) return; if (j.live && !j.live.mine) go('/play/watch/' + id, true); else if (j.game && !(u && j.game.name === u.name)) go('/game/' + id, true); }).catch(() => {});
+  fetch('/api/game/' + encodeURIComponent(id)).then(r => r.ok ? r.json() : r.status === 404 ? { none: true } : null).then(j => { if (cx.dead || !j) return;
+    if (j.none) { cleanup(); return root.replaceChildren(h('div', { class: 'box empty' }, h('h2', null, 'No such game'), h('p', { class: 'muted' }, 'This game does not exist or was aborted.'), h('a', { class: 'button', href: '/play' }, 'Back to Play'))); } if (j.live && !j.live.mine) go('/play/watch/' + id, true); else if (j.game && !(u && j.game.name === u.name)) go('/game/' + id, true); }).catch(() => {});
   cx.sock = gameSocket(`/api/game/${encodeURIComponent(id)}/ws`, { onMsg, onUp: () => ui.notice(freeUsed ? 'Sandbox game: not counted' : ''), onDown: () => { if (!over) ui.notice('Reconnecting…', 'warn'); } });
 }
 // one game at a time: if one is still running, go back to it

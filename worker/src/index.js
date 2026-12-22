@@ -2,7 +2,7 @@
 // Reached through the Pages site at /api/* (same origin, so session cookies are first-party).
 import * as TX from './texts.js';
 import * as PZ from './puzzle.js';
-import { json, bad, body, HttpError, now } from './lib.js';
+import { json, bad, body, HttpError, now, limit, ipPrefix } from './lib.js';
 import { ensureSchema } from './schema.js';
 import * as A from './auth.js';
 import * as M from './admin.js';
@@ -58,6 +58,7 @@ export default {
       if (p === '/api/lobby/games') return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://l/games');
       if ((x = p.match(/^\/api\/live\/([A-Za-z0-9_-]{16})\/ws$/))) return await liveSocket(req, env, x[1]);
       if ((x = p.match(/^\/api\/live\/([A-Za-z0-9_-]{16})$/))) return await liveInfo(req, env, x[1]);
+      if ((x = p.match(/^\/api\/lichess\/([A-Za-z0-9_-]{2,30})$/))) return await lichessGames(req, env, x[1], url);
       if (p === '/api/leaderboard') return await leaderboard(req, env, url, ctx);
       if ((x = p.match(/^\/api\/user\/([A-Za-z0-9_-]{3,30})$/))) return await profile(req, env, x[1]);
       if ((x = p.match(/^\/api\/avatar\/([A-Za-z0-9_-]{3,30})$/))) return await PR.serveAvatar(req, env, x[1]);
@@ -129,6 +130,16 @@ async function newCast(req, env) {
   if (!r.ok) { await lobby(env, '/ended', { id }); return bad('Could not start', 500); }
   return json({ id });
 }
+// Lichess only answers programs that say who they are. Most browsers can ask it directly; when one can't, the site asks
+// for them, by name (one stream, public games only).
+async function lichessGames(req, env, name, url) {
+  await limit(env, 'li:' + ipPrefix(req), 20, 3600);
+  const since = Math.max(0, Math.round(+url.searchParams.get('since') || 0));
+  const r = await fetch(`https://lichess.org/api/games/user/${name}?max=1000&since=${since}&perfType=ultraBullet,bullet,blitz,rapid,classical&clocks=true&opening=true`,
+    { headers: { accept: 'application/x-ndjson', 'user-agent': 'hypechess.pro (contact@hypechess.pro)' } });
+  if (!r.ok) return bad(r.status === 429 ? 'Lichess is busy. Try again in a minute.' : r.status === 404 ? 'Player not found on Lichess' : 'Lichess did not answer', r.status === 429 || r.status === 404 ? r.status : 502);
+  return new Response(r.body, { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });
+}
 async function gameSocket(req, env, id) {
   if (req.headers.get('upgrade') !== 'websocket') return bad('WebSocket only', 426);
   const s = await A.session(req, env).catch(() => null); // anyone can watch; the room knows whose game it is
@@ -192,7 +203,7 @@ async function profile(req, env, name) {
     env.DB.prepare("SELECT id, pool, tc, colour, bot_r, result, reason, rated, r_before, r_after, created_at, CASE WHEN moves IS NULL OR moves = '' THEN 0 ELSE LENGTH(moves) - LENGTH(REPLACE(moves, ' ', '')) + 1 END AS plies FROM games WHERE user_id = ? AND void = 0 ORDER BY created_at DESC LIMIT 60").bind(u.id).all(),
     env.DB.prepare('SELECT COUNT(*) AS n FROM activity WHERE user_id = ?').bind(u.id).first(),
     PZ.puzzleRating(env, u.id),
-    env.DB.prepare("SELECT COUNT(*) AS n, SUM(result = 'win') AS w, SUM(result = 'draw') AS d, SUM(result = 'loss') AS l, SUM(result = 'win' AND reason = 'Bot flagged') AS tw FROM games WHERE user_id = ? AND void = 0").bind(u.id).first(),
+    env.DB.prepare("SELECT COUNT(*) AS n, SUM(result = 'win') AS w, SUM(result = 'draw') AS d, SUM(result = 'loss') AS l, SUM(result = 'win' AND reason IN ('Time', 'Bot flagged')) AS tw FROM games WHERE user_id = ? AND void = 0").bind(u.id).first(),
     env.DB.prepare(`SELECT p.id, p.tc, p.result, p.reason, p.created_at, p.white_id, w.name AS wn, b.name AS bn, CASE WHEN p.moves IS NULL OR p.moves = '' THEN 0 ELSE LENGTH(p.moves) - LENGTH(REPLACE(p.moves, ' ', '')) + 1 END AS plies
       FROM pvp_games p JOIN users w ON w.id = p.white_id JOIN users b ON b.id = p.black_id WHERE p.white_id = ? OR p.black_id = ? ORDER BY p.created_at DESC LIMIT 60`).bind(u.id, u.id).all().catch(() => ({ results: [] })),
   ]);

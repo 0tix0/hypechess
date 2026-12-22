@@ -6,7 +6,7 @@ const DRAWS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50m
 
 // ---------- state ----------
 export const S = {
-  site: prefs.get('site', 'cc'),         // 'cc' (chess.com) | 'li' (lichess / imported)
+  site: prefs.get('site', 'cc'),         // 'cc' (chess.com) | 'lc' (Lichess) | 'li' (imported file)
   user: prefs.get('user', ''),
   tc: prefs.get('tc', 'all'),             // time control filter: '30' | '60' | '15' | 'bullet' | 'all'
   games: [],                             // all records for current user (all time controls)
@@ -132,6 +132,78 @@ async function ccSyncRun(user, onProgress, months = 0) {
   return all;
 }
 
+// ---------- Lichess ----------
+// Lichess sends a player's games as one stream (about 20 a second, newest first), so we read the newest ones of
+// the last year and keep them here: next time only games played since then are asked for.
+export const SITE_NAME = { cc: 'chess.com', lc: 'Lichess', li: 'imported' };
+const LI_MAX = 1000, YEAR = 365 * 86400e3;
+const LI_HOW = { mate: 'checkmated', resign: 'resigned', outoftime: 'timeout', timeout: 'abandoned', stalemate: 'stalemate', draw: 'agreed', insufficientMaterialClaim: 'insufficient' };
+function liRecord(g, me) {
+  if (g.variant !== 'standard' || !g.clock || !g.moves || !LI_HOW[g.status]) return null; // correspondence, variants, aborted
+  const W = g.players.white, B = g.players.black, nm = p => p.user ? p.user.name : p.aiLevel ? 'Stockfish level ' + p.aiLevel : 'Anonymous';
+  const white = !!(W.user && W.user.id === me); if (!white && !(B.user && B.user.id === me)) return null;
+  const [m, o] = white ? [W, B] : [B, W], s = !g.winner ? 0.5 : (g.winner === 'white') === white ? 1 : 0, how = LI_HOW[g.status];
+  const { initial, increment } = g.clock;
+  return { id: g.id, site: 'lc', url: 'https://lichess.org/' + g.id, tc: increment ? `${initial}+${increment}` : String(initial),
+    cls: { ultraBullet: 'bullet', bullet: 'bullet', blitz: 'blitz' }[g.speed] || 'rapid', rated: !!g.rated, end: Math.round((g.lastMoveAt || g.createdAt) / 1000),
+    c: white ? 'w' : 'b', opp: nm(o), r: m.rating || null, or: o.rating || null, s, how: s === 0.5 && how === 'timeout' ? 'timevsinsufficient' : how,
+    san: g.moves.split(' '), clk: (g.clocks || []).map(c => c / 100), fen: null, init: null, acc: null, eco: g.opening ? g.opening.name.slice(0, 60) : '' };
+}
+async function liFetch(url, accept = 'application/json') {
+  for (let i = 0; ; i++) {
+    let r; try { r = await fetch('https://lichess.org' + url, { headers: { Accept: accept } }); } catch (e) { if (i === 2) throw new Error('Could not reach Lichess. Check your connection and try again.'); await sleep(1500 * (i + 1)); continue; }
+    if (r.status === 404) throw new Error('Player not found on Lichess');
+    if (r.status === 429) { if (i === 2) throw new Error('Lichess is busy. Try again in a minute.'); await sleep(20000); continue; } // Lichess asks for a full pause
+    if (!r.ok) throw new Error('Lichess error ' + r.status);
+    return r;
+  }
+}
+async function liUser(user) {
+  const u = await (await liFetch('/api/user/' + encodeURIComponent(user))).json();
+  if (u.disabled) throw new Error(`${u.username || user} closed their Lichess account.`);
+  return u;
+}
+export async function liProfile(user) {
+  const u = await liUser(user), stat = p => p && p.games ? { last: { rating: p.rating } } : undefined, f = u.perfs || {};
+  return { name: u.username, joined: u.createdAt / 1000, url: u.url, stats: { chess_bullet: stat(f.bullet), chess_blitz: stat(f.blitz), chess_rapid: stat(f.rapid) } };
+}
+export function liSync(user, onProgress = () => {}) {
+  const k = 'lc:' + user.toLowerCase(); let run = SYNCS.get(k);
+  if (!run) { run = { subs: new Set() }; run.p = liSyncRun(user, (...a) => { for (const f of run.subs) f(...a); }).finally(() => SYNCS.delete(k)); SYNCS.set(k, run); }
+  run.subs.add(onProgress); run.p.finally(() => run.subs.delete(onProgress)).catch(() => {});
+  return run.p;
+}
+async function liSyncRun(user, onProgress) {
+  const me = user.toLowerCase(), u = await liUser(me), old = await kv.get('lim:' + me, []), from = Date.now() - YEAR;
+  const since = Math.max(from, old.length ? old.at(-1).end * 1000 - 3600e3 : 0); // an hour of overlap: games are listed by start time
+  const f = u.perfs || {}, total = Math.min(LI_MAX, ['ultraBullet', 'bullet', 'blitz', 'rapid', 'classical'].reduce((s, p) => s + (f[p] ? f[p].games : 0), 0)) || 1;
+  const q = `/api/games/user/${encodeURIComponent(me)}?max=${LI_MAX}&since=${Math.round(since)}&perfType=ultraBullet,bullet,blitz,rapid,classical&clocks=true&opening=true`;
+  let r; try { r = await liFetch(q, 'application/x-ndjson'); }
+  catch (e) { // the player exists (asked above), so Lichess just doesn't like this browser: ask through our server
+    r = await fetch(`/api/lichess/${encodeURIComponent(me)}?since=${Math.round(since)}`); if (!r.ok) throw new Error(((await r.json().catch(() => null)) || {}).error || e.message); }
+  const out = new Map(old.filter(g => g.end * 1000 >= from).map(g => [g.id, g])), rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', n = 0;
+  const line = l => { if (!l.trim()) return; const g = liRecord(JSON.parse(l), me); n++; if (g) out.set(g.id, g); };
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    buf += dec.decode(value, { stream: true }); const ls = buf.split('\n'); buf = ls.pop(); ls.forEach(line);
+    onProgress(`${out.size.toLocaleString()} games`, old.length ? 0.5 : Math.min(0.98, n / total), out.size);
+  }
+  line(buf);
+  const all = [...out.values()].sort((a, b) => a.end - b.end).slice(-3000); await kv.set('lim:' + me, all); return all;
+}
+
+// ---------- one name box for both sites ----------
+// A player is written as "name" (chess.com) or "li:name" (Lichess). Pasted profile links work too.
+export function playerId(text, site = 'cc') {
+  const t = String(text || '').trim(); let m;
+  if ((m = /lichess\.org\/@\/([\w-]+)/i.exec(t)) || (m = /^li:([\w-]+)$/i.exec(t))) return 'li:' + m[1];
+  if ((m = /chess\.com\/(?:[a-z]{2}\/)?member\/([\w-]+)/i.exec(t))) return m[1];
+  const n = t.replace(/^@/, ''); return n && site === 'lc' ? 'li:' + n : n;
+}
+export const isLi = id => /^li:/i.test(id || '');
+export const nameOf = id => String(id || '').replace(/^li:/i, '');
+export const syncPlayer = (id, onProgress, opts) => isLi(id) ? liSync(nameOf(id), onProgress) : ccSync(id, onProgress, opts);
+
 // ---------- PGN import (Lichess exports, chess.com downloads, anything) ----------
 let ChessP = null;
 async function Chess() { if (!ChessP) ChessP = import('https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js').then(m => m.Chess); return ChessP; }
@@ -209,13 +281,13 @@ export async function loadUser({ sync = false, onProgress = () => {} } = {}) {
   const pre = await loadPrecomputed(S.site, S.user, onProgress);
   if (pre.games && S.site !== 'cc') mergeGames(pre.games);
   let syncError = null;
-  if (S.site === 'cc') {
-    const last = await kv.get('synced:' + key(), 0);
+  if (S.site !== 'li') {
+    const li = S.site === 'lc', last = await kv.get('synced:' + key(), 0);
     if (sync || !S.games.length || Date.now() - last > 3600e3) {
-      try { const recs = await ccSync(S.user, onProgress); mergeGames(recs); await kv.set('synced:' + key(), Date.now()); }
+      try { const recs = await (li ? liSync : ccSync)(S.user, onProgress); mergeGames(recs); await kv.set('synced:' + key(), Date.now()); }
       catch (e) { syncError = e; if (sync || !S.games.length) { await saveLocal(); bus.emit('data'); throw e; } }
     }
-    try { S.profile = await ccProfile(S.user); } catch (e) { S.profile = null; }
+    try { S.profile = await (li ? liProfile : ccProfile)(S.user); } catch (e) { S.profile = null; }
   }
   await saveLocal();
   bus.emit('data');

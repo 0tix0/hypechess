@@ -13,12 +13,12 @@ import { bookMove, bookCandidates, openingName } from '../openingbook.js';
 import { strengthOf } from '../shared/botcore.js';
 import { hunterPick, steerBook, huntSummary } from '../brain/hunter.js';
 import { Maia } from '../brain/maia.js';
-import { loadPersona } from '../brain/persona.js';
-import { S, key } from '../data.js';
+import { loadYou } from '../brain/you.js';
+import { S, key, playerId } from '../data.js';
 import { getStreak, markActivity, today } from '../streak.js';
 import { play as sound } from '../sound.js';
 import { ME, POOL, ratingText } from '../account.js';
-import { F } from '../features.js';
+import { F, isHidden } from '../features.js';
 import { CFG, ready as cfgReady, botName } from '../config.js';
 
 export const POOLS = Object.entries(TCS).map(([id, t]) => ({ id, base: t.base, inc: t.inc, label: t.label, pool: t.kind }));
@@ -62,10 +62,12 @@ export async function render(root) {
   const lastPool = last && pools.find(p => p.id === String(last.pool)), lastBot = last && bots.find(b => b.r === last.botR);
   const again = lastPool && lastBot ? h('button', { class: 'button', onclick: () => start(lastPool.id, lastBot.r, last.colour || 'r') }, `Play again: ${lastPool.label} vs ${lastBot.name}`) : null;
   // clone: type a name, play their clone
-  const cname = h('input', { class: 'input', placeholder: 'chess.com username', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'chess.com username to clone' });
-  const cloneBox = h('form', { class: 'box', onsubmit: e => { e.preventDefault(); const n = cname.value.trim(); if (n) go('/clone/' + encodeURIComponent(n)); } },
+  let csite = prefs.get('cloneSite', 'cc');
+  const cname = h('input', { class: 'input', placeholder: 'username', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Username to clone' });
+  const csel = h('select', { class: 'select', 'aria-label': 'Site', onchange: e => { csite = e.target.value; prefs.set('cloneSite', csite); } }, h('option', { value: 'cc' }, 'Chess.com'), h('option', { value: 'lc' }, 'Lichess')); csel.value = csite;
+  const cloneBox = h('form', { class: 'box', onsubmit: e => { e.preventDefault(); const n = playerId(cname.value, csite); if (n) go('/clone/' + encodeURIComponent(n)); } },
     h('h2', null, 'Clone'), h('p', { class: 'muted small' }, 'Play a bot built from any player\'s real games.'),
-    h('div', { class: 'row' }, cname, h('button', { class: 'button', type: 'submit' }, 'Clone')),
+    h('div', { class: 'row lob-clone' }, csel, cname, h('button', { class: 'button', type: 'submit' }, 'Clone')),
     C.content.dailyClone ? h('p', { class: 'small' }, 'Today: ', h('a', { href: '/clone/' + encodeURIComponent(C.content.dailyClone) }, C.content.dailyClone)) : null);
   const recent = h('div', { class: 'recent' }, h('p', { class: 'muted small' }, 'Loading…'));
   const recentBox = h('div', { class: 'box' }, h('h2', null, 'Recent games'), recent, ME.user ? h('p', { class: 'small' }, h('a', { href: '/member/' + encodeURIComponent(ME.user.name) }, 'All games')) : null);
@@ -98,7 +100,7 @@ export async function render(root) {
         h('div', { class: 'lob-row' }, h('div', { class: 'lob-bots' }, h('p', { class: 'lob-l' }, 'Level'), botCards, levelNote), h('div', null, h('p', { class: 'lob-l' }, 'Side'), seg)),
         again ? h('div', { class: 'row', style: 'margin-top:14px' }, again) : null)),
     h('div', { class: 'lobby-side' }, onlineBox, watchBox, cloneBox, recentBox)));
-  if (!ME.user) { recent.replaceChildren(h('p', { class: 'muted' }, 'Playing as a guest: games stay in this browser and are unrated. ', h('a', { href: '/signup?next=%2Fplay' }, 'Create a free account'), ' to keep them and get a rating.')); return; }
+  if (!ME.user) { recent.replaceChildren(h('p', { class: 'muted' }, 'Playing as a guest: games stay in this browser. ', h('a', { href: '/signup?next=%2Fplay' }, 'Create a free account'), ' to keep them.')); return; }
   try {
     const { api } = await import('../account.js'); const p = await api('/user/' + encodeURIComponent(ME.user.name));
     const games = (p.games || []).concat(p.live || []).filter(g => g.result !== 'abort').sort((a, b) => b.created_at - a.created_at).slice(0, 6);
@@ -156,7 +158,7 @@ export async function game(root, poolId = '30', botR = '1200', colour) {
   ui.meta({ tc: P.label, kind: P.pool.charAt(0).toUpperCase() + P.pool.slice(1), mode: 'Casual', white: me === 'w' ? meP : botP, black: me === 'w' ? botP : meP });
   const post = ui.post;
   Eng.init();
-  let persona = null; loadPersona(ME.user && ME.user.chesscom || S.user).then(p => { persona = p; }); Maia.load().catch(() => {});
+  let persona = null; loadYou(P.base).then(p => { persona = p; }).catch(() => {}); Maia.load().catch(() => {});
   const myR = () => (ME.user && ME.user.ratings && ME.user.ratings[POOL[P.base]] ? ME.user.ratings[POOL[P.base]].r : 1500);
   const bot = makeBot(R, P.base, () => ({ persona, elo: persona ? persona.elo : myR(), left: clock.left('me') }));
   const drawMoves = gm => {
@@ -232,7 +234,7 @@ function fixBox(m, cg, me) {
     h('p', null, h('b', null, 'Fix: '), `move ${m.n}, ${m.san} → ${bestSan}`, m.myClk != null ? h('span', { class: 'muted' }, ` (${fx(m.myClk, 1)}s left)`) : null),
     h('div', { class: 'row' },
       h('button', { class: 'button small', onclick: show }, 'Show'),
-      h('button', { class: 'button small button-empty', onclick: async () => {
+      isHidden('train') ? null : h('button', { class: 'button small button-empty', onclick: async () => {
         const k = 'custom:bot';
         const list = await kv.get(k, []); list.push({ id: 'bot:' + m.fen, fen: m.fen, best: m.best, played: m.uci, san: m.san, before: m.before, clk: m.myClk, tags: m.tags || [] });
         await kv.set(k, list.slice(-200)); toast('Added to Train · Blunders', 'ok'); sound('notify');
