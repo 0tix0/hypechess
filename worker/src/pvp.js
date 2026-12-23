@@ -22,6 +22,14 @@ const other = c => (c === 'w' ? 'b' : 'w');
 const hangUp = (ws, code) => { try { ws.close(code === 1005 || code === 1006 || !code ? 1000 : code); } catch (e) { /* already closed */ } };
 const send = (ws, m) => { try { ws.send(JSON.stringify(m)); } catch (e) { /* closed */ } };
 
+// a message from a browser: small, a plain object, and at most 100 in ten seconds from one connection
+const FLOOD = new WeakMap(), own = (o, k) => (typeof k === 'string' && Object.hasOwn(o, k) ? o[k] : null);
+function parse(ws, raw) {
+  if (typeof raw !== 'string' || raw.length > 12000) return null;
+  const t = Date.now(), f = FLOOD.get(ws) || { t, n: 0 }; if (t - f.t > 10000) { f.t = t; f.n = 0; } f.n++; FLOOD.set(ws, f); if (f.n > 100) { if (f.n === 101) hangUp(ws, 1008); return null; }
+  try { const m = JSON.parse(raw); return m && typeof m === 'object' ? m : null; } catch (e) { return null; }
+}
+
 // ---------------- Lobby ----------------
 const INVITE_MS = 60 * 60e3; // a friend link works for an hour, while the one who made it is on the site
 export class Lobby extends DurableObject {
@@ -63,6 +71,7 @@ export class Lobby extends DurableObject {
     const url = new URL(req.url); await this.st();
     if (url.pathname === '/ws') {
       const uid = +req.headers.get('x-user'), name = req.headers.get('x-name'), flair = req.headers.get('x-flair') || null;
+      if (this.socks(uid).length >= 30) return new Response('Too many tabs', { status: 429 });
       const pair = new WebSocketPair(); this.ctx.acceptWebSocket(pair[1], ['u:' + uid]);
       pair[1].serializeAttachment({ uid, name, flair });
       const isNew = this.socks(uid).length === 1;
@@ -85,7 +94,7 @@ export class Lobby extends DurableObject {
   }
 
   async webSocketMessage(ws, raw) {
-    let m; try { m = JSON.parse(raw); } catch (e) { return; }
+    const m = parse(ws, raw); if (!m) return;
     const me = ws.deserializeAttachment(); if (!me) return; await this.st();
     const err = text => send(ws, { t: 'err', text });
     if (m.t === 'ping') return send(ws, { t: 'pong' });
@@ -115,13 +124,13 @@ export class Lobby extends DurableObject {
     }
     if (m.t === 'uninvite') { for (const [k, x] of Object.entries(this.mem.inv)) if (x.from.uid === me.uid) delete this.mem.inv[k]; return this.save(); }
     if (m.t === 'peek' || m.t === 'join') {
-      const c = this.mem.inv[String(m.id)], gone = !c || Date.now() - c.at > INVITE_MS;
+      const c = own(this.mem.inv, m.id), gone = !c || Date.now() - c.at > INVITE_MS;
       if (gone || (c.from.uid !== me.uid && !this.socks(c.from.uid).length)) return send(ws, { t: 'invited', id: m.id, gone: true });
       if (m.t === 'peek' || c.from.uid === me.uid) return send(ws, { t: 'invited', id: c.id, from: c.from.name, tc: c.tc, colour: c.colour, mine: c.from.uid === me.uid });
       if (await this.active(c.from.uid) || await this.active(me.uid)) return err('One of you is already playing.');
       delete this.mem.inv[c.id]; return this.begin(c, me, err);
     }
-    const c = m.id && this.mem.ch[m.id];
+    const c = own(this.mem.ch, m.id);
     if (m.t === 'cancel') { if (c && c.from.uid === me.uid) { await this.drop(c, 'cancelled'); await this.save(); } return; }
     if (m.t === 'decline') {
       if (!c || c.to.uid !== me.uid) return;
@@ -212,6 +221,7 @@ export class PvpRoom extends DurableObject {
       const uid = +(req.headers.get('x-user') || 0), s = this.s;
       const role = uid && uid === s.w.uid ? 'w' : uid && uid === s.b.uid ? 'b' : 's';
       const founder = req.headers.get('x-founder') === '1' && !s.cast;
+      if (role === 's' && this.ctx.getWebSockets('s').length >= 300) return new Response('Full', { status: 503 });
       const pair = new WebSocketPair(); this.ctx.acceptWebSocket(pair[1], [role]); pair[1].serializeAttachment({ role, uid, founder });
       if (role !== 's' && s.gone[role]) { s.gone[role] = null; await this.save(); }
       send(pair[1], this.pub(role, founder));
@@ -221,7 +231,7 @@ export class PvpRoom extends DurableObject {
     return new Response('not found', { status: 404 });
   }
   async webSocketMessage(ws, raw) {
-    let m; try { m = JSON.parse(raw); } catch (e) { return; }
+    const m = parse(ws, raw); if (!m) return;
     const a = ws.deserializeAttachment() || {}; if (!(await this.load())) return;
     const s = this.s, me = a.role;
     if (m.t === 'ping') return send(ws, { t: 'pong', at: m.at, clocks: this.clocks(), ply: s.moves.length });

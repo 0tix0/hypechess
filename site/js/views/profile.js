@@ -5,7 +5,7 @@ import { getStreak } from '../streak.js';
 import { POOLS } from './lobby.js';
 import { pickFile } from './home.js';
 import { setUser } from '../data.js';
-import { ME, loadMe, api, logout, changePassword, POOL_NAME, ratingText } from '../account.js';
+import { ME, loadMe, api, logout, changePassword, POOL_NAME, ratingText, setEmail } from '../account.js';
 import { F } from '../features.js';
 
 function accountBox() {
@@ -21,9 +21,9 @@ function accountBox() {
     h('div', { class: 'row' }, u.lichess || !F.lichessLogin ? null : h('a', { class: 'button button-empty', href: '/api/auth/lichess' }, 'Link Lichess'),
       h('button', { class: 'button button-empty', onclick: async () => { await logout(); go('/'); } }, 'Sign out'),
       h('button', { class: 'button button-empty', onclick: async () => { await logout(true); go('/'); toast('Signed out everywhere', 'ok'); } }, 'Sign out everywhere')),
-    F.email && (() => { const em = h('input', { class: 'input', type: 'email', placeholder: 'you@example.com', autocomplete: 'email' });
-      return h('details', null, h('summary', null, u.email ? 'Change email' : 'Add email (for password reset)'), h('div', { class: 'row' }, em,
-        h('button', { class: 'button', onclick: async () => { try { await api('/account/email', { email: em.value.trim() }); toast('Email saved', 'ok'); loadMe(); } catch (e) { toast(e.message, 'bad'); } } }, 'Save'))); })(),
+    F.email && (() => { const em = h('input', { class: 'input', type: 'email', placeholder: 'you@example.com', autocomplete: 'email' }), pw = h('input', { class: 'input', type: 'password', placeholder: 'Your password', autocomplete: 'current-password' });
+      return h('details', null, h('summary', null, u.email ? 'Change email' : 'Add email (for password reset)'), h('div', { class: 'row' }, em, pw,
+        h('button', { class: 'button', onclick: async () => { try { await setEmail(em.value.trim(), pw.value); pw.value = ''; toast('Email saved', 'ok'); loadMe(); } catch (e) { toast(e.message, 'bad'); } } }, 'Save'))); })(),
     h('details', null, h('summary', null, 'Change password'), h('div', { class: 'row' }, oldPw, newPw,
       h('button', { class: 'button', onclick: async () => { if (newPw.value.length < 8) return toast('Use 8+ characters', 'bad'); try { await changePassword(oldPw.value, newPw.value); toast('Password changed', 'ok'); oldPw.value = newPw.value = ''; } catch (e) { toast(e.message, 'bad'); } } }, 'Change'))),
     h('details', null, h('summary', null, 'Your data'), h('div', { class: 'row' },

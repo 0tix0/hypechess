@@ -22,6 +22,8 @@ export default {
     try {
       // every state-changing request must come from the site itself
       if (m !== 'GET' && m !== 'HEAD' && !(env.ORIGINS || env.ORIGIN).split(',').includes(req.headers.get('origin'))) return bad('Bad origin', 403);
+      // sockets carry the sign-in cookie too, so they may only be opened from the site
+      if (req.headers.get('upgrade') === 'websocket' && !(env.ORIGINS || env.ORIGIN).split(',').includes(req.headers.get('origin'))) return bad('Bad origin', 403);
       await ensureSchema(env.DB);
       if (p === '/api/health') return json({ ok: true });
       if (p === '/api/config') return json(publicView(await getConfig(env)), 200, { 'cache-control': 'public, max-age=30' });
@@ -89,6 +91,7 @@ export default {
 // start a game vs a bot; rated when signed in and the bot is within ±400 of your rating
 async function newGame(req, env) {
   const s = await A.requireUser(req, env); const b = await body(req);
+  await limit(env, 'newgame:' + s.id, 300, 3600);
   const tc = +b.tc, botR = +b.bot;
   if (!POOL_OF[tc]) return bad('Unknown time control');
   const { base, inc } = TCS[tc];
@@ -119,6 +122,7 @@ const claim = (env, uid, game) => lobby(env, '/claim', { uids: [uid], game });
 // a clone game runs in the browser; this opens a room it reports its moves to, so it can be watched like any other
 async function newCast(req, env) {
   const s = await A.requireUser(req, env), b = await body(req);
+  await limit(env, 'newgame:' + s.id, 300, 3600);
   const opp = String(b.opp || ''), base = Math.round(+b.base), inc = Math.round(+b.inc || 0), me = b.colour === 'b' ? 'b' : 'w';
   if (!/^[\w-]{1,30}$/.test(opp) || !(base >= 5 && base <= 3600) || !(inc >= 0 && inc <= 60)) return bad('Bad game');
   const id = [...crypto.getRandomValues(new Uint8Array(16))].map(x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[x & 63]).join('');

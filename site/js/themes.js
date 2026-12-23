@@ -19,8 +19,10 @@ export const SKINS = {
   night: S('Night', 'stone', 90, '#9aa6b8', '#46536a', 'round', '#6f7c92', '#2c3547'),
 };
 const CLASSIC = [["walnut", "Walnut"], ["wood4", "Wood"], ["brown", "Classic brown"], ["green", "Tournament green"]];
-export const BOARDS = [...Object.entries(SKINS).map(([k, s]) => [k, s.name]), ...CLASSIC];
+const ALL = [...Object.entries(SKINS).map(([k, s]) => [k, s.name]), ...CLASSIC], SHOWN = ['slate', 'frost', 'moss', 'oak', 'walnuts', 'carrara', 'dusk', 'night', 'brown'];
+// a short list to pick from; the others still work for anyone who already uses them
+export const BOARDS = SHOWN.map(k => ALL.find(b => b[0] === k));
 export const PIECES = [["hype", "Hypechess"], ["cburnett", "Classic"], ["merida", "Merida"], ["chessnut", "Chessnut"]];
 // older choices that are no longer offered fall back to the defaults
 export const fixPiece = v => PIECES.some(p => p[0] === v) ? v : 'hype';
-export const fixBoard = v => v === 'custom' || BOARDS.some(b => b[0] === v) ? v : 'slate';
+export const fixBoard = v => v === 'custom' || ALL.some(b => b[0] === v) ? v : 'slate';

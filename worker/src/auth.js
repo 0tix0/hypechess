@@ -165,6 +165,7 @@ export async function changePassword(req, env) {
   await env.DB.batch([
     env.DB.prepare('UPDATE users SET pw = ?, salt_c = ? WHERE id = ?').bind(await hashPassword(b.hash, pep), b.salt, s.id),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(s.id),
+    env.DB.prepare('DELETE FROM reset_tokens WHERE user_id = ?').bind(s.id), // an old reset link must not undo this
   ]);
   return json({ ok: true }, 200, { 'set-cookie': await startSession(req, env, s.id) });
 }
@@ -238,6 +239,7 @@ export async function deleteAccount(req, env) {
     ...OWNED.map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(s.id),
     env.DB.prepare('DELETE FROM auth_events WHERE user_id = ?').bind(s.id),
+    env.DB.prepare('UPDATE mod_actions SET before = NULL WHERE target_id = ?').bind(s.id), // these copies held the old name and email
   ]);
   return json({ ok: true }, 200, { 'set-cookie': cookie(SESSION, '', 0) });
 }
@@ -267,7 +269,7 @@ export async function forgot(req, env) {
   // same answer whether or not the account exists, so this can't be used to find accounts
   const ok = json({ ok: true, msg: 'If that account has an email, a reset link is on its way. Check spam too.' });
   if (!u || !u.email || u.closed || isBanned(u)) return ok;
-  await limit(env, 'forgot:' + u.id, 3, 3600);
+  try { await limit(env, 'forgot:' + u.id, 3, 3600); } catch (e) { return ok; } // saying "too many" here would reveal that the account exists
   const t = randomB64(32);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM reset_tokens WHERE user_id = ? OR expires_at < ?').bind(u.id, now()),
@@ -301,9 +303,14 @@ export async function reset(req, env) {
 // players can add or change their email from Profile (needed for resets)
 export async function setEmail(req, env) {
   const s = await requireUser(req, env); const b = await body(req);
+  if (s.guest) return bad('Create an account first.', 403);
+  // the email can reset the password, so changing it needs the password: an open browser is not enough to take the account
+  await limit(env, 'setemail:' + s.id, 5, 900);
+  const cur = await env.DB.prepare('SELECT pw FROM users WHERE id = ?').bind(s.id).first();
+  if (cur.pw && !(await checkPassword(String(b.old || ''), cur.pw, (await keys(env)).pepper))) return bad('That password is wrong.', 401);
   const e = String(b.email || '').trim().slice(0, 120);
   if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return bad('That email does not look right.');
   if (e && await env.DB.prepare('SELECT 1 FROM users WHERE email_lc = ? AND id != ?').bind(e.toLowerCase(), s.id).first()) return bad('That email is already used.');
-  await env.DB.prepare('UPDATE users SET email = ?, email_lc = ? WHERE id = ?').bind(e || null, e ? e.toLowerCase() : null, s.id).run();
+  await env.DB.batch([env.DB.prepare('UPDATE users SET email = ?, email_lc = ? WHERE id = ?').bind(e || null, e ? e.toLowerCase() : null, s.id), env.DB.prepare('DELETE FROM reset_tokens WHERE user_id = ?').bind(s.id)]);
   return json({ ok: true });
 }

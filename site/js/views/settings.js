@@ -74,12 +74,13 @@ function board(panel) {
     h('div', { class: 'set-board' }, h('div', null,
       h('span', { class: 'set-label' }, 'Board'), boardEditor(),
       h('span', { class: 'set-label' }, 'Pieces'), pick('piece', PIECES, fixPiece(prefs.get('piece', 'hype')), v => D.dataset.piece = v)), preview),
+    field('Site theme', seg('theme', 'dark', [['dark', 'Dark'], ['light', 'Light']])),
+    h('details', { class: 'more' }, h('summary', null, 'More'),
     field('Piece animation', seg('anim', 80, [[0, 'Off'], [80, 'Fast'], [200, 'Smooth']])),
     field('Coordinates', seg('coords', true, [[true, 'Show'], [false, 'Hide']])),
     field('Promotion', seg('autoQueen', true, [[true, 'Always queen'], [false, 'Let me choose']])),
     field('Win celebration', h('div', { class: 'row' }, seg('winfx', true, [[true, 'On'], [false, 'Off']]), h('button', { class: 'button button-empty', type: 'button', onclick: () => pv && import('../winfx.js').then(m => { play('win'); m.show(pv, { title: 'Checkmate', note: '3 wins in a row', loser: 'black' }); }) }, 'Show me')), 'Each win in a row plays one step higher.'),
-    field('Board size', size),
-    field('Site theme', seg('theme', 'dark', [['dark', 'Dark'], ['light', 'Light']]))));
+    field('Board size', size))));
   let pv = null; setTimeout(() => import('../board.js').then(b => { pv = b.makeBoard(preview.firstChild, { fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R', viewOnly: true, coordinates: true }); }), 0);
 }
 

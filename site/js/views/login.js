@@ -5,7 +5,7 @@ import { ME, login, signup } from '../account.js';
 import { F } from '../features.js';
 
 export async function render(root, mode = 'in') {
-  const q = new URLSearchParams(location.search), next = /^\/[^/]/.test(q.get('next') || '') ? q.get('next') : '/';
+  const q = new URLSearchParams(location.search), next = /^\/[^/\\]/.test(q.get('next') || '') ? q.get('next') : '/';
   if (ME.user && !ME.user.guest) { go(next, true); return; }
   if (q.get('e')) toast({ oauth: 'Lichess sign-in expired. Try again.', cancelled: 'Lichess sign-in cancelled.', lichess: 'Lichess did not answer. Try again.', closed: 'That account is closed.', lichessoff: 'Lichess sign-in is switched off.' }[q.get('e')] || 'Sign-in failed', 'bad');
   const C = (await cfgReady, CFG.v), MIN = C.accounts.minPassword;

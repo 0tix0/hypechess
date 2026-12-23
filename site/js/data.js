@@ -213,7 +213,7 @@ export const syncPlayer = (id, onProgress, opts) => isLi(id) ? liSync(nameOf(id)
 
 // ---------- PGN import (Lichess exports, chess.com downloads, anything) ----------
 let ChessP = null;
-async function Chess() { if (!ChessP) ChessP = import('https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js').then(m => m.Chess); return ChessP; }
+async function Chess() { if (!ChessP) ChessP = import('../vendor/lib/chess-1.4.0.js').then(m => m.Chess); return ChessP; }
 export async function importPgn(text, me, onProgress = () => {}) {
   me = me.toLowerCase();
   const C = await Chess();

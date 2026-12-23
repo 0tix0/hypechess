@@ -9,14 +9,18 @@ export const bad = (msg, status = 400) => json({ error: msg }, status);
 export async function body(req, max = 8192) {
   if (!/^application\/json\b/.test(req.headers.get('content-type') || '')) throw new HttpError(415, 'JSON only');
   const t = await req.text(); if (t.length > max) throw new HttpError(413, 'Too large');
-  try { return JSON.parse(t || '{}'); } catch (e) { throw new HttpError(400, 'Bad JSON'); }
+  let v; try { v = JSON.parse(t || '{}'); } catch (e) { throw new HttpError(400, 'Bad JSON'); }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new HttpError(400, 'Bad JSON'); return v;
 }
 export class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
-export function cookies(req) { const out = {}; for (const p of (req.headers.get('cookie') || '').split(/;\s*/)) { const i = p.indexOf('='); if (i > 0) out[p.slice(0, i)] = decodeURIComponent(p.slice(i + 1)); } return out; }
+export function cookies(req) { const out = {}; for (const p of (req.headers.get('cookie') || '').split(/;\s*/)) { const i = p.indexOf('='); if (i > 0) { try { out[p.slice(0, i)] = decodeURIComponent(p.slice(i + 1)); } catch (e) { /* not one of ours */ } } } return out; }
 export const cookie = (name, value, maxAge) => `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 export function ipPrefix(req) {
   const ip = req.headers.get('cf-connecting-ip') || '';
-  if (ip.includes(':')) return ip.split(':').slice(0, 4).join(':') + '::/64';
+  if (ip.includes(':')) { // write out the '::' first, or addresses in one network could look like many
+    const [a, b] = ip.toLowerCase().split('::'), x = a ? a.split(':') : [], y = b ? b.split(':') : []; if (b != null) while (x.length + y.length < 8) x.push('0');
+    return [...x, ...y].slice(0, 4).join(':') + '::/64';
+  }
   return ip.split('.').slice(0, 3).join('.') + '.0/24';
 }
 // ---- crypto ----

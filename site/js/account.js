@@ -20,7 +20,7 @@ export function loadMe() {
 }
 let argon = null;
 async function clientHash(password, salt) {
-  argon ||= import('https://cdn.jsdelivr.net/npm/hash-wasm@4.12.0/+esm');
+  argon ||= import('../vendor/lib/hash-wasm-4.12.0.js');
   const { argon2id } = await argon;
   return argon2id({ password, salt: new TextEncoder().encode('hypechess:' + salt), parallelism: 1, iterations: 2, memorySize: 19456, hashLength: 32, outputType: 'hex' });
 }
@@ -47,6 +47,10 @@ export async function changePassword(oldPw, newPw) {
   const { salt } = await api('/auth/salt?name=' + encodeURIComponent(ME.user.name));
   const old = await clientHash(oldPw, salt); const s2 = newSalt();
   await api('/auth/password', { old, salt: s2, hash: await clientHash(newPw, s2) });
+}
+export async function setEmail(email, password) {
+  const { salt } = await api('/auth/salt?name=' + encodeURIComponent(ME.user.name));
+  return api('/account/email', { email, old: password ? await clientHash(password, salt) : '' });
 }
 export async function logout(all = false) { await api(all ? '/auth/logout-all' : '/auth/logout', {}); ME.user = null; await loadMe(); }
 export const POOL = { 15: 'hyper', 30: 'hyper', 60: 'bullet', 120: 'bullet', 180: 'blitz', 182: 'blitz', 300: 'blitz' };

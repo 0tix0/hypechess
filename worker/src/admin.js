@@ -74,6 +74,7 @@ async function doAction(env, me, b, cfg) {
   if (!u) return 'No such player: ' + b.target;
   if (u.id === me.id && ['ban', 'close', 'delete', 'role', 'mark', 'ipban'].includes(b.action)) return 'Not on your own account.';
   if (u.role === 'admin' && me.role !== 'admin') return 'Only an admin can act on an admin.';
+  if (u.role === 'mod' && me.role !== 'admin' && u.id !== me.id && b.action !== 'note') return 'Only an admin can act on a moderator.';
   if (ADMIN_ONLY.includes(b.action) && me.role !== 'admin') return 'Admins only.';
   let before = { user: u }, after = null;
   switch (b.action) {
@@ -156,7 +157,11 @@ export async function undo(req, env) {
   if (me.role !== 'admin' && a.actor_id !== me.id) return bad('Only an admin can undo someone else\'s action.', 403);
   const kind = a.action.split(/[: ]/)[0], before = a.before ? JSON.parse(a.before) : null, after = a.after ? JSON.parse(a.after) : null;
   if (UNDOABLE_USER.includes(kind) && before && before.user) {
-    const u = before.user;
+    // put back only what this action changed. Restoring the whole old row would also bring back a role or lift a ban changed since
+    const now_ = await db.prepare(`SELECT ${USER_COLS} FROM users WHERE id = ?`).bind(before.user.id).first(); if (!now_) return bad('That player is gone.', 404);
+    if (me.role !== 'admin' && now_.role !== 'user') return bad('Only an admin can act on staff.', 403);
+    const F = { ban: ['banned_until', 'ban_reason'], unban: ['banned_until', 'ban_reason'], mark: ['marked'], unmark: ['marked'], close: ['closed'], reopen: ['closed'], rename: ['name', 'name_lc'], role: ['role'], flair: ['flair'], setemail: ['email', 'email_lc'], setchesscom: ['chesscom'] }[kind];
+    const u = { ...now_ }; for (const k of F) u[k] = before.user[k];
     const clash = await db.prepare('SELECT 1 FROM users WHERE name_lc = ? AND id != ?').bind(u.name_lc, u.id).first();
     if (clash) return bad('Can not undo: the old username is taken now.');
     await db.prepare('UPDATE users SET name = ?, name_lc = ?, email = ?, email_lc = ?, chesscom = ?, role = ?, flair = ?, marked = ?, closed = ?, banned_until = ?, ban_reason = ? WHERE id = ?')

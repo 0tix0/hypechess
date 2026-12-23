@@ -66,6 +66,7 @@ export class GameRoom extends DurableObject {
       if (!(await this.load())) return new Response('No game', { status: 404 });
       const pair = new WebSocketPair();
       if (req.headers.get('x-user') !== String(this.s.userId)) { // anyone else just watches
+        if (this.watchers() >= 300) return new Response('Full', { status: 503 });
         this.ctx.acceptWebSocket(pair[1], ['watch']); pair[1].send(JSON.stringify(this.watchState())); this.crowd();
         return new Response(null, { status: 101, webSocket: pair[0] });
       }
@@ -81,7 +82,7 @@ export class GameRoom extends DurableObject {
 
   async webSocketMessage(ws, raw) {
     if (!(await this.load()) || typeof raw !== 'string' || raw.length > 300) return;
-    let m; try { m = JSON.parse(raw); } catch (e) { return; }
+    let m; try { m = JSON.parse(raw); } catch (e) { return; } if (!m || typeof m !== 'object') return;
     const s = this.s, watch = this.ctx.getTags(ws).includes('watch');
     if (m.t === 'ping') return ws.send(JSON.stringify({ t: 'pong', at: m.at, ply: s.moves.length }));
     if (m.t === 'sync') return ws.send(JSON.stringify(watch ? this.watchState() : this.pub()));
@@ -133,7 +134,8 @@ export class GameRoom extends DurableObject {
   }
   async botMove(m) {
     const s = this.s;
-    if (typeof m.uci !== 'string' || m.ply !== s.moves.length || !s.botDue) return;
+    // only a plain legal move: a '!' token is a founder free move, and the player must not be able to send one in the bot's name
+    if (typeof m.uci !== 'string' || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(m.uci) || m.ply !== s.moves.length || !s.botDue) return;
     const mv = this.apply(m.uci); if (!mv) return this.send(this.pub());
     s.clk.bot -= s.botThink;
     if (s.clk.bot <= 0) { s.clk.bot = 0; s.moves.pop(); this.ch = replay(Chess, s.moves).ch; return this.flag('bot'); }
