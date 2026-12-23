@@ -1,7 +1,8 @@
 // Hypechess — Settings, chess.com style: a menu on the left, one panel at a time (AGPL-3.0-or-later)
 import { h, prefs, toast, go } from '../util.js';
 import { ME, loadMe, api, logout, changePassword } from '../account.js';
-import { BOARDS, PIECES, fixPiece, fixBoard } from '../themes.js';
+import { PIECES, fixPiece } from '../themes.js';
+import { boardEditor } from '../boardeditor.js';
 import { play, SOUND_SETS, setSoundSet } from '../sound.js';
 import { avatarEl, shrink, flagOf } from './user.js';
 
@@ -64,13 +65,13 @@ function board(panel) {
   const preview = h('div', { class: 'board-wrap set-preview' }, h('div', { class: 'cg-board-el' }));
   const pick = (k, list, cur, apply) => h('div', { class: 'swatches' }, ...list.map(([v, t]) => h('button', { type: 'button', class: 'swatch ' + k, 'aria-pressed': String(v === cur), dataset: { v }, onclick: e => {
     prefs.set(k, v); apply(v); e.currentTarget.parentNode.querySelectorAll('.swatch').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } },
-    k === 'board' ? h('i', { class: 'sw-board', 'data-b': v }) : h('i', { class: 'sw-piece', style: `background-image:url(/piece/${v}/wN.svg)` }), h('span', null, t))));
+    h('i', { class: 'sw-piece', style: `background-image:url(/piece/${v}/wN.svg)` }), h('span', null, t))));
   const seg = (k, def, opts) => { const cur = String(prefs.get(k, def)); const el = h('div', { class: 'seg' }, ...opts.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(String(v) === cur), onclick: e => { prefs.set(k, v); el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); if (k === 'theme') D.dataset.theme = v; } }, t))); return el; };
   const size = h('input', { type: 'range', min: 60, max: 100, value: prefs.get('boardSize', 100) });
   size.oninput = () => { prefs.set('boardSize', +size.value); D.style.setProperty('--board-scale', size.value / 100); };
   panel.replaceChildren(h('div', { class: 'set-form' }, h('h2', null, 'Board and pieces'),
     h('div', { class: 'set-board' }, h('div', null,
-      h('span', { class: 'set-label' }, 'Board'), pick('board', BOARDS, fixBoard(prefs.get('board', 'walnut')), v => D.dataset.board = v),
+      h('span', { class: 'set-label' }, 'Board'), boardEditor(),
       h('span', { class: 'set-label' }, 'Pieces'), pick('piece', PIECES, fixPiece(prefs.get('piece', 'cburnett')), v => D.dataset.piece = v)), preview),
     field('Piece animation', seg('anim', 80, [[0, 'Off'], [80, 'Fast'], [200, 'Smooth']])),
     field('Coordinates', seg('coords', true, [[true, 'Show'], [false, 'Hide']])),
@@ -89,9 +90,9 @@ function sound(panel) {
   const sets = h('div', { class: 'bots' }, ...SOUND_SETS.map(([k, t]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === cur), onclick: async e => {
     sets.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); await setSoundSet(k); play('move'); } }, t)));
   panel.replaceChildren(h('div', { class: 'set-form' }, h('h2', null, 'Sound'),
-    h('span', { class: 'set-label' }, 'Sound set'), sets, h('p', { class: 'set-help', style: 'margin:6px 0 18px' }, 'Piano, Retro, Futuristic and Effects are Lichess\'s free sound sets (by Enigmahack).'),
+    h('span', { class: 'set-label' }, 'Sound set'), sets, h('p', { class: 'set-help', style: 'margin:6px 0 18px' }, 'Wood, Felt and Stone are Hypechess\'s own. Piano, Retro, Futuristic and Effects are Lichess\'s free sound sets (by Enigmahack).'),
     field('Volume', h('div', { class: 'row' }, vol, val), 'Set it to 0 to turn sounds off.'),
-    h('span', { class: 'set-label' }, 'Listen'), h('div', { class: 'row' }, test('Move', 'move'), test('Capture', 'capture'), test('Game start', 'start'), test('Win', 'win'), test('Loss', 'loss'), test('Draw', 'draw'), test('Low time', 'low'))));
+    h('span', { class: 'set-label' }, 'Listen'), h('div', { class: 'row' }, test('Move', 'move'), test('Capture', 'capture'), test('Check', 'check'), test('Castle', 'castle'), test('Promotion', 'promote'), test('Game start', 'start'), test('Win', 'win'), test('Loss', 'loss'), test('Draw', 'draw'), test('Low time', 'low'))));
 }
 
 function password(panel) {

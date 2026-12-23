@@ -14,6 +14,8 @@ https://:version.:project.pages.dev/*
   Cache-Control: no-cache
 /css/*
   Cache-Control: no-cache
+/texture/*
+  Cache-Control: public, max-age=604800
 /data/*
   Cache-Control: public, max-age=300
 /*

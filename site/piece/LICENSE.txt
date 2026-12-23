@@ -4,3 +4,4 @@ merida: Armando Hernandez Marroquin, GPL-2.0-or-later
 chessnut: Alexis Luengas, Apache-2.0
 pirouetti: pirouetti, AGPL-3.0-or-later
 fantasy: Maurizio Monge, MIT
+hype: Hypechess, drawn by tools/look/pieces.py, AGPL-3.0-or-later

@@ -1,0 +1,1 @@
+Hypechess textures, made by tools/look/textures.py, AGPL-3.0-or-later.

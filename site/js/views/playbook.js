@@ -1,4 +1,5 @@
 import { BOARDS, PIECES } from '../themes.js';
+import { useBoard } from '../skin.js';
 import { play } from '../sound.js';
 // hypechess — your playbook: the rules, with your own numbers beside them (AGPL-3.0-or-later)
 import { h, fx, fint, kv, toast, prefs } from '../util.js';
@@ -43,7 +44,7 @@ export async function settings(root) {
   const D = document.documentElement;
   const theme = sel('theme', 'dark', [['dark', 'Dark'], ['light', 'Light']], v => D.dataset.theme = v);
   const piece = sel('piece', 'cburnett', PIECES, v => D.dataset.piece = v);
-  const board = sel('board', 'walnut', BOARDS, v => D.dataset.board = v);
+  const board = sel('board', 'walnut', BOARDS, v => useBoard(v));
   const anim = sel('anim', 80, [[0, 'Off (fastest)'], [80, 'Fast'], [200, 'Normal']]);
   const coords = sel('coords', true, [[true, 'Show'], [false, 'Hide']]);
   const queen = sel('autoQueen', true, [[true, 'Always queen'], [false, 'Let me choose']]);

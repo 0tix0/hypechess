@@ -10,7 +10,8 @@ import { tabs } from './views/nav.js';
 import { CFG, ready as cfgReady } from './config.js';
 import { ME, loadMe, ratingText } from './account.js';
 import { F, isHidden } from './features.js';
-import { fixPiece, fixBoard } from './themes.js';
+import { fixPiece } from './themes.js';
+import { useBoard } from './skin.js';
 import { navIcon } from './icons.js';
 import { startLobby, challengeButton } from './lobbysock.js';
 
@@ -187,11 +188,11 @@ async function cleanup() { await Promise.all([...USED].map(f => import(`./views/
 
 async function boot() {
   const D = document.documentElement;
-  D.dataset.theme = prefs.get('theme', 'dark'); D.dataset.piece = fixPiece(prefs.get('piece', 'cburnett')); D.dataset.board = fixBoard(prefs.get('board', 'walnut'));
+  D.dataset.theme = prefs.get('theme', 'dark'); D.dataset.piece = fixPiece(prefs.get('piece', 'cburnett')); useBoard(prefs.get('board', 'walnut'));
   cfgReady.then(c => {
     // site-wide defaults apply to anyone who has not picked their own
     if (prefs.get('piece', null) == null) D.dataset.piece = fixPiece(c.look.piece);
-    if (prefs.get('board', null) == null) D.dataset.board = fixBoard(c.look.board);
+    if (prefs.get('board', null) == null) useBoard(c.look.board);
     if (!document.title.startsWith(c.look.siteName)) document.title = c.look.siteName + ' · fast chess';
     const ft = document.getElementById('foot-extra'); if (ft) ft.textContent = c.look.footer;
   });
@@ -202,7 +203,7 @@ async function boot() {
   document.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('a'); if (!a || a.target || a.hasAttribute('download') || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const href = a.getAttribute('href'); if (!href || !href.startsWith('/') || href.startsWith('//')) return;
-    if (/^\/(api|learn|privacy|terms|models|vendor|data|img|css|js|engine|board|piece|flair|sound)(\/|$|\?)/.test(href) || /\.[a-z0-9]+$/i.test(href.split('?')[0])) return;
+    if (/^\/(api|learn|privacy|terms|models|vendor|data|img|css|js|engine|board|piece|texture|flair|sound)(\/|$|\?)/.test(href) || /\.[a-z0-9]+$/i.test(href.split('?')[0])) return;
     e.preventDefault(); go(href);
   });
   let wasIn = null; // re-route only when someone signs in or out, never mid-game
