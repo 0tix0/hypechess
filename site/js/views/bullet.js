@@ -1,5 +1,5 @@
 // Hypechess — Bullet: speed drills for 15 and 30 second chess (AGPL-3.0-or-later)
-import { h, s, kv, go, shuffle, rnd } from '../util.js';
+import { h, kv, go, shuffle, rnd } from '../util.js';
 import { makeBoard, col } from '../board.js';
 import { Chess, dests, START } from '../chesslib.js';
 import { moveSound, play, blip } from '../sound.js';
@@ -24,28 +24,20 @@ export async function render(root, which, arg) {
   const D = await loadRuns(), P = profile(D), day = await kv.get('drillDay', {}); if (cx.dead) return; const set = todaysSet(D), done = day.d === today() ? day.done || [] : [];
   // ---------- the overview: how fast you are, and at what ----------
   const row = ([k, d]) => { const o = D[k], r = o && ratingOf(k, o.best), sp = o && SPOT[k] && slowest(o.tags);
-    return h('a', { class: 'dr', href: '/bullet/' + k }, h('b', null, d.name), h('span', { class: 'dr-l' }, sp ? h('em', null, `Slowest: ${SPOT[k](sp.tag)}, ${(sp.ms / 1000).toFixed(1)}s against ${(sp.rest / 1000).toFixed(1)}s`) : d.line), o ? h('span', { class: 'dr-t' }, ...o.runs.slice(-8).map(x => h('i', { style: `height:${Math.max(8, Math.min(100, ratingOf(k, x.v) / 26)).toFixed(0)}%` }))) : h('span', { class: 'dr-t' }), h('strong', { class: r ? '' : 'none' }, r ? String(r) : 'New')); };
+    return h('a', { class: 'dr', href: '/bullet/' + k }, h('b', null, d.name), h('span', { class: 'dr-l' }, sp ? h('em', null, `Slowest: ${SPOT[k](sp.tag)}, ${(sp.ms / 1000).toFixed(1)}s against ${(sp.rest / 1000).toFixed(1)}s`) : d.short || d.line), o ? h('span', { class: 'dr-t' }, ...o.runs.slice(-8).map(x => h('i', { style: `height:${Math.max(8, Math.min(100, ratingOf(k, x.v) / 26)).toFixed(0)}%` }))) : h('span', { class: 'dr-t' }), h('strong', { class: r ? '' : 'none' }, r ? String(r) : 'New')); };
   const lk = h('section', { class: 'box lk-box' });
-  root.replaceChildren(lk, h('div', { class: 'spd' },
-    h('div', { class: 'spd-me box' }, h('h1', null, 'Speed', info('Your speed rating', 'Each drill gives a rating from your best run. The overall number is pulled down by your weakest skill.', 'The scale is an estimate of what an 800, 1500, 2000 and 2500 bullet player would manage. It is not a chess rating.')),
-      h('div', { class: 'spd-n' }, P.all ? h('strong', null, String(P.all)) : null, h('span', null, P.all ? 'speed rating' : `Play one drill in each group to get your rating. ${P.have} of 5 done.`)), radar(P.skill),
-      h('a', { class: 'button big', href: '/bullet/daily' }, done.length >= set.length ? 'Go again' : done.length ? 'Carry on' : 'Today\'s five minutes'), h('div', { class: 'spd-day' }, ...set.map((k, i) => h('i', { class: i < done.length ? 'on' : '', title: DRILLS[k].name })))),
-    h('div', { class: 'spd-list' }, ...Object.entries(SKILLS).map(([s1, t]) => h('section', { class: 'box' }, h('h2', null, h('span', null, t), h('span', { class: 'rl', dataset: { s: s1 } })), ...Object.entries(DRILLS).filter(([, d]) => d.skill === s1).map(row))), h('p', { class: 'spd-src' }))));
+  root.replaceChildren(h('div', { class: 'bu' }, lk, h('section', { class: 'box bu-s' },
+    h('div', { class: 'bu-h' }, h('h2', null, 'Speed drills', info('Your speed rating', 'Each drill gives a rating from your best run. The overall number is pulled down by your weakest skill.', 'The scale is an estimate of what an 800, 1500, 2000 and 2500 bullet player would manage. It is not a chess rating.')), P.all ? h('strong', null, String(P.all)) : null,
+      h('div', { class: 'bu-d' }, h('div', { class: 'spd-day' }, ...set.map((k, i) => h('i', { class: i < done.length ? 'on' : '', title: DRILLS[k].name }))), h('a', { class: 'button', href: '/bullet/daily' }, done.length >= set.length ? 'Go again' : done.length ? 'Carry on' : 'Today\'s five minutes'))),
+    h('div', { class: 'bu-g' }, ...Object.entries(SKILLS).map(([s1, t]) => h('div', { class: 'bu-c' }, h('h3', null, t), h('p', { class: 'rl', dataset: { s: s1 } }), ...Object.entries(DRILLS).filter(([, d]) => d.skill === s1).map(row)))), h('p', { class: 'spd-src' }))));
   leakBox(lk, cx).catch(e => console.error(e));
   // the same skills in their own bullet games
   await (ME.ready || loadMe()); const id = myId(), src = root.querySelector('.spd-src'); if (cx.dead) return;
   if (!id) return src.replaceChildren('Add your chess.com or Lichess name on ', h('a', { href: '/blunders' }, 'Blunders'), ' and each skill is measured in your real games too.');
   try { const [B, games] = await Promise.all([loadBox(id), loadGames(id)]); if (cx.dead) return; const F = fromGames(games, B, groupOf); if (!F) return;
     for (const el of root.querySelectorAll('.rl')) { const x = F.out[el.dataset.s]; if (x) el.replaceChildren(h('b', null, x.v), ' ' + x.t, x.was ? h('i', { class: x.good ? 'good' : 'bad' }, ` was ${x.was}`) : ''); }
-    src.textContent = `On the right of each skill: your last ${F.n} games at ${GROUPS[F.group].name}, against the 150 before. That is the number training should move.`; } catch (e) { /* no connection: the drills work without it */ }
+    src.textContent = `The numbers under each skill are from your last ${F.n} games at ${GROUPS[F.group].name}, against the 150 before. That is the number training should move.`; } catch (e) { /* no connection: the drills work without it */ }
 }
-function radar(S) {
-  const K = Object.keys(SKILLS), C = 100, Rr = 66, pt = (i, f) => { const a = -Math.PI / 2 + i * 2 * Math.PI / K.length; return [C + Math.cos(a) * Rr * f, C + Math.sin(a) * Rr * f]; }, poly = f => K.map((_, i) => pt(i, f(i)).map(v => v.toFixed(1)).join(',')).join(' ');
-  const sv = s('svg', { viewBox: '-34 6 268 176', class: 'radar', role: 'img', 'aria-label': K.map(k => `${SKILLS[k]} ${S[k] || 'not measured'}`).join(', ') });
-  for (const f of [.33, .66, 1]) sv.append(s('polygon', { points: poly(() => f), class: 'g' })); sv.append(s('polygon', { points: poly(i => Math.max(.04, Math.min(1, (S[K[i]] || 0) / 2700))), class: 'v' }));
-  K.forEach((k, i) => { const [x, y] = pt(i, 1.2); sv.append(s('text', { x, y: y + 4, 'text-anchor': x > C + 8 ? 'start' : x < C - 8 ? 'end' : 'middle' }, SKILLS[k])); }); return sv;
-}
-
 // ---------- today's set: one drill after another ----------
 async function daily(root, cx) {
   const D = await loadRuns(), saved = await kv.get('drillDay', {}); let st = saved.d === today() ? saved : { d: today(), set: todaysSet(D), done: [] }; if (st.done.length >= st.set.length) st = { d: today(), set: todaysSet(D), done: [] };

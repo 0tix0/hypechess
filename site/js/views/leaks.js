@@ -10,7 +10,7 @@ import { picture } from './blunders.js';
 import { ME, loadMe } from '../account.js';
 import { nameOf, isLi } from '../data.js';
 import { loadPoints, facing, price, typical, drawTime } from '../points.js';
-import { loadLeaks, saveLeaks, readInBackground, rank, planBlock, effect, nextMoment, markMoment, leakName, NODES, BLOCK, score, is30 } from '../leaks.js';
+import { loadLeaks, saveLeaks, readInBackground, rank, planBlock, effect, nextMoment, markMoment, worstMoment, leakName, NODES, BLOCK, score, is30 } from '../leaks.js';
 import { markActivity } from '../streak.js';
 import { info } from '../info.js';
 
@@ -24,12 +24,25 @@ export async function leakBox(el, cx) {
   let M, B, games; try { [M, B, games] = await Promise.all([loadPoints(), loadLeaks(id), loadGames(id)]); } catch (e) { if (!cx.dead) el.replaceChildren(h('h2', null, 'Your weaknesses'), h('p', { class: 'lk-p' }, e.message)); return; }
   if (cx.dead) return; const n30 = games.filter(is30).length; if (n30 < 20) return el.replaceChildren(h('h2', null, 'Your weaknesses'), h('p', { class: 'lk-p' }, `This needs 20 games of 30 seconds. You have ${n30}.`));
   const wait = (i, n) => { if (!cx.dead && !B.ready) el.replaceChildren(h('h2', null, 'Your weaknesses'), h('div', { class: 'lk-w' }, h('i', { style: `width:${n ? 100 * i / n : 0}%` })), h('p', { class: 'lk-p' }, `Reading your games${n ? `: ${i} of ${n}` : ''}. You can use the rest of the site meanwhile.`)); };
+  // a big one shows the dearest moment of its kind from your own games, with the move you played
+  const byId = new Map(games.map(g => [String(g.id), g]));
+  const card = x => {
+    const nm = leakName(x.i), m = worstMoment(B, x.i, k => byId.has(String(k))); let pic = null, cap = null;
+    if (m) {
+      const g = byId.get(String(m.gid)), c = new Chess(); let last = null; for (const q of g.san.slice(0, m.ply)) last = c.move(q);
+      const f = c.fen(), mv = c.move(g.san[m.ply]), left = g.clk[m.ply - 2], b = h('div', { class: 'cg-board-el' }); pic = h('div', { class: 'wk-bd' }, b);
+      requestAnimationFrame(() => { if (b.isConnected) makeBoard(b, { fen: f, orientation: col(g.c), lastMove: last ? [last.from, last.to] : undefined, viewOnly: true, coordinates: false }).setAutoShapes([{ orig: mv.from, dest: mv.to, brush: 'red', modifiers: { lineWidth: 13 } }]); });
+      cap = h('p', null, h('b', null, `${mv.san} against ${g.opp}`), h('span', null, `Winning chances ${pct(m.v0)} → ${pct(m.v1)}`), left != null ? h('span', null, `${clockText(left)} on your clock`) : null);
+    }
+    return h(x.moments ? 'a' : 'div', { class: 'wk-c', href: x.moments ? '/bullet/weaknesses/' + x.i : null }, pic, h('div', { class: 'wk-t' }, h('h3', null, nm.what), h('span', { class: 'wk-how' }, nm.how), h('strong', null, per(x.cost)), h('small', null, 'points per 100 games'), cap));
+  };
   const draw = () => {
     if (cx.dead) return; const R = rank(M, B); if (!R.L.length) return el.replaceChildren(h('h2', null, 'Your weaknesses'), h('p', { class: 'lk-p' }, 'Not enough of your games could be read.'));
     const block = planBlock(M, B), E = effect(B), bad = R.L.filter(x => x.cost < -.004).slice(0, 7), mx = Math.max(...bad.map(x => -x.cost), .01); saveLeaks(id, B);
     el.replaceChildren(h('div', { class: 'lk-h' }, h('h2', null, 'Your weaknesses', info('What counts as a weakness', 'Every move you make changes your chance of winning, through the board and through the clock. A weakness is where you lose more than players 300 points above you do in the same spot.', 'Points per 100 games. One win is one point. Estimated from real 30-second games.')), h('span', null, `last ${R.n} games of 30 seconds`)),
-      h('div', { class: 'lk-l' }, ...bad.map(x => { const nm = leakName(x.i), on = block && block.on.includes(x.i); return h(x.moments ? 'a' : 'div', { class: 'lk-r' + (on ? ' on' : ''), href: x.moments ? '/bullet/weaknesses/' + x.i : null }, h('span', { class: 'lk-n' }, h('b', null, nm.what), h('small', null, nm.how)), h('span', { class: 'lk-b' }, h('i', { style: `width:${(100 * -x.cost / mx).toFixed(0)}%` })), h('span', { class: 'lk-c' }, per(x.cost))); })),
-      block ? h('div', { class: 'lk-f' }, h('a', { class: 'button big', href: '/bullet/weaknesses' }, 'Train the top two'), h('p', { class: 'lk-p' }, block.early ? 'With 100 games read, it also checks whether training worked.' : working(E))) : '');
+      h('div', { class: 'wk-top' }, ...bad.slice(0, 2).map(card)),
+      bad.length > 2 ? h('div', { class: 'wk-rest' }, ...bad.slice(2).map(x => { const nm = leakName(x.i); return h(x.moments ? 'a' : 'div', { class: 'wk-r', href: x.moments ? '/bullet/weaknesses/' + x.i : null }, h('b', null, nm.what), h('small', null, nm.how), h('span', null, per(x.cost)), h('i', { style: `width:${(100 * -x.cost / mx).toFixed(0)}%` })); })) : '',
+      block ? h('div', { class: 'lk-f' }, h('a', { class: 'button big', href: '/bullet/weaknesses' }, 'Train the top two'), h('div', { class: 'wk-st' }, block.early ? null : h('div', { class: 'lk-w' }, h('i', { style: `width:${Math.min(100, 100 * (E ? E.n : 0) / BLOCK)}%` })), h('p', { class: 'lk-p' }, block.early ? 'With 100 games read, it also checks whether training worked.' : working(E)))) : '');
   };
   if (B.ready) draw(); else wait(0, 0); // new games since last time: the last result stays up until they are read
   await readInBackground(M, id, B, games, wait); draw();

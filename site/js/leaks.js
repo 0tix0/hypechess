@@ -67,5 +67,7 @@ export function nextMoment(B, leaks, skip = new Set()) {
   const now = Date.now(), A = []; for (const g of list(B).slice(0, 300)) for (const m of g.m) if (leaks.includes(m[1]) && m[4] < m[3] - .05) { const k = g.id + ':' + m[0], s = B.seen[k]; if (skip.has(k) || (s && s.due > now)) continue; A.push({ k, gid: g.id, ply: m[0], leak: m[1], price: m[2], v0: m[3], v1: m[4], w: (s ? .5 : 0) + Math.max(-.4, m[2]) * -1 + Math.random() * .12 }); }
   return A.sort((a, b) => b.w - a.w)[0] || null;
 }
+// the dearest moment of one kind, to show what it looks like
+export function worstMoment(B, leak, has) { let b = null; for (const g of list(B).slice(0, 200)) if (has(g.id)) for (const m of g.m) if (m[1] === leak && m[4] < m[3] - .05 && (!b || m[2] < b.price)) b = { gid: g.id, ply: m[0], price: m[2], v0: m[3], v1: m[4] }; return b; }
 export function markMoment(B, k, ok) { const s = B.seen[k] || { n: 0, box: 0 }; s.n++; s.box = ok ? s.box + 1 : 0; s.due = Date.now() + (ok ? [1, 3, 8, 21, 60][Math.min(4, s.box - 1)] * 864e5 : 6e5); B.seen[k] = s; B.pace = Math.max(.35, Math.min(1.6, B.pace * (ok ? .97 : 1.17))); } // settles where you hold on 85% of the time
 export { SITS };

@@ -11,11 +11,11 @@ export const DRILLS = {
   retake: { name: 'Take back', skill: 'react', sec: 30, ref: [32, 47, 60, 72], unit: 'a minute', line: 'They take. Take back.' },
   dodge: { name: 'Threats', skill: 'react', sec: 45, ref: [10, 18, 28, 40], unit: 'a minute', line: 'Their move threatens something. Play any move that loses nothing.' },
   premove: { name: 'Premove or not', skill: 'judge', sec: 45, ref: [14, 26, 38, 50], unit: 'a minute', line: 'They are about to move. Is this premove safe against everything?' },
-  flow: { name: 'Think on their time', skill: 'judge', sec: 40, ref: [8, 20, 32, 45], unit: 'premoves', line: 'They take half a second a move. Have your next move in before they are done. Hanging a piece costs three.' },
+  flow: { name: 'Think on their time', skill: 'judge', sec: 40, ref: [8, 20, 32, 45], unit: 'premoves', short: 'Get your next move in before theirs lands.', line: 'They take half a second a move. Have your next move in before they are done. Hanging a piece costs three.' },
   mouse: { name: 'Mouse', skill: 'hands', sec: 30, ref: [48, 66, 82, 98], unit: 'a minute', line: 'Move the piece to the marked square.' },
-  opening: { name: 'First eight moves', skill: 'hands', ref: [9, 5.5, 3.5, 2.2], low: true, unit: 's', line: 'Play your own opening, eight moves with each colour. Premove. Losing a piece costs two seconds.' },
+  opening: { name: 'First eight moves', skill: 'hands', ref: [9, 5.5, 3.5, 2.2], low: true, unit: 's', short: 'Your own opening, eight moves with each colour.', line: 'Play your own opening, eight moves with each colour. Premove. Losing a piece costs two seconds.' },
   finish: { name: 'Finishing', skill: 'clock', ref: [15, 10, 6.5, 4.2], low: true, unit: 's a mate', line: 'Mate the lone king three times. It answers instantly.' },
-  scramble: { name: 'Scramble', skill: 'clock', sec: 10, ref: [8, 13, 19, 25], unit: 'moves', line: 'Ten seconds on your clock, their moves are instant. Make moves, hang nothing.' },
+  scramble: { name: 'Scramble', skill: 'clock', sec: 10, ref: [8, 13, 19, 25], unit: 'moves', short: 'Ten seconds left. Keep moving, hang nothing.', line: 'Ten seconds on your clock, their moves are instant. Make moves, hang nothing.' },
 };
 const R = [800, 1500, 2000, 2500];
 export function ratingOf(k, v) {
