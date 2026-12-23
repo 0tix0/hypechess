@@ -12,11 +12,22 @@ const START = { r: 1500, rd: 500, vol: 0.09 };
 // ---- the puzzle files, read from the site (kept in memory for a while; the edge cache keeps them a day) ----
 // /data/pz/r<bucket>.json = [[id, fen, moves, rating, themeIdx '3.15', openingIdx], ...], bucket = rating rounded down to 50
 const FILES = new Map();
+// The Worker answers on hypechess.pro itself, and asking your own domain for a file can fail, so the Pages address
+// comes first. Only good answers are cached.
+async function readFile(env, path) {
+  for (const base of [env.FILES || 'https://hypechess.pages.dev', env.ORIGIN || 'https://hypechess.pro']) {
+    try {
+      const r = await fetch(new URL(path, base), { cf: { cacheTtlByStatus: { '200-299': 86400, '300-599': 0 }, cacheEverything: true } });
+      if (r.ok) return await r.text(); if (r.status === 404) return '';
+      console.error('puzzle file', base, path, r.status);
+    } catch (e) { console.error('puzzle file', base, path, String(e)); }
+  }
+  throw new HttpError(503, 'Puzzles are unavailable right now. Try again in a minute.');
+}
 function pzFile(env, path) {
   let t = FILES.get(path);
   if (!t) {
-    t = fetch(new URL(path, env.ORIGIN || 'https://hypechess.pro'), { cf: { cacheTtl: 86400, cacheEverything: true } })
-      .then(r => { if (r.status === 404) return ''; if (!r.ok) throw new HttpError(503, 'Puzzles are unavailable right now. Try again in a minute.'); return r.text(); });
+    t = readFile(env, path);
     t.catch(() => FILES.delete(path)); FILES.set(path, t);
     if (FILES.size > 60) FILES.delete(FILES.keys().next().value);
   }
