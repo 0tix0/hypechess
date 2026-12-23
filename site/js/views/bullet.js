@@ -10,25 +10,28 @@ import { info } from '../info.js';
 import { DRILLS, SKILLS, SPOT, ratingOf, showValue, loadRuns, saveRun, profile, todaysSet, slowest, fromGames } from '../drills.js';
 import { myId, loadBox, loadGames, groupOf, GROUPS } from '../blunders.js';
 import { ME, loadMe } from '../account.js';
+import { leakBox, session } from './leaks.js';
 
 let cur = null;
-export function cleanup() { if (!cur) return; const c = cur; cur = null; c.dead = true; cancelAnimationFrame(c.raf); c.ts.forEach(clearTimeout); removeEventListener('keydown', c.key); }
+export function cleanup() { if (!cur) return; const c = cur; cur = null; c.dead = true; cancelAnimationFrame(c.raf); c.ts.forEach(clearTimeout); if (c.stop) c.stop(); removeEventListener('keydown', c.key); }
 const DATA = {}; const load = k => (DATA[k] ||= fetch(`/data/drills/${k === 'flow' ? 'scramble' : k}.json`).then(r => { if (!r.ok) throw 0; return r.json(); }).catch(() => { delete DATA[k]; throw new Error('Could not load the positions. Check your connection.'); }));
 const none = { color: undefined, dests: new Map() };
 const U = m => m.from + m.to + (m.promotion || ''), mv = (c, u) => c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' });
 
-export async function render(root, which) {
+export async function render(root, which, arg) {
   cleanup(); const cx = cur = { dead: false, raf: 0, ts: [], key: null };
-  if (which === 'daily') return daily(root, cx); if (which && DRILLS[which]) return drill(root, cx, which); if (which) return go('/bullet', true);
+  if (which === 'daily') return daily(root, cx); if (which === 'leaks') return session(root, cx, arg); if (which && DRILLS[which]) return drill(root, cx, which); if (which) return go('/bullet', true);
   const D = await loadRuns(), P = profile(D), day = await kv.get('drillDay', {}); if (cx.dead) return; const set = todaysSet(D), done = day.d === today() ? day.done || [] : [];
   // ---------- the overview: how fast you are, and at what ----------
   const row = ([k, d]) => { const o = D[k], r = o && ratingOf(k, o.best), sp = o && SPOT[k] && slowest(o.tags);
     return h('a', { class: 'dr', href: '/bullet/' + k }, h('b', null, d.name), h('span', { class: 'dr-l' }, sp ? h('em', null, `Slowest: ${SPOT[k](sp.tag)}, ${(sp.ms / 1000).toFixed(1)}s against ${(sp.rest / 1000).toFixed(1)}s`) : d.line), o ? h('span', { class: 'dr-t' }, ...o.runs.slice(-8).map(x => h('i', { style: `height:${Math.max(8, Math.min(100, ratingOf(k, x.v) / 26)).toFixed(0)}%` }))) : h('span', { class: 'dr-t' }), h('strong', { class: r ? '' : 'none' }, r ? String(r) : 'New')); };
-  root.replaceChildren(h('div', { class: 'spd' },
+  const lk = h('section', { class: 'box lk-box' });
+  root.replaceChildren(lk, h('div', { class: 'spd' },
     h('div', { class: 'spd-me box' }, h('h1', null, 'Speed', info('Your speed rating', 'Each drill gives a rating from your best run. The overall number is pulled down by your weakest skill.', 'The scale is an estimate of what an 800, 1500, 2000 and 2500 bullet player would manage. It is not a chess rating.')),
       h('div', { class: 'spd-n' }, P.all ? h('strong', null, String(P.all)) : null, h('span', null, P.all ? 'speed rating' : `Play one drill in each group to get your rating. ${P.have} of 5 done.`)), radar(P.skill),
       h('a', { class: 'button big', href: '/bullet/daily' }, done.length >= set.length ? 'Go again' : done.length ? 'Carry on' : 'Today\'s five minutes'), h('div', { class: 'spd-day' }, ...set.map((k, i) => h('i', { class: i < done.length ? 'on' : '', title: DRILLS[k].name })))),
     h('div', { class: 'spd-list' }, ...Object.entries(SKILLS).map(([s1, t]) => h('section', { class: 'box' }, h('h2', null, h('span', null, t), h('span', { class: 'rl', dataset: { s: s1 } })), ...Object.entries(DRILLS).filter(([, d]) => d.skill === s1).map(row))), h('p', { class: 'spd-src' }))));
+  leakBox(lk, cx).catch(e => console.error(e));
   // the same skills in their own bullet games
   await (ME.ready || loadMe()); const id = myId(), src = root.querySelector('.spd-src'); if (cx.dead) return;
   if (!id) return src.replaceChildren('Add your chess.com or Lichess name on ', h('a', { href: '/blunders' }, 'Blunders'), ' and each skill is measured in your real games too.');

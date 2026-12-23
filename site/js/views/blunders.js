@@ -16,7 +16,7 @@ export function cleanup() { if (!cur) return; const c = cur; cur = null; c.dead 
 
 // chess.com pictures, looked up once per player
 const PICS = new Map();
-async function picture(id) {
+export async function picture(id) {
   if (!id || isLi(id)) return null; const k = id.toLowerCase(); if (PICS.has(k)) return PICS.get(k);
   let u = await kv.get('pic:' + k, undefined); if (u === undefined || u === null) { try { const r = await fetch('https://api.chess.com/pub/player/' + encodeURIComponent(k)); u = r.ok ? (await r.json()).avatar || '' : ''; await kv.set('pic:' + k, u); } catch (e) { u = ''; } }
   PICS.set(k, u); return u;
