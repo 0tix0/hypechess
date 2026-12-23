@@ -15,14 +15,16 @@ const FILES = new Map();
 // The Worker answers on hypechess.pro itself, and asking your own domain for a file can fail, so the Pages address
 // comes first. Only good answers are cached.
 async function readFile(env, path) {
+  let why = '';
   for (const base of [env.FILES || 'https://hypechess.pages.dev', env.ORIGIN || 'https://hypechess.pro']) {
     try {
       const r = await fetch(new URL(path, base), { cf: { cacheTtlByStatus: { '200-299': 86400, '300-599': 0 }, cacheEverything: true } });
       if (r.ok) return await r.text(); if (r.status === 404) return '';
-      console.error('puzzle file', base, path, r.status);
-    } catch (e) { console.error('puzzle file', base, path, String(e)); }
+      why += ' ' + r.status;
+    } catch (e) { why += ' ' + String(e && e.message || e).slice(0, 90); }
   }
-  throw new HttpError(503, 'Puzzles are unavailable right now. Try again in a minute.');
+  console.error('puzzle file', path, why);
+  throw new HttpError(503, `Puzzles are unavailable right now. Try again in a minute. (${why.trim()})`);
 }
 function pzFile(env, path) {
   let t = FILES.get(path);
