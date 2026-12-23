@@ -11,17 +11,21 @@ export const isMaterial = k => k in OWN, own = s => MATERIALS.some(m => m[0] ===
 const BASE = { set: 'auto', win: 'WinBig', climb: true, vary: true, stereo: true, pitch: 0, bass: 0, bright: 100, room: 0, opp: 80, ev: {} };
 // one time: the old choice carries over, except the old defaults, which now follow the board
 try { if (prefs.get('soundMig', 0) < 4) { const s = prefs.get('soundSet', 'standard'); if (!prefs.get('snd', null) && LICHESS.slice(1).some(x => x[0] === s)) prefs.set('snd', { set: s }); prefs.set('soundMig', 4); } } catch (e) {}
-let C = { ...BASE, ...prefs.get('snd', {}) }, ctx = null, bus = null, vol = prefs.get('volume', 70) / 100, moveAt = 0; const packs = {}, files = {}, last = {};
+// one time: the speaker button beside the board used to save "muted" without muting, so the next visit was silent. Undo those
+try { if (!prefs.get('volMig', 0)) { if (prefs.get('volume', 70) === 0 && prefs.get('volPrev', 0)) prefs.set('volume', prefs.get('volPrev', 70)); prefs.set('volMig', 1); } } catch (e) {}
+const level = () => { const v = +prefs.get('volume', 70); return v >= 0 ? v / 100 : .7; }; // always the saved value, whoever changed it
+let C = { ...BASE, ...prefs.get('snd', {}) }, ctx = null, bus = null, moveAt = 0; const packs = {}, files = {}, last = {};
 export const soundPrefs = () => C;
 export function setSound(p) { C = { ...C, ...p }; prefs.set('snd', C); shape(); warm(); }
 export function setEvent(k, p) { setSound({ ev: { ...C.ev, [k]: { ...C.ev[k], ...p } } }); }
 export function resetSound() { C = { ...BASE, ev: {} }; prefs.set('snd', C); shape(); warm(); }
-export function setVolume(v) { vol = v / 100; prefs.set('volume', v); }
+export function setVolume(v) { prefs.set('volume', v); }
 const board = () => document.documentElement.dataset.mat || 'stone', chosen = () => (C.set === 'auto' ? board() : C.set);
 const get = async (dir, f) => { const r = await fetch(new URL(`../sound/${dir}/${f}.mp3?v=6`, import.meta.url)); if (!r.ok) throw new Error(f); return ctx.decodeAudioData(await r.arrayBuffer()); };
 function pack(dir) { // everything one set has, loaded once
   if (packs[dir]) return packs[dir]; const P = packs[dir] = {}, names = dir === 'tunes' ? [...Object.values(TUNE), C.win] : own(dir) ? Object.values(OWN).flatMap(f => TAKES[f] ? Array.from({ length: TAKES[f] }, (_, i) => f + (i + 1)) : [f]) : [...new Set(Object.values(LI))];
-  names.forEach(n => get(dir, n).then(b => (P[n.replace(/\d$/, '')] ||= []).push(b)).catch(() => {})); return P;
+  let failed = false; // a file that did not arrive is asked for again the next time this set is used, at most every 4 seconds
+  Promise.all(names.map(n => get(dir, n).then(b => (P[n.replace(/\d$/, '')] ||= []).push(b)).catch(() => { failed = true; }))).then(() => { if (failed) setTimeout(() => { if (packs[dir] === P) delete packs[dir]; }, 4000); }); return P;
 }
 function warm() {
   if (!ctx) return; const s = chosen(); pack(s); if (!own(s)) pack('club'); const T = pack('tunes'); if (!T[C.win]) get('tunes', C.win).then(b => { T[C.win] = [b]; }).catch(() => {});
@@ -36,14 +40,17 @@ function init() {
 }
 addEventListener('hc:mat', warm);
 // browsers only allow audio after a user gesture: unlock on the first one
-['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, () => { init(); if (ctx && ctx.state === 'suspended') ctx.resume(); }, { passive: true }));
+// (on phones a touch counts only when the finger lifts), and wake it again whenever the browser has paused it
+const wake = () => { if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); };
+['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(ev => addEventListener(ev, () => { init(); wake(); }, { passive: true, capture: true }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
 function sound(b, k, { rate = 1, pan = 0, gain = 1, at = 0 }) {
-  const e = C.ev[k] || {}, src = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = vol * gain * (e.v ?? 100) / 100; src.buffer = b; src.playbackRate.value = rate * 2 ** ((C.pitch + (e.p || 0)) / 12);
+  const e = C.ev[k] || {}, src = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = level() * gain * (e.v ?? 100) / 100; src.buffer = b; src.playbackRate.value = rate * 2 ** ((C.pitch + (e.p || 0)) / 12);
   let out = src.connect(g); if (pan && C.stereo && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; out = out.connect(p); } out.connect(bus.inn); src.start(at);
 }
 const pick = (L, k) => { if (!L || !L.length) return null; let i = C.vary ? Math.random() * L.length | 0 : 0; if (C.vary && L.length > 1 && i === last[k]) i = (i + 1) % L.length; last[k] = i; return L[i]; }; // never the same take twice in a row
 export function play(k, o = {}) {
-  if (typeof o === 'number') o = { rate: o }; if (!vol) return; init(); if (!ctx) return; const e = C.ev[k] || {}; if (e.s === 'off') return;
+  if (typeof o === 'number') o = { rate: o }; if (!level()) return; init(); if (!ctx) return; wake(); const e = C.ev[k] || {}; if (e.s === 'off') return;
   if (e.s === 'file' && files[k]) return sound(files[k], k, o);
   const s = own(e.s) ? e.s : chosen(); if (k === 'win' && !climbs()) o = { ...o, rate: 1 };
   if (!own(s) && LI[k]) return void (pick(pack(s)[LI[k]], k) && sound(pick(pack(s)[LI[k]], k), k, o));
@@ -66,6 +73,6 @@ export async function setFile(k, f) { // a player's own sound: stays in this bro
 }
 // a short soft tick for a right answer in the speed drills; it climbs while you keep a streak going
 export function blip(n = 1) {
-  if (!vol) return; init(); if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime; o.type = 'triangle'; o.frequency.value = 520 * 2 ** (Math.min(n, 14) / 12);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16 * vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09); o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.1);
+  if (!level()) return; init(); if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime; o.type = 'triangle'; o.frequency.value = 520 * 2 ** (Math.min(n, 14) / 12);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16 * level(), t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09); o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.1);
 }
