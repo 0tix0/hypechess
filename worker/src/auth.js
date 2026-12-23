@@ -157,6 +157,7 @@ export async function logout(req, env, all = false) {
 }
 export async function changePassword(req, env) {
   const s = await requireUser(req, env); const b = await body(req);
+  if (s.guest) return bad('Create an account first.', 403); // a guest signs up; it never sets a password through this path
   await limit(env, 'pwchange:' + s.id, 5, 900); // its own counter, so it can't be used to block the account's sign-ins
   const u = await env.DB.prepare('SELECT pw FROM users WHERE id = ?').bind(s.id).first();
   const pep = (await keys(env)).pepper;
