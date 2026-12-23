@@ -1,3 +1,4 @@
+import { startBar } from './running.js';
 import { flairSrc } from './config.js';
 // hypechess — app shell and router (AGPL-3.0-or-later)
 // Sections: Play (home) · Train · Analysis · Players · Profile, plus About and Settings.
@@ -139,7 +140,7 @@ async function stale() {
 }
 export async function route() {
   if (!/^\/play\/(live|rated|game|watch)/.test(location.pathname) && await stale()) { location.reload(); return; }
-  const my = ++seq; pageStart();
+  const my = ++seq; pageStart(); bus.emit('page');
   // old #/ links (bookmarks, shared links) become real paths
   if (location.hash.startsWith('#/')) { history.replaceState(null, '', location.hash.slice(1) || '/'); }
   let path; try { path = decodeURI(location.pathname); } catch (e) { path = ''; } // a broken link must not break the site
@@ -210,7 +211,7 @@ async function boot() {
   bus.on('rerender', () => { if (/^\/analysis(\/(games|insights|openings))?\/?$/.test(location.pathname)) route(); });
   Eng.init();
   initTexts();
-  loadMe(); startLobby();
+  loadMe(); startBar(); startLobby();
   if (S.user) userReady = loadUser({}).then(() => bus.emit('user')).catch(e => toast(e.message, 'bad'));
   route(); // Play renders at once; Analysis and Train wait for the player's games
 }

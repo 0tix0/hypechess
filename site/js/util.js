@@ -92,6 +92,7 @@ export const prefs = {
 const listeners = {};
 export const bus = {
   on(ev, fn) { (listeners[ev] ||= new Set()).add(fn); return () => listeners[ev].delete(fn); },
+  off(ev, fn) { if (listeners[ev]) listeners[ev].delete(fn); },
   emit(ev, data) { (listeners[ev] || []).forEach(fn => { try { fn(data); } catch (e) { console.error(e); } }); },
 };
 

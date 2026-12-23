@@ -83,7 +83,10 @@ export class Lobby extends DurableObject {
     // one game at a time: a new game (bot, clone or rematch) must claim its players first
     if (url.pathname === '/claim' && req.method === 'POST') {
       const b = await req.json();
-      for (const u of b.uids) { const cur = await this.active(u); if (cur) return Response.json({ busy: { uid: u, ...cur } }); }
+      for (const u of b.uids) { let cur = await this.active(u);
+        // a clone game runs in the player's own tab: after a refresh its room is still closing, and that must not block the next game
+        if (cur && cur.kind === 'clone' && b.uids.length === 1) { this.forget(cur.id); cur = null; }
+        if (cur) return Response.json({ busy: { uid: u, ...cur } }); }
       if (b.uids.some(u => this.mem.playing[u])) return Response.json({ busy: { uid: 0 } }); // taken while we were asking
       this.mem.games[b.game.id] = { ...b.game, at: Date.now() }; for (const u of b.uids) this.mem.playing[u] = b.game.id;
       for (const u of b.uids) for (const c of this.mine(u)) await this.drop(c, 'playing');

@@ -15,6 +15,7 @@ import { famous, famousOf, famousPersona } from '../brain/famous.js';
 import { ClonePlayer6 } from '../brain/clone6.js';
 import { gameSocket } from '../gamesock.js';
 import { backToGame } from './rated.js';
+import { saveClone, dropClone, keptClone } from '../running.js';
 
 let game = null;
 const loadPersona = async (name, cls) => (await loadBuilt(name, cls)) || famousPersona(name, cls).catch(() => null); // built here, or ready-made
@@ -214,18 +215,19 @@ export async function render(root, preset) {
     // start on the clock they play now, unless one was chosen by hand
     if (!keep && P.cls === cls && P.tc && [...tc.options].some(o => o.value === P.tc && !o.disabled)) tc.value = P.tc;
   }
-  go.onclick = async () => {
-    if (!P || starting) return; if (game) game.kill(); endCast();
-    const mePick = colour === 'r' ? rnd(['w', 'b']) : colour, [T0, inc0] = tc.value.split('+').map(Number); let castId = null;
+  // kept: a game that was running when the page was refreshed or left; it goes on from there
+  go.onclick = async (_, kept = null) => {
+    if (!P || starting) return; if (game) game.kill(); endCast(); if (!kept) dropClone();
+    const mePick = kept ? kept.me : colour === 'r' ? rnd(['w', 'b']) : colour, [T0, inc0] = tc.value.split('+').map(Number); let castId = null;
     if (ME.user) { // one game at a time, and others can watch this one
       starting = true; go.disabled = true;
       try { castId = (await api('/cast/new', { opp: nameOf(P.name), colour: mePick, base: T0, inc: inc0 || 0 })).id; }
-      catch (e) { if (e.status === 409) { backToGame(e); return; } } // the server being away doesn't stop a clone game
+      catch (e) { if (e.status === 409) { backToGame(e, () => go.onclick(null, kept)); return; } } // the server being away doesn't stop a clone game
       finally { starting = false; go.disabled = !P; }
       if (vid !== liveView || !P) { if (castId) { openCast(castId); endCast(); } return; }
       if (castId) openCast(castId);
     }
-    const me = mePick, T = T0, inc = inc0;
+    const me = mePick, T = T0, inc = inc0, tcNow = tc.value;
     const pool = POOL[T];
     const myR = ME.user && ME.user.ratings && pool && ME.user.ratings[pool] ? ME.user.ratings[pool].r : P.rating;
     const bot = new ClonePlayer6(P, { base: T0, borrowed: P.cls !== speedOfTc(tc.value) }); let ended = false;
@@ -234,15 +236,16 @@ export async function render(root, preset) {
     ui.metaEl.hidden = false; ui.meta({ tc: clockName(tc.value), kind: SPEED_NAME[speedOfTc(tc.value)], mode: 'Casual', white: me === 'w' ? meP() : cloneP, black: me === 'w' ? cloneP : meP() });
     side.classList.add('playing'); window.scrollTo({ top: 0 }); // phones: the board is above this panel
     const resign = () => game.log.filter(l => l.by === 'me').length < 1 ? confirmBtn('x', 'Abort game', () => game.finish('abort', 'Game aborted.')) : confirmBtn('flag', 'Resign', () => game.finish('loss', 'You resigned.', 'resign'));
-    const mine = game = new Live({ cg, clock, fen: START, me, myTime: T, opTime: T, inc: inc || 0, isPast: () => !ui.live,
+    const mine = game = new Live({ cg, clock, fen: START, me, myTime: kept ? kept.t.me : T, opTime: kept ? kept.t.op : T, inc: inc || 0, isPast: () => !ui.live,
       pick: async ch => { let r; try { r = await bot.pick(ch, { left: clock.left('op'), oppLeft: clock.left('me'), base: T, inc: inc || 0, oppElo: myR }); }
         catch (e) { if (!ended) { mine.finish('abort', 'The clone engine stopped. Start a new game.'); toast('The clone engine stopped. Start a new game.', 'bad'); } return new Promise(() => {}); } // never leave a clone sitting on its clock
         if (r.resign) { setTimeout(() => { if (!ended) mine.finish('win', 'They resigned.', 'oppresign'); }, r.ms); return new Promise(() => {}); }
         return r.move; },
       delay: () => bot.last ? bot.last.ms : 300, cost: () => bot.last && bot.last.secs != null ? bot.last.secs : null,
-      onMove: g => { const hist = g.ch.history({ verbose: true }), m = hist.at(-1); if (m && hist.length === ui.list.length + 1) ui.push(m.san, g.ch.fen(), [m.from, m.to]); report(g, me); if (!g.over && g.ch.turn() === me) bot.ponder(g.ch, { left: clock.t.op, oppLeft: clock.t.me, base: T, inc: inc || 0, oppElo: myR }); if (!g.over) ui.controlsFor(g.log.some(l => l.by === 'me'), () => [resign()]); },
+      onMove: g => { const hist = g.ch.history({ verbose: true }), m = hist.at(-1); if (m && hist.length === ui.list.length + 1) ui.push(m.san, g.ch.fen(), [m.from, m.to]); report(g, me);
+        saveClone({ name: P.name, cls: P.cls, vs: cloneP.name, tc: tcNow, me, sans: g.ch.history(), t: { ...clock.t }, log: g.log }); if (!g.over && g.ch.turn() === me) bot.ponder(g.ch, { left: clock.t.op, oppLeft: clock.t.me, base: T, inc: inc || 0, oppElo: myR }); if (!g.over) ui.controlsFor(g.log.some(l => l.by === 'me'), () => [resign()]); },
       onEnd: (res, why, g, kind) => {
-        ended = true; bot.end();
+        ended = true; bot.end(); dropClone();
         const [score, line] = resultText(winnerOf(res, me), res === 'abort' ? '' : reasonWord(kind === 'resign' || kind === 'oppresign' ? ((kind === 'resign') === (me === 'w') ? 'White resigned' : 'Black resigned') : why));
         ui.result(score, line); ui.controls(); side.classList.remove('playing'); report(g, me); endCast(winnerOf(res, me), line.split(' • ')[0]);
         const s = bot.stats; if (res !== 'abort') status.textContent = `${s.book} moves from ${called(P)}'s own openings, ${s.human} in their style. ${s.premoves} premoved.`;
@@ -250,10 +253,18 @@ export async function render(root, preset) {
         ui.after(res !== 'abort' && histV.length > 1 ? h('button', { class: 'button review-btn', onclick: () => import('./review.js').then(m => m.openReview({ white: { name: me === 'w' ? meN : cloneP.name }, black: { name: me === 'w' ? cloneP.name : meN },
             moves: histV, clocks: g.log.map(l => l.left), tc: T, result: res === 'draw' ? '½-½' : (res === 'win') === (me === 'w') ? '1-0' : '0-1', reason: why, orient: me, back: '/clone' })) }, 'Game Review') : null,
           h('button', { class: 'button', onclick: () => { colour = me === 'w' ? 'b' : 'w'; go.onclick(); } }, 'Rematch'), h('button', { class: 'button button-empty', onclick: () => { ui.after(); ui.result('', ''); who.focus(); } }, 'New clone')); } });
-    ui.controls(resign());
-    game.begin();
+    if (kept) { for (const s of kept.sans) { const m = mine.ch.move(s); ui.push(m.san, mine.ch.fen(), [m.from, m.to]); mine.lastMv = m; } mine.log = kept.log || []; mine.moves = mine.log.filter(l => l.by === 'me').length; }
+    const last = mine.lastMv; ui.controls(resign());
+    game.begin(); if (kept) { clock.t0me = T; mine.sync(last); report(mine, me); }
   };
 
+  const kept = keptClone();
+  if (kept && kept.gone) { dropClone(); toast('Your clone game ran out of time while you were away.', 'bad'); }
+  else if (kept && (!preset || playerId(preset).toLowerCase() === kept.name.toLowerCase())) {
+    const [p, meta] = await Promise.all([loadPersona(kept.name, kept.cls), kv.get('clonemeta:' + kept.name.toLowerCase(), null)]); if (vid !== liveView) return;
+    if (p && meta) { setSite(isLi(kept.name) ? 'lc' : 'cc'); who.value = nameOf(kept.name); name = kept.name; counts = meta; cls = speedOfTc(kept.tc); setSpeeds(); setClocks(kept.tc); tc.value = kept.tc; show(p, true); const k = keptClone(); if (k && !k.gone) return go.onclick(null, k); }
+    dropClone();
+  }
   if (job) return start(job.name, job.cls); // a build still running from before: show it
   if (pending && pending.name && !preset) {
     // the page was reloaded mid-build: carry on by itself (twice at most, in case the build itself is what crashes the tab)

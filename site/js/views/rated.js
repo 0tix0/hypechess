@@ -24,6 +24,7 @@ import { hunterPick, steerBook, huntSummary, humanPick, levelOf } from '../brain
 import { Maia } from '../brain/maia.js';
 import { loadYou } from '../brain/you.js';
 import { S } from '../data.js';
+import { alreadyPlaying } from '../running.js';
 
 let cur = null; // the game on screen; everything belongs to it, so an old game can never touch a new one
 export function cleanup() { if (!cur) return; const c = cur; cur = null; c.dead = true; c.timers.forEach(clearTimeout); if (c.sock) c.sock.close(); if (c.clock) c.clock.stop(); uncount(c); }
@@ -177,14 +178,13 @@ export async function render(root, id) {
     if (j.none) { cleanup(); return root.replaceChildren(h('div', { class: 'box empty' }, h('h2', null, 'No such game'), h('p', { class: 'muted' }, 'This game does not exist or was aborted.'), h('a', { class: 'button', href: '/play' }, 'Back to Play'))); } if (j.live && !j.live.mine) go('/play/watch/' + id, true); else if (j.game && !(u && j.game.name === u.name)) go('/game/' + id, true); }).catch(() => {});
   cx.sock = gameSocket(`/api/game/${encodeURIComponent(id)}/ws`, { onMsg, onUp: () => ui.notice(freeUsed ? 'Sandbox game: not counted' : ''), onDown: () => { if (!over) ui.notice('Reconnecting…', 'warn'); } });
 }
-// one game at a time: if one is still running, go back to it
-export function backToGame(e) {
-  const p = e.data && e.data.playing; if (!p || !p.id) return false;
-  const href = { bot: '/play/rated/', pvp: '/play/live/' }[p.kind];
-  toast(href ? 'You\'re already in a game. Finish it first.' : 'Your clone game is still open. Finish it first.', 'bad'); if (href) go(href + p.id); return true;
-}
-export async function newRated(tc, bot, colour) {
+// one game at a time: if one is still running, ask what to do with it (again: starts the new game)
+export function backToGame(e, again) { const p = e.data && e.data.playing; if (!p || !p.id) return false; alreadyPlaying(p, again); return true; }
+export async function newRated(tc, bot, colour, again = 0) {
   const { api } = await import('../account.js');
   try { const j = await api('/game/new', { tc: +tc, bot: +bot, colour }); go('/play/rated/' + j.id); }
-  catch (e) { if (!backToGame(e)) toast(e.message, 'bad'); }
+  catch (e) {
+    if (again && again < 8 && e.status === 409) { await new Promise(r => setTimeout(r, 700)); return newRated(tc, bot, colour, again + 1); } // the old game is just closing
+    if (!backToGame(e, () => newRated(tc, bot, colour, 1))) toast(e.message, 'bad');
+  }
 }
