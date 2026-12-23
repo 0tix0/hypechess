@@ -1,0 +1,6 @@
+Piece sets from Lichess: https://github.com/lichess-org/lila/tree/master/public/piece
+cburnett: Colin M.L. Burnett, GPL-2.0-or-later
+merida: Armando Hernandez Marroquin, GPL-2.0-or-later
+chessnut: Alexis Luengas, Apache-2.0
+pirouetti: pirouetti, AGPL-3.0-or-later
+fantasy: Maurizio Monge, MIT

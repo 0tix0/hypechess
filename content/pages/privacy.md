@@ -1,11 +1,16 @@
 title: Privacy policy
 description: What Hypechess collects, why, who it is shared with, how advertising cookies work, and how to see or delete your data.
 
-*Last updated: 18 December 2026*
+*Last updated: 23 December 2026*
 
 hypechess ("we", "the site") is a free chess website run by an individual developer known as Tix. This policy explains what information the site collects, how it is used, and the choices you have. If you have a question, contact us on Discord at **@benthecreatord**.
 
 ## What we collect
+
+**When you play as a guest**
+
+- You don't need an account. The site gives your browser a guest name (like Guest-1234) and a sign-in cookie, so you can play other people and keep your games and puzzle rating.
+- A guest that has not been used for a month is deleted. If you create an account while you are a guest, your games move to it.
 
 **When you create an account**
 

@@ -49,8 +49,7 @@ def page(title, desc, path, body, kind='article', extra_head=''):
 <body class="static">
 <header id="top">
   <div class="site-title"><a href="/" aria-label="Hypechess home"><img src="/img/logo.svg" alt=""><b style="font-weight:400">Hype<span>chess</span></b></a></div>
-  <nav id="nav" aria-label="Main"><a href="/">Play</a><a href="/puzzles">Puzzles</a><a href="/clone">Clone</a><a href="/analysis">Analysis</a><a href="/profile">Profile</a></nav>
-  <div class="site-buttons"><a class="button button-empty signin" href="/login">Log in</a><a class="button signup" href="/signup">Sign up</a></div>
+  <nav id="nav" aria-label="Main"><a href="/">Play</a><a href="/blunders">Blunders</a><a href="/bullet">Bullet</a><a href="/puzzles">Puzzles</a><a href="/clone">Clone</a><a href="/analysis">Analysis</a></nav>
 </header>
 <main id="main" class="static-main">
 {body}
@@ -63,7 +62,7 @@ def page(title, desc, path, body, kind='article', extra_head=''):
 FOOTER = '''<footer id="foot">
   <span>Hypechess by <b>Tix</b></span>
   <a href="/learn">Guides</a>
-  <a href="/about">About</a>
+  <a href="/about">Licences</a>
   <a href="/privacy">Privacy</a>
   <a href="/terms">Terms</a>
   <span>Contact: Discord <b>@benthecreatord</b></span>
@@ -86,7 +85,6 @@ def main():
 <h1>{html.escape(a['title'])}</h1>
 <p class="lead">{html.escape(a['description'])}</p>
 {md(a['body'])}
-<aside class="cta"><h2>Put it into practice</h2><p>Play 15-second to 2-minute games against bots that aim at your own weak spots, then train on the exact positions you lost.</p><p><a class="button big" href="/signup">Create a free account</a></p></aside>
 <p class="next">Next: <a href="/learn/{nxt['slug']}">{html.escape(nxt['title'])}</a></p>
 </article>'''
         (out_learn / f"{a['slug']}.html").write_text(page(a['title'], a['description'], f"/learn/{a['slug']}", body, extra_head=ld), encoding='utf-8')

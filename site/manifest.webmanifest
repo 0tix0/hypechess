@@ -1,7 +1,6 @@
 {
   "name": "Hypechess",
   "short_name": "Hypechess",
-  "description": "Free bullet and blitz chess against human-like bots, clones of real players, and puzzles from your own mistakes.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
