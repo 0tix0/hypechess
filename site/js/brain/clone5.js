@@ -30,7 +30,7 @@ export class ClonePlayer5 {
     this.stats = { book: 0, human: 0, errorsTilted: 0 };
   }
   end() { this.eye.end(); }
-  reset() { this.prev = this.prev2 = this.oppAfter = null; }
+  reset() { this.prev = this.prev2 = this.oppAfter = null; this.bal = null; }
 
   // ch: chess.js game (clone to move). ctx: {left, oppLeft, base, inc, oppElo}. Returns {move, ms, why}
   async pick(ch, ctx) {
@@ -66,7 +66,8 @@ export class ClonePlayer5 {
     const m = { clk: ctx.left, opp: ctx.oppLeft ?? ctx.left, base: ctx.base, ply, prev: this.prev, prev2: this.prev2, opPrev,
       inCheck: ch.inCheck(), recap: s.includes('x') && ls.includes('x') && dest(s) === dest(ls), capture: s.includes('x'), check: /[+#]$/.test(s), book: bookMove };
     // chess.com doesn't time the first move of each side, so there is no data: a human beat
-    let secs = ply < 2 ? 0.3 + 0.7 * this.r() : drawTime5(P.time, m, this.r, premovable(ch, last, mv));
+    let secs = ply < 2 ? 0.3 + 0.7 * this.r() : drawTime5(P.time, m, this.r, premovable(ch, last, mv), this.bal ||= { rate: P.stats && P.stats.premove, n: 0, k: 0 });
+    if (ply >= 2 && this.bal) { this.bal.n++; if (secs <= 0.14) this.bal.k++; }
     if (P.think && P.think.k && doubt != null && secs > 0.25 && ply > 6) secs = Math.min(secs * Math.exp(P.think.k * Math.max(-1.5, Math.min(1.5, doubt - P.think.h))), ctx.left * 0.35); // longer on hard choices
     if (moves.length === 1 && secs > 0.4) secs = 0.2 + 0.2 * this.r(); // a forced move takes no thought
     this.prev2 = this.prev; this.prev = secs;

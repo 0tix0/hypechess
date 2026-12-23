@@ -61,9 +61,12 @@ function logLik(T, moments) {
   return s / moments.length;
 }
 // draw a time for one moment (seconds). premovable: whether this move could have been queued in advance.
-export function drawTime5(T, m, rnd, premovable = true) {
+// bal: { rate: the player's real share of instant moves, n: moves so far, k: instant ones }. Each instant move makes the next one likelier, and
+// left alone that ran away (a Hikaru blitz clone premoved 69% of its late moves, the real one 13%), so the odds are pulled back to the real share.
+export function drawTime5(T, m, rnd, premovable = true, bal = null) {
   const x = feat(m);
-  const pPre = sig(dot(T.wPre, x));
+  let pPre = sig(dot(T.wPre, x));
+  if (bal && bal.rate != null) { const f = ((bal.rate * (bal.n + 6) + 0.05) / (bal.k + bal.rate * 6 + 0.05)) ** 2; pPre = Math.min(pPre * Math.min(1, f), Math.max(0.03, 3.5 * bal.rate, m.clk < 10 ? 0.85 : 0)); }
   // the "instant" share is learned from their real games, checks included (in a scramble ~40% of check replies
   // come in ≤0.1 s). A move that couldn't be queued in advance is a lightning click, not a true premove.
   if (rnd() < pPre) return premovable ? 0.1 : 0.1 + 0.04 * rnd(); // a premove costs exactly 0.1 s here, as on chess.com

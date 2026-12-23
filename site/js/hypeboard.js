@@ -104,7 +104,7 @@ export function Board(root, config = {}) {
     svg.innerHTML = L.map(s => { const c = BRUSH[s.brush] || BRUSH.green;
       if (s.customSvg) return `<svg x="${cx(s.orig) * 100}" y="${cy(s.orig) * 100}" width="100" height="100" viewBox="0 0 100 100" overflow="visible">${s.customSvg.html}</svg>`;
       if (s.dest && s.dest !== s.orig) return `<g opacity=".82">${arrow(s.orig, s.dest, c, s.modifiers && s.modifiers.lineWidth ? s.modifiers.lineWidth * 1.9 : 22)}</g>`;
-      return `<rect x="${cx(s.orig) * 100}" y="${cy(s.orig) * 100}" width="100" height="100" style="fill:${c}" opacity=".62"/>`; }).join('');
+      return `<rect x="${cx(s.orig) * 100}" y="${cy(s.orig) * 100}" width="100" height="100" style="fill:${s.brush === 'orange' ? '#eb6150' : c}" opacity=".62"/>`; }).join(''); // a marked square is red, an arrow orange, as on chess.com
   }
   function all(quiet) { pieces(quiet); if (S.selected && !shown.has(S.selected)) S.selected = undefined; squares(); ink(); }
 
@@ -185,7 +185,7 @@ export function Board(root, config = {}) {
       const turned = c.orientation && c.orientation !== S.orientation;
       for (const [k, v] of Object.entries(c)) { if (k === 'fen') continue; if (v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Map) && S[k] && typeof S[k] === 'object') { for (const [a, b] of Object.entries(v)) S[k][a] = a === 'events' ? { ...S[k].events, ...b } : b; } else S[k] = v; }
       if (c.fen != null && c.fen !== fen) { if (fallen) { fallen.cancel(); fallen = null; } fen = c.fen; pos = read(fen); if (!(c.drawable && c.drawable.shapes)) S.drawable.shapes = []; }
-      if (!S.movable.color || S.movable.free) queue = []; else for (let i = 0, p = new Map(pos); i < queue.length; i++) { const x = p.get(queue[i][0]); if (!x || colour(x) !== S.movable.color) { queue = []; break; } step(p, ...queue[i]); }
+      if (!S.movable.color || S.movable.free) queue = []; else for (let i = 0, p = new Map(pos); i < queue.length; i++) { const x = p.get(queue[i][0]); if (!x || colour(x) !== S.movable.color) { queue = []; S.selected = undefined; queueMicrotask(() => say('cancel')); break; } step(p, ...queue[i]); } // a piece with a premove was taken
       if (turned) { letGo(false); still = true; for (const [s, e] of alive) { e.style.transition = 'none'; e.style.transform = spot(s); } }
       if (turned || 'coordinates' in c || !coords.firstChild) letters();
       root.classList.toggle('view', S.viewOnly); root.dataset.o = S.orientation; if (S.movable.color === 'both') root.dataset.me = ''; else if (S.movable.color) root.dataset.me = S.movable.color[0]; all(); still = false;
