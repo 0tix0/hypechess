@@ -9,7 +9,7 @@ export const leakName = i => ({ what: NAMES[i >> 1], how: i % 2 ? 'wrong moves' 
 export const NODES = 6000, BLOCK = 150;                                                        // games per training block
 export const is30 = g => /^30(\+0)?$/.test(String(g.tc)) && g.clk && g.san && g.san.length >= 12;
 const key = id => 'leaks1:' + id.toLowerCase();
-export const loadLeaks = async id => ({ g: {}, block: null, past: [], pace: 1, seen: {}, ...(await kv.get(key(id), {})) });
+const boxes = {}; export const loadLeaks = id => (boxes[id.toLowerCase()] ||= kv.get(key(id), {}).then(b => ({ g: {}, block: null, past: [], pace: 1, seen: {}, ...b }))); // one copy per player, shared by every page
 export const saveLeaks = (id, B) => kv.set(key(id), B);
 export const score = r => (r.top ? (r.top.mate != null ? (r.top.mate > 0 ? 3000 : -3000) : r.top.cp) : null);
 
@@ -32,6 +32,14 @@ export async function readGames(M, id, B, games, { want = 200, on = () => {}, st
   const todo = games.filter(is30).slice(0, want).filter(g => !B.g[g.id]); if (!todo.length) return; const pool = new Pool(); let i = 0;
   try { for (const g of todo) { while (liveGames.n > 0 && !stop()) await sleep(400); if (stop()) break; try { B.g[g.id] = await readGame(M, g, pool); } catch (e) { B.g[g.id] = { t: g.end, r: g.r, bad: 1, L: null, m: [] }; } i++; if (stop()) break; if (i % 5 === 0 || i === todo.length) { await saveLeaks(id, B); on(i, todo.length); } await tick(); } } finally { pool.end(); }
   await saveLeaks(id, B);
+}
+
+// reading goes on in the background while you use the rest of the site. watch(i, n) is told how far it is
+const jobs = {};
+export function readInBackground(M, id, B, games, watch) {
+  const k = id.toLowerCase(), j = jobs[k] ||= { i: 0, n: 0, w: new Set() }; j.w.add(watch); if (j.n) watch(j.i, j.n);
+  j.p ||= readGames(M, id, B, games, { on: (i, n) => { j.i = i; j.n = n; j.w.forEach(f => f(i, n)); } }).then(async () => { B.ready = true; await saveLeaks(id, B); }).finally(() => { delete jobs[k]; });
+  return j.p;
 }
 
 const list = B => Object.entries(B.g).filter(x => x[1].L).map(([id, x]) => ({ id, ...x })).sort((a, b) => b.t - a.t), avg = a => a.reduce((x, y) => x + y, 0) / a.length;

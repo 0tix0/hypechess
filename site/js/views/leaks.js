@@ -10,7 +10,7 @@ import { picture } from './blunders.js';
 import { ME, loadMe } from '../account.js';
 import { nameOf, isLi } from '../data.js';
 import { loadPoints, facing, price, typical, drawTime } from '../points.js';
-import { loadLeaks, saveLeaks, readGames, rank, planBlock, effect, nextMoment, markMoment, leakName, NODES, BLOCK, score, is30 } from '../leaks.js';
+import { loadLeaks, saveLeaks, readInBackground, rank, planBlock, effect, nextMoment, markMoment, leakName, NODES, BLOCK, score, is30 } from '../leaks.js';
 import { markActivity } from '../streak.js';
 import { info } from '../info.js';
 
@@ -23,15 +23,16 @@ export async function leakBox(el, cx) {
   el.replaceChildren(h('h2', null, 'Your weaknesses'), h('p', { class: 'lk-p' }, 'Getting your games…'));
   let M, B, games; try { [M, B, games] = await Promise.all([loadPoints(), loadLeaks(id), loadGames(id)]); } catch (e) { if (!cx.dead) el.replaceChildren(h('h2', null, 'Your weaknesses'), h('p', { class: 'lk-p' }, e.message)); return; }
   if (cx.dead) return; const n30 = games.filter(is30).length; if (n30 < 20) return el.replaceChildren(h('h2', null, 'Your weaknesses'), h('p', { class: 'lk-p' }, `This needs 20 games of 30 seconds. You have ${n30}.`));
-  const draw = (i, n) => {
-    if (cx.dead) return; const R = rank(M, B), busy = i != null && i < n, st = h('p', { class: 'lk-p' }, busy ? `Reading your games: ${i} of ${n}` : ''); if (!R.L.length) return el.replaceChildren(h('h2', null, 'Your weaknesses'), st);
-    const block = busy && !B.block ? null : planBlock(M, B), E = effect(B), bad = R.L.filter(x => x.cost < -.004).slice(0, 7), mx = Math.max(...bad.map(x => -x.cost), .01);
-    if (!busy) saveLeaks(id, B);
-    el.replaceChildren(h('div', { class: 'lk-h' }, h('h2', null, 'Your weaknesses', info('What counts as a weakness', 'Every move you make changes your chance of winning, through the board and through the clock. A weakness is where you lose more than players 300 points above you do in the same spot.', 'Points per 100 games. One win is one point. Estimated from real 30-second games.')), h('span', null, `last ${R.n} games of 30 seconds`)), busy ? st : '',
+  const wait = (i, n) => { if (!cx.dead && !B.ready) el.replaceChildren(h('h2', null, 'Your weaknesses'), h('div', { class: 'lk-w' }, h('i', { style: `width:${n ? 100 * i / n : 0}%` })), h('p', { class: 'lk-p' }, `Reading your games${n ? `: ${i} of ${n}` : ''}. You can use the rest of the site meanwhile.`)); };
+  const draw = () => {
+    if (cx.dead) return; const R = rank(M, B); if (!R.L.length) return el.replaceChildren(h('h2', null, 'Your weaknesses'), h('p', { class: 'lk-p' }, 'Not enough of your games could be read.'));
+    const block = planBlock(M, B), E = effect(B), bad = R.L.filter(x => x.cost < -.004).slice(0, 7), mx = Math.max(...bad.map(x => -x.cost), .01); saveLeaks(id, B);
+    el.replaceChildren(h('div', { class: 'lk-h' }, h('h2', null, 'Your weaknesses', info('What counts as a weakness', 'Every move you make changes your chance of winning, through the board and through the clock. A weakness is where you lose more than players 300 points above you do in the same spot.', 'Points per 100 games. One win is one point. Estimated from real 30-second games.')), h('span', null, `last ${R.n} games of 30 seconds`)),
       h('div', { class: 'lk-l' }, ...bad.map(x => { const nm = leakName(x.i), on = block && block.on.includes(x.i); return h(x.moments ? 'a' : 'div', { class: 'lk-r' + (on ? ' on' : ''), href: x.moments ? '/bullet/weaknesses/' + x.i : null }, h('span', { class: 'lk-n' }, h('b', null, nm.what), h('small', null, nm.how)), h('span', { class: 'lk-b' }, h('i', { style: `width:${(100 * -x.cost / mx).toFixed(0)}%` })), h('span', { class: 'lk-c' }, per(x.cost))); })),
       block ? h('div', { class: 'lk-f' }, h('a', { class: 'button big', href: '/bullet/weaknesses' }, 'Train the top two'), h('p', { class: 'lk-p' }, block.early ? 'With 100 games read, it also checks whether training worked.' : working(E))) : '');
   };
-  draw(0, 1); await readGames(M, id, B, games, { on: draw, stop: () => cx.dead }); draw();
+  if (B.ready) draw(); else wait(0, 0); // new games since last time: the last result stays up until they are read
+  await readInBackground(M, id, B, games, wait); draw();
 }
 function working(E) {
   if (!E || !E.on || E.n < 10) return `Training these for ${BLOCK} games, then checking your real games to see if it worked. ${E ? E.n : 0} played.`;
@@ -47,7 +48,7 @@ export async function session(root, cx, only) {
   root.replaceChildren(h('div', { class: 'play-grid bl lk' }, h('div', { class: 'board-col' }, top.el, wrap, bot.el), h('div', { class: 'bl-side' }, h('div', { class: 'box lk-side' }, h('a', { href: '/bullet' }, 'Your weaknesses'), title, line, dots, cmp, say)))); wrap.append(cover);
   const cg = makeBoard(boardEl, { drawable: { enabled: false }, movable: { free: false } }), clock = new Clock(bot.c, top.c); cg.set({ fen: START, movable: none });
   let M, B, games; try { [M, B, games] = await Promise.all([loadPoints(), loadLeaks(id), loadGames(id)]); } catch (e) { return cover.replaceChildren(h('b', null, e.message)); } if (cx.dead) return;
-  const byId = new Map(games.map(g => [String(g.id), g])); if (!rank(M, B).L.length) { await readGames(M, id, B, games, { want: 40, on: (i, n) => cover.replaceChildren(h('b', null, 'Reading your games'), h('span', null, `${i} of ${n}`)), stop: () => cx.dead }); if (cx.dead) return; }
+  const byId = new Map(games.map(g => [String(g.id), g])); if (!B.ready) { await readInBackground(M, id, B, games, (i, n) => { if (!cx.dead) cover.replaceChildren(h('b', null, 'Reading your games'), h('span', null, `${i} of ${n}`)); }); if (cx.dead) return; }
   Eng.init(); Maia.load().catch(() => {}); const block = planBlock(M, B); await saveLeaks(id, B); const leaks = only != null ? [+only] : block ? block.on : [], N = 10, done = [], used = new Set(); let live = null, seg = null, tries = 0;
   cx.stop = () => { if (live) live.kill(); }; const later = (f, ms) => cx.ts.push(setTimeout(() => { if (!cx.dead) f(); }, ms));
   const pips = () => dots.replaceChildren(...Array.from({ length: N }, (_, i) => h('i', { class: done[i] == null ? '' : done[i] ? 'on' : 'no' })));
