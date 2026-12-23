@@ -28,7 +28,7 @@ export const DEFAULTS = {
   },
   accounts: { signups: true, lichessLogin: false, minPassword: 6, startRating: 1500, reserved: [] },
   ratings: { farmHalfAfter: 3, farmZeroAfter: 7, lbMinGames: 30, lbMaxRd: 80, lbActiveDays: 7, ratedRange: 400 },
-  look: { board: 'walnut', piece: 'cburnett', siteName: 'Hypechess', tagline: '', footer: '' },
+  look: { board: 'slate', piece: 'hype', siteName: 'Hypechess', tagline: '', footer: '' },
   content: { scheduled: [], dailyClone: '', about: '' },
   safety: { loginPerAccount: 5, loginPerIp: 20, signupsPerIp: 3, forgotPerIp: 5, flagTimingCv: 0.25, flagUpsetGap: 500, flagVelocity: 300 },
 };

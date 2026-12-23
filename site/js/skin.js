@@ -1,7 +1,7 @@
 // Hypechess — draws a board from a recipe: colours, fade and texture, baked once into one plain picture so playing costs nothing (AGPL-3.0-or-later)
 import { prefs } from './util.js';
 import { SKINS, fixBoard } from './themes.js';
-export const TEXTURES = [['none', 'Flat'], ['stone', 'Stone'], ['marble', 'Marble'], ['wood', 'Wood'], ['linen', 'Linen'], ['leather', 'Leather'], ['paper', 'Paper'], ['metal', 'Metal'], ['raised', 'Raised'], ['glass', 'Glass']];
+export const TEXTURES = [['none', 'Flat'], ['stone', 'Stone'], ['marble', 'Marble'], ['wood', 'Wood'], ['linen', 'Linen'], ['leather', 'Leather'], ['paper', 'Paper'], ['metal', 'Metal'], ['glass', 'Glass']];
 const HEX = /^#[0-9a-f]{6}$/i, num = (v, a, b, d) => (Number.isFinite(+v) ? Math.max(a, Math.min(b, +v)) : d);
 // saved recipes are read back carefully: anything odd falls back to Slate's value
 export function clean(s) {

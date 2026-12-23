@@ -43,8 +43,8 @@ export async function settings(root) {
   const sel = (k, def, opts, apply) => { const e = h('select', { class: 'select' }, ...opts.map(([v, t]) => h('option', { value: v }, t))); e.value = String(prefs.get(k, def)); e.onchange = () => { const v = /^-?\d+$/.test(e.value) ? +e.value : e.value === 'true' ? true : e.value === 'false' ? false : e.value; prefs.set(k, v); apply && apply(v); toast('Saved', 'ok'); }; return e; };
   const D = document.documentElement;
   const theme = sel('theme', 'dark', [['dark', 'Dark'], ['light', 'Light']], v => D.dataset.theme = v);
-  const piece = sel('piece', 'cburnett', PIECES, v => D.dataset.piece = v);
-  const board = sel('board', 'walnut', BOARDS, v => useBoard(v));
+  const piece = sel('piece', 'hype', PIECES, v => D.dataset.piece = v);
+  const board = sel('board', 'slate', BOARDS, v => useBoard(v));
   const anim = sel('anim', 80, [[0, 'Off (fastest)'], [80, 'Fast'], [200, 'Normal']]);
   const coords = sel('coords', true, [[true, 'Show'], [false, 'Hide']]);
   const queen = sel('autoQueen', true, [[true, 'Always queen'], [false, 'Let me choose']]);
@@ -66,5 +66,5 @@ export async function settings(root) {
     h('h2', null, 'Moves and sound'), h('label', null, 'Piece animation', anim), h('label', null, 'Coordinates', coords), h('label', null, 'Promotion', queen), h('label', null, 'Sound volume', vol),
     h('h2', null, 'Your progress'), h('p', { class: 'muted small' }, 'Drill progress lives in this browser. Copy a backup to move it to another device.'), h('div', { class: 'row' }, exp), imp, impB,
     h('h2', null, 'Data'), wipe,
-    h('h2', null, 'About'), h('p', { class: 'muted small' }, 'Hypechess is free software (AGPL-3.0). Board: chessground (Lichess). Rules: chess.js. Engine: Stockfish 17.1 lite. Game data: chess.com Published-Data API and your own PGN files.'))));
+    h('h2', null, 'About'), h('p', { class: 'muted small' }, 'Hypechess is free software (AGPL-3.0). Rules: chess.js. Engine: Stockfish 17.1 lite. Game data: chess.com Published-Data API and your own PGN files.'))));
 }

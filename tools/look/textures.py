@@ -18,7 +18,7 @@ def save(n,o,q=82):
     im=np.clip(128+o,0,255).astype(np.uint8); Image.fromarray(im).save(f'tex/{n}.webp',quality=q,method=6); print(n,round(float(o.std()),1),__import__('os').path.getsize(f'tex/{n}.webp')//1024,'KB')
 B=(1000,1000)
 # stone: soft clouds, a breath of grain, a few pale scratches
-c=fbm(B,(90,34,13,5),(1,.75,.45,.25)); v=np.exp(-np.abs(fbm(B,(60,22,8),(1,.6,.25)))*16)*np.clip(noise(B,70),0,1.6); save('stone',seam(cuts(c*6.5+v*11+noise(B,.7)*1.6,lambda d:R.integers(0,4)),5))
+c=fbm(B,(90,34,13,5),(1,.75,.45,.25)); v=np.exp(-np.abs(fbm(B,(60,22,8),(1,.6,.25)))*16)*np.clip(noise(B,70),0,1.6); save('stone',seam(cuts(c*6.5+v*3+noise(B,.7)*1.6,lambda d:R.integers(0,4)),5))
 # marble: veins from bent noise, thick ones fading into thin ones
 yy,xx=np.mgrid[0:1000,0:1000].astype(float); wx,wy=fbm(B,(110,45,16,5),(1,.42,.16,.06)),fbm(B,(110,45,16,5),(1,.42,.16,.06)); w=np.sin((xx*.55+yy*.83)/58+wx*1.15); big=np.exp(-(np.abs(w)*9)**.75)*np.clip(.75+noise(B,60)*.6,0,1.7)
 w2=np.sin((xx*.86+yy*.35)/37+wy*1.3); thin=np.exp(-(np.abs(w2)*22)**.8)*np.clip(noise(B,45),0,1.6); save('marble',seam(cuts(c*3.2-20*gf(big,.8)-13*gf(thin,.6)-gf(big,14)*9+4,lambda d:R.integers(0,2)*2,flip=False),6))
@@ -39,7 +39,6 @@ save('metal',seam(o,20,1.1),80)
 P=R.random((26000,2))*1000; T=cKDTree(np.vstack([P+[dx,dy] for dx in(-1000,0,1000) for dy in(-1000,0,1000)])); yy,xx=np.mgrid[0:1000,0:1000]; wj=noise(B,4)*1.1; d,_=T.query(np.c_[(yy+wj).ravel(),(xx+wj.T).ravel()],k=2); e=(d[:,1]-d[:,0]).reshape(B); h=gf(np.minimum(e,2.6)**.8,.75); save('leather',seam(cuts(light(h,7)+nrm(h)*4+noise(B,60)*3,lambda d:R.integers(0,1)),16,1.6),80)
 # paper: pressed fibres
 f=sum(nrm(np.maximum(0,nrm(gf(R.normal(size=B),s,mode='wrap'))-.9)) for s in((.7,7),(7,.7),(1.1,4),(4,1.1))); save('paper',cuts(light(gf(fbm(B,(14,3,1.1),(.5,.5,1)),.4),3.4)+nrm(f)*1.8+noise(B,60)*2.5,lambda d:R.integers(0,4)),80)
-# raised: every square a soft tile that catches light on two edges
-t=np.arange(S)+.5; e=lambda k:np.exp(-(k/5.5)); yy,xx=np.meshgrid(t,t,indexing='ij'); tile=e(yy)*46+e(xx)*30-e(S-yy)*50-e(S-xx)*34+((S-yy)+(S-xx)-S)/S*9; save('raised',np.tile(tile,(8,8))+noise((N,N),.7)*1.1,90)
+t=np.arange(S)+.5; e=lambda k:np.exp(-(k/5.5)); yy,xx=np.meshgrid(t,t,indexing='ij')
 # glass: one diagonal reflection per square
 d=(xx+yy)/S; gl=np.where(d<.92,1,0); gl=gf(gl.astype(float),1.2)*(16-10*d)+e(yy)*34+e(xx)*18-e(S-yy)*20-e(S-xx)*14-4; save('glass',np.tile(gl,(8,8)),90)

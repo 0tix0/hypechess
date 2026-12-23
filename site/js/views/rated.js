@@ -15,7 +15,8 @@ import { analyse } from '../chesslib.js';
 import { gameAccuracy, oneFix, label } from '../accuracy.js';
 import { openingName, bookCandidates } from '../openingbook.js';
 import { strengthOf, choose } from '../shared/botcore.js';
-import { moveSound, play, endSound } from '../sound.js';
+import { moveSound, play } from '../sound.js';
+import { endGame } from '../winfx.js';
 import { ME, POOL_NAME, POOL, loadMe } from '../account.js';
 import { markActivity } from '../streak.js';
 import { botName } from '../config.js';
@@ -135,7 +136,7 @@ export async function render(root, id) {
     const legal = ch.turn() === G.me && ch.moves({ square: o, verbose: true }).some(x => x.to === d);
     if (!legal && !free) return sync();
     let uci = o + d; const pre = !!(meta && meta.premove);
-    if (legal && needsPromo(ch, o, d)) { uci += pre ? 'q' : await pickPromotion(cg.state.dom.elements.board, col(G.me), d, cg.state.orientation === 'black'); if (cx.dead || over || ch.turn() !== G.me) return sync(); }
+    if (legal && needsPromo(ch, o, d)) { uci += pre ? 'q' : await pickPromotion(cg.el, col(G.me), d, cg.orientation === 'black'); if (cx.dead || over || ch.turn() !== G.me) return sync(); }
     const mv = applyToken(ch, legal ? uci : uci + '!' + botCol()); // with the switch on, legal moves are still normal moves
     if (!mv) { if (free) toast('A king can\'t be taken with a free move.', 'bad'); return sync(); }
     if (!legal) freeUsed = true;
@@ -152,7 +153,7 @@ export async function render(root, id) {
       res !== 'abort' && SANS.length > 1 && !freeUsed ? h('a', { class: 'button review-btn', href: '/review/bot/' + encodeURIComponent(id) }, 'Game Review') : null);
     const r = m.rating;
     if (r) post.replaceChildren(h('p', { class: 'postgame' }, h('span', { class: 'res' }, `${r.after}${r.provisional ? '?' : ''} `), h('b', { class: r.delta >= 0 ? 'good' : 'bad' }, (r.delta >= 0 ? '+' : '') + r.delta)));
-    endSound(res); loadMe();
+    if (res !== 'abort') endGame(cg, res, { title: ch.isCheckmate() ? 'Checkmate' : 'You win', loser: res === 'draw' ? null : col(res === 'win' ? botCol() : G.me), delta: r ? r.delta : null, note: r ? 'rating' : '', big: SANS.length > 9 }); loadMe();
     if (res === 'abort') return;
     const hs = huntSummary(hunts, !!persona); if (hs) post.append(h('p', { class: 'muted small' }, hs));
     const st = await markActivity('game'); if (st.milestone) toast(`${st.milestone}-day streak!`, 'ok');

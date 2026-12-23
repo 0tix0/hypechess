@@ -5,7 +5,8 @@
 import { h, now, go, prefs, toast } from '../util.js';
 import { col, needsPromo, pickPromotion } from '../board.js';
 import { Chess, dests, START } from '../chesslib.js';
-import { moveSound, play, endSound } from '../sound.js';
+import { moveSound, play } from '../sound.js';
+import { endGame } from '../winfx.js';
 import { ME, loadMe } from '../account.js';
 import { botName } from '../config.js';
 import { TCS } from '../shared/config.js';
@@ -172,7 +173,7 @@ async function show(root, id, src) {
     const [score, line] = resultText(G.winner, G.winner ? G.reason : '');
     ui.result(G.winner ? score : '', G.winner ? line : G.reason || 'Game aborted'); controls(); offers(); after(); meta();
     if (fresh && isPlayer() && !G.free && plies() > 15) import('../blunders.js').then(m => m.keepGame({ id: 'live:' + id, c: me, tc: String(G.base || G.tc), san: ui.list.map(x => x.san), clk: [], s: G.winner === me ? 1 : G.winner === 'd' ? 0.5 : 0, opp: nameOf(other(me)), end: Math.floor(Date.now() / 1000) })).catch(() => {});
-    if (fresh) endSound(!isPlayer() ? 'draw' : G.winner === me ? 'win' : G.winner === 'd' || !G.winner ? 'draw' : 'loss');
+    if (fresh) endGame(cg, !isPlayer() ? 'draw' : G.winner === me ? 'win' : G.winner === 'd' || !G.winner ? 'draw' : 'loss', { title: ch.isCheckmate() ? 'Checkmate' : 'You win', loser: G.winner === 'w' ? 'black' : G.winner === 'b' ? 'white' : null, big: plies() > 9 });
     if (G.bot && cx.sock) cx.sock.close(); // bot and clone games are finished for good
   }
   // ---------- our moves ----------
@@ -188,7 +189,7 @@ async function show(root, id, src) {
     const myTurn = ch.turn() === me, legal = myTurn && ch.moves({ square: o, verbose: true }).some(x => x.to === d);
     if (!legal && !free) return sync();
     let uci = o + d;
-    if (legal && needsPromo(ch, o, d)) { uci += (m2 && m2.premove) ? 'q' : await pickPromotion(cg.state.dom.elements.board, col(me), d, cg.state.orientation === 'black'); if (cx.dead || over || ch.turn() !== me) return sync(); }
+    if (legal && needsPromo(ch, o, d)) { uci += (m2 && m2.premove) ? 'q' : await pickPromotion(cg.el, col(me), d, cg.orientation === 'black'); if (cx.dead || over || ch.turn() !== me) return sync(); }
     const mv = applyToken(ch, legal ? uci : uci + '!' + other(me)); // with the switch on, legal moves are still normal moves
     if (!mv) { if (free) toast('A king can\'t be taken with a free move.', 'bad'); return sync(); }
     lastMv = mv; if (!legal) G.free = true; ui.push(mv.san, mv.fen, mv.last, mv); post(uci, !legal);

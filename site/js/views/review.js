@@ -55,7 +55,7 @@ export async function openReview(game, src = 'tmp') {
 }
 
 const badge = (kind, size = 18) => { const K = KINDS[kind]; return h('span', { class: 'rv-badge k-' + kind, style: `--k:${K.c};--sz:${size}px`, title: K.name }, K.sym); };
-const boardBadge = kind => { const K = KINDS[kind]; // drawn by chessground on the destination square (viewBox 0..100)
+const boardBadge = kind => { const K = KINDS[kind]; // drawn on the destination square (viewBox 0..100)
   return { html: `<g transform="translate(74 4)"><circle cx="13" cy="13" r="13" fill="${K.c}" stroke="rgba(0,0,0,.35)" stroke-width="1.5"/><text x="13" y="${K.sym.length > 1 ? 18 : 18.5}" text-anchor="middle" font-family="Noto Sans, Arial, sans-serif" font-weight="800" font-size="${K.sym.length > 1 ? 14 : 16}" fill="#fff">${K.sym.replace('<', '&lt;')}</text></g>` }; };
 
 export async function render(root, src, id) {

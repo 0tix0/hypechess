@@ -1,17 +1,12 @@
-// hypechess — board, clocks and live mini-games on chessground (AGPL-3.0-or-later)
-import { Chessground } from 'https://cdn.jsdelivr.net/npm/chessground@9.2.1/dist/chessground.min.js';
+// hypechess — board settings, clocks and live mini-games (AGPL-3.0-or-later)
+import { Board } from './hypeboard.js';
 import { Chess, dests, mating } from './chesslib.js';
 import { h, now, sleep, rnd, prefs, liveGames } from './util.js';
-import { play, moveSound, endSound } from './sound.js';
+import { play, moveSound } from './sound.js';
+import { endGame } from './winfx.js';
 
 export const col = t => (t === 'w' ? 'white' : 'black');
-export function makeBoard(el, cfg = {}) {
-  const cg = Chessground(el, Object.assign({ animation: { enabled: prefs.get('anim', 80) > 0, duration: prefs.get('anim', 80) }, coordinates: prefs.get('coords', true), autoCastle: true, highlight: { lastMove: true, check: true },
-    premovable: { enabled: true, showDests: true }, drawable: { enabled: true, visible: true }, movable: { free: false, showDests: true } }, cfg));
-  const ro = new ResizeObserver(() => { if (!el.isConnected) return ro.disconnect(); if (el.clientWidth) cg.redrawAll(); }); ro.observe(el);
-  cg.__ro = ro;
-  return cg;
-}
+export const makeBoard = (el, cfg = {}) => Board(el, { animation: { enabled: prefs.get('anim', 80) > 0, duration: prefs.get('anim', 80) }, coordinates: prefs.get('coords', true), ...cfg });
 export function boardBox(extra = '') { return h('div', { class: 'board-wrap ' + extra }, h('div', { class: 'cg-board-el' })); }
 
 // ---------- promotion picker (or auto-queen) ----------
@@ -25,10 +20,10 @@ export function flipBtn(cg) {
 export function pickPromotion(boardEl, color, to, flipped) {
   if (prefs.get('autoQueen', true)) return Promise.resolve('q');
   return new Promise(res => {
-    const wrap = boardEl.closest('.cg-wrap') || boardEl.parentElement;
+    const wrap = boardEl;
     const f = to.charCodeAt(0) - 97, fromTop = (to[1] === '8') !== flipped;
     const box = h('div', { class: 'promo', style: `left:${(flipped ? 7 - f : f) * 12.5}%;${fromTop ? 'top:0' : 'bottom:0'}` },
-      ...['q', 'n', 'r', 'b'].map(p => h('button', { class: 'promo-p', 'aria-label': p, onclick: e => { e.stopPropagation(); box.remove(); res(p); } }, h('piece', { class: `${color} ${({ q: 'queen', n: 'knight', r: 'rook', b: 'bishop' })[p]}` }))));
+      ...['q', 'n', 'r', 'b'].map(p => h('button', { class: 'promo-p', 'aria-label': p, onclick: e => { e.stopPropagation(); box.remove(); res(p); } }, h('i', { class: `hbp ${color[0]}${p.toUpperCase()}` }))));
     const veil = h('div', { class: 'promo-veil', onclick: () => { veil.remove(); box.remove(); res('q'); } });
     wrap.append(veil, box);
   });
@@ -52,7 +47,7 @@ export function playerBar(name, { avatar = null, bot = false, flair = null } = {
   const mat = h('span', { class: 'mat' });
   const el = h('div', { class: 'pbar' }, h('div', { class: 'who' }, pic, h('div', { class: 'nm' }, h('b', null, name, flair ? h('img', { class: 'flair', src: flair, alt: '' }) : null), mat)), h('span', { class: 'clock', role: 'timer' }, '—'));
   el.setMaterial = (fen, side) => {
-    const m = material(fen), set = document.documentElement.dataset.piece || 'cburnett', lead = side === 'w' ? m.lead : -m.lead;
+    const m = material(fen), set = document.documentElement.dataset.piece || 'hype', lead = side === 'w' ? m.lead : -m.lead;
     mat.replaceChildren(...m[side].map(p => h('i', { class: 'cap', style: `background-image:url(/piece/${set}/${p}.svg)` })), ...(lead > 0 ? [h('em', null, '+' + lead)] : []));
   };
   el.setName = n => { el.querySelector('.nm b').firstChild.textContent = n; };
@@ -96,7 +91,7 @@ export class Live {
   async userMove(o, d, meta) {
     if (this.over || this.ch.turn() !== this.me) return;
     let promo = 'q';
-    if (needsPromo(this.ch, o, d) && !(meta && meta.premove)) { promo = await pickPromotion(this.cg.state.dom.elements.board, col(this.me), d, this.cg.state.orientation === 'black'); if (this.over || this.ch.turn() !== this.me) return; }
+    if (needsPromo(this.ch, o, d) && !(meta && meta.premove)) { promo = await pickPromotion(this.cg.el, col(this.me), d, this.cg.orientation === 'black'); if (this.over || this.ch.turn() !== this.me) return; }
     let mv = null; try { mv = this.ch.move({ from: o, to: d, promotion: promo }); } catch (e) {}
     if (!mv) { this.sync(); return; }
     const pre = !!(meta && meta.premove);
@@ -138,7 +133,8 @@ export class Live {
     if (c.isInsufficientMaterial() || c.isThreefoldRepetition() || c.isDraw()) { this.finish('draw', 'Draw.'); return true; }
     return false;
   }
-  finish(res, why, kind) { if (this.over) return; this.over = true; this.uncount(); endSound(res); this.clock.stop(); this.cg.cancelPremove(); this.cg.set({ movable: { color: undefined, dests: new Map() } }); this.onEnd && this.onEnd(res, why, this, kind); }
+  finish(res, why, kind) { if (this.over) return; this.over = true; this.uncount(); this.clock.stop(); this.cg.cancelPremove(); this.cg.set({ movable: { color: undefined, dests: new Map() } });
+    endGame(this.cg, res, { title: this.ch.isCheckmate() ? 'Checkmate' : 'You win', loser: res === 'draw' ? null : col(res === 'win' ? (this.me === 'w' ? 'b' : 'w') : this.me), big: this.moves > 9 }); this.onEnd && this.onEnd(res, why, this, kind); }
   uncount() { if (this.counted) { this.counted = false; liveGames.n = Math.max(0, liveGames.n - 1); } }
   kill() { this.over = true; this.uncount(); GEN++; this.clock.stop(); }
 }

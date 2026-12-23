@@ -72,13 +72,14 @@ function board(panel) {
   panel.replaceChildren(h('div', { class: 'set-form' }, h('h2', null, 'Board and pieces'),
     h('div', { class: 'set-board' }, h('div', null,
       h('span', { class: 'set-label' }, 'Board'), boardEditor(),
-      h('span', { class: 'set-label' }, 'Pieces'), pick('piece', PIECES, fixPiece(prefs.get('piece', 'cburnett')), v => D.dataset.piece = v)), preview),
+      h('span', { class: 'set-label' }, 'Pieces'), pick('piece', PIECES, fixPiece(prefs.get('piece', 'hype')), v => D.dataset.piece = v)), preview),
     field('Piece animation', seg('anim', 80, [[0, 'Off'], [80, 'Fast'], [200, 'Smooth']])),
     field('Coordinates', seg('coords', true, [[true, 'Show'], [false, 'Hide']])),
     field('Promotion', seg('autoQueen', true, [[true, 'Always queen'], [false, 'Let me choose']])),
+    field('Win celebration', h('div', { class: 'row' }, seg('winfx', true, [[true, 'On'], [false, 'Off']]), h('button', { class: 'button button-empty', type: 'button', onclick: () => pv && import('../winfx.js').then(m => { play('win'); m.show(pv, { title: 'Checkmate', note: '3 wins in a row', loser: 'black' }); }) }, 'Show me')), 'Each win in a row plays one step higher.'),
     field('Board size', size),
     field('Site theme', seg('theme', 'dark', [['dark', 'Dark'], ['light', 'Light']]))));
-  setTimeout(() => import('../board.js').then(b => b.makeBoard(preview.firstChild, { fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R', viewOnly: true, coordinates: true })), 0);
+  let pv = null; setTimeout(() => import('../board.js').then(b => { pv = b.makeBoard(preview.firstChild, { fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R', viewOnly: true, coordinates: true }); }), 0);
 }
 
 function sound(panel) {
@@ -86,7 +87,7 @@ function sound(panel) {
   const val = h('b', null, `${vol.value}%`);
   vol.oninput = () => { val.textContent = `${vol.value}%`; }; vol.onchange = () => { prefs.set('volume', +vol.value); play('move'); };
   const test = (t, k) => h('button', { class: 'button button-empty', type: 'button', onclick: () => play(k) }, t);
-  const cur = prefs.get('soundSet', 'standard');
+  const cur = prefs.get('soundSet', 'wood');
   const sets = h('div', { class: 'bots' }, ...SOUND_SETS.map(([k, t]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === cur), onclick: async e => {
     sets.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); await setSoundSet(k); play('move'); } }, t)));
   panel.replaceChildren(h('div', { class: 'set-form' }, h('h2', null, 'Sound'),

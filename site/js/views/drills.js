@@ -93,7 +93,7 @@ function runScan(side, B) {
   round(side, { title: 'scan', items: B.scan, limit: 2,
     setup: (it, area, ans) => {
       const { m, g } = it; const lm = m.prevOpp.uci;
-      cg.set({ fen: m.fen, orientation: col(g.c), turnColor: col(g.c), lastMove: [lm.slice(0, 2), lm.slice(2, 4)], movable: { color: undefined, dests: new Map() }, drawable: { autoShapes: [] }, events: { select: k => { const p = cg.state.pieces.get(k); if (p && p.color === col(g.c)) ans(k); } } });
+      cg.set({ fen: m.fen, orientation: col(g.c), turnColor: col(g.c), lastMove: [lm.slice(0, 2), lm.slice(2, 4)], movable: { color: undefined, dests: new Map() }, drawable: { autoShapes: [] }, events: { select: k => { const p = cg.at(k); if (p && p.color === col(g.c)) ans(k); } } });
       area.append(h('button', { class: 'button button-empty', onclick: () => ans(null) }, 'Nothing hangs (space)'));
       onSpace = () => ans(null);
     },

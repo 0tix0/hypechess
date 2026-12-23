@@ -3,12 +3,12 @@ import { CFG, ready as cfgReady } from '../config.js';
 import { h, link } from '../util.js';
 
 const CREDITS = [
-  ['chessground', 'board', 'GPL-3.0-or-later', 'https://github.com/lichess-org/chessground'],
   ['chess.js', 'move rules', 'BSD-2-Clause', 'https://github.com/jhlywa/chess.js'],
   ['Stockfish 17.1', 'engine (via stockfish.js)', 'GPL-3.0', 'https://stockfishchess.org'],
   ['Maia-3', 'bots and clones', 'AGPL-3.0', 'https://huggingface.co/UofTCSSLab/Maia3-5M'],
   ['ONNX Runtime Web', 'runs Maia-3', 'MIT', 'https://github.com/microsoft/onnxruntime'],
   ['Lichess puzzles', 'puzzles', 'CC0-1.0', 'https://database.lichess.org/#puzzles'],
+  ['Kenney impact and casino sounds', 'recordings our own move sounds are made from', 'CC0', 'https://kenney.nl'],
   ['Lichess sounds', 'sounds', 'AGPL-3.0-or-later; standard set with permission', 'https://github.com/lichess-org/lila/tree/master/public/sound'],
   ['Lichess board textures', 'wood, walnut, marble and other boards', 'AGPL-3.0-or-later', 'https://github.com/lichess-org/lila/tree/master/public/images/board'],
   ['cburnett, merida pieces', 'piece sets', 'GPL-2.0-or-later', 'https://github.com/lichess-org/lila/tree/master/public/piece'],

@@ -1,67 +1,81 @@
 #!/usr/bin/env python3
-# Hypechess - makes our own move sounds (AGPL-3.0-or-later). No samples: every sound is built from how a struck piece rings.
-#   python3 tools/make-sounds.py        -> site/sound/{wood,felt,stone}/*.mp3
-import numpy as np, subprocess, os, sys
-from scipy.signal import butter, sosfilt
-SR = 44100; ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'site', 'sound')
-# board = low modes of the board (Hz, ring in ms, level); body = modes of the piece; contact = how long piece and board touch (ms, longer = softer);
-# click = level and lowest pitch of the contact noise; settle = the light second touch (ms later, level); room = level of the small room
-M = {
-  'wood':  dict(board=[(292, 19, .55), (468, 15, .60), (735, 11, .42)], body=[(1180, 10, .62), (1790, 8, .50), (2740, 5.5, .30), (4050, 3.5, .14)], contact=.42, click=(.15, 2600), settle=(26, .17), room=.030, tone=7000),
-  'felt':  dict(board=[(205, 27, .75), (322, 21, .72), (505, 15, .42)], body=[(790, 12, .42), (1240, 8, .24), (1880, 5, .10)], contact=1.0, click=(.05, 1200), settle=(33, .11), room=.024, tone=2600),
-  'stone': dict(board=[(520, 12, .34), (860, 10, .36)], body=[(1980, 13, .55), (3120, 10, .46), (4700, 7, .28), (6700, 4.5, .14)], contact=.20, click=(.14, 4200), settle=(21, .20), room=.036, tone=11000),
-}
-def lp(x, f, o=2): return sosfilt(butter(o, min(f, SR * .45), 'low', fs=SR, output='sos'), x)
-def hp(x, f, o=2): return sosfilt(butter(o, f, 'high', fs=SR, output='sos'), x)
-def hit(m, r, dur=.32, pitch=1.0, body=1.0, board=1.0, force=1.0):
-    """one touch: r = random source, so every take differs a little, like a real hand"""
-    n = int(SR * dur); t = np.arange(n) / SR; x = np.zeros(n)
-    w = m['contact'] / 1000 / force ** .4                                   # a harder hit is a shorter, brighter touch
-    for modes, g, sp in ((m['board'], board, .018), (m['body'], body, .03)):
-        for f, ms, a in modes:
-            f = f * pitch * (1 + r.normal() * sp); a = a * (1 + r.normal() * .10); soft = np.exp(-(np.pi * f * w * .38) ** 2 * .5)
-            x += g * a * soft * np.sin(2 * np.pi * f * t + r.uniform(-.25, .25)) * np.exp(-t / (ms / 1000 * r.uniform(.92, 1.08))) * (1 - np.exp(-t / (w * .35)))
-    lvl, f0 = m['click']; c = hp(r.normal(size=n), f0) * np.exp(-t / .0016) * (1 - np.exp(-t / .00012)); return x + c * lvl * force * body
-def at(parts, dur):
+# Hypechess - makes our own sounds (AGPL-3.0-or-later): python3 tools/make-sounds.py -> site/sound/{wood,felt,stone}/*.mp3
+# The knocks are designed from real recordings of wood, glass and chips (tools/sounds/, by Kenney, kenney.nl, public domain CC0).
+# What makes a move sound good: a real knock, no ringing. It has to be 20 dB down after about 10 ms, with its weight between 400 and 1000 Hz.
+import numpy as np, subprocess, os
+from scipy.signal import butter, sosfilt, resample_poly
+SR = 44100; HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '..', 'site', 'sound')
+def load(n):
+    x = np.frombuffer(subprocess.run(['ffmpeg', '-loglevel', 'error', '-i', f'{HERE}/sounds/{n}', '-f', 'f32le', '-ac', '1', '-ar', str(SR), '-'], capture_output=True, check=True).stdout, '<f4').astype(float)
+    m = np.abs(x).max(); x = x[max(0, np.argmax(np.abs(x) > m * .04) - 12):]; return x / m
+SRC = {'light': [load(f'impactWood_light_00{i}.ogg') for i in range(5)], 'mid': [load(f'impactWood_medium_00{i}.ogg') for i in range(5)], 'soft': [load(f'impactSoft_medium_00{i}.ogg') for i in range(2)],
+       'glass': [load(f'impactGlass_light_00{i}.ogg') for i in range(3)], 'chip': [load(f'chipLay{i}.wav') for i in (1, 2, 3)]}
+def flt(x, f, kind, o=2): return sosfilt(butter(o, min(f, 20000), kind, fs=SR, output='sos'), x)
+def pitch(x, r): return np.interp(np.arange(0, len(x) - 1, r), np.arange(len(x)), x)   # faster = higher and shorter, like a smaller piece
+def dry(x, ms):                                                                          # no ringing after the knock
+    t = np.arange(len(x)) / SR * 1000; return x * np.where(t < ms, 1, np.exp(-(t - ms) / (ms * .8)))
+def mix(parts, dur):
     o = np.zeros(int(SR * dur))
-    for ms, g, x in parts:
-        i = int(ms / 1000 * SR); k = min(len(x), len(o) - i); o[i:i + k] += g * x[:k]
+    for ms, g, x in parts: i = int(ms / 1000 * SR); k = min(len(x), len(o) - i); o[i:i + k] += g * x[:k]
     return o
-def room(m, x, r):    # a few early reflections and a very short tail, so it sits in a room and not inside your head
-    n = int(SR * .11); t = np.arange(n) / SR; ir = lp(r.normal(size=n), 3600) * np.exp(-t / .024); ir[:int(.0035 * SR)] = 0; ir /= np.sqrt((ir ** 2).sum())
-    return x + np.convolve(x, ir)[:len(x)] * m['room'] * 4
-def loud(x):          # level as the ear takes it: weighted, over the loudest 50 ms
-    y = hp(x, 180, 1); w = int(SR * .05); e = np.convolve(y ** 2, np.ones(w) / w)[:len(x)]; return np.sqrt(e.max())
-def finish(m, x, r, level, tail=.03):
-    x = room(m, x, r); x = lp(x, m['tone'], 1); x = hp(x, 110); x = x / loud(x) * level
-    x = np.tanh(x * 1.15) / 1.15; k = int(SR * tail); x[-k:] *= np.cos(np.linspace(0, np.pi / 2, k)) ** 2; p = np.abs(x).max(); return x * min(1, .93 / p)
-def place(m, r, f=1.0, pitch=1.0, dur=.32):   # a piece put down: the touch, then it settles on its base
-    s, g = m['settle']; return at([(0, 1, hit(m, r, dur, pitch, force=f)), (s * r.uniform(.85, 1.15), g * r.uniform(.7, 1.25), hit(m, r, .2, pitch * 1.06, body=1.5, board=.5, force=.7))], dur)
-def bar(f, dur, m, a=1.0):   # one note of a wooden bar (marimba tuning: 1, 4, 10), softened by the material
-    n = int(SR * dur); t = np.arange(n) / SR; k = m['tone'] / 5200
-    x = np.sin(2 * np.pi * f * t) * np.exp(-t / .30) + .20 * min(1.6, k) * np.sin(2 * np.pi * f * 3.98 * t) * np.exp(-t / .075) + .07 * k * np.sin(2 * np.pi * f * 9.9 * t) * np.exp(-t / .022)
-    return a * x * (1 - np.exp(-t / .0011))
-def make(name):
-    m = M[name]; out = {}; R = lambda s: np.random.default_rng(sum((i + 1) * ord(c) for i, c in enumerate(name + s)))
-    for i in range(4):
-        r = R(f'move{i}'); out[f'Move{i + 1}'] = finish(m, place(m, r, pitch=[1, 1.035, .97, 1.015][i]), r, .20)
-    for i in range(3):       # a capture: the taken piece is knocked first, then the new one lands with more weight
-        r = R(f'cap{i}'); knock = hit(m, r, .16, 1.42 * r.uniform(.97, 1.03), body=1.7, board=.16, force=1.5); land = place(m, r, 1.25, .90)
-        out[f'Capture{i + 1}'] = finish(m, at([(0, .62, knock), (41 + r.uniform(-3, 3), 1.0, land)], .38), r, .25)
-    r = R('castle'); out['Castle'] = finish(m, at([(0, .8, place(m, r, 1, 1.05)), (96, 1, place(m, r, 1.1, .92))], .44), r, .21)
-    r = R('check'); out['Check'] = finish(m, at([(0, 1, place(m, r, 1.15)), (6, .30, bar(659.3, .5, m)), (6, .16, bar(987.8, .5, m))], .52), r, .22, .12)
-    r = R('promote'); out['Promote'] = finish(m, at([(0, .9, place(m, r)), (55, .34, bar(523.3, .7, m)), (120, .34, bar(659.3, .7, m)), (185, .40, bar(784, .7, m))], .85), r, .21, .2)
-    r = R('low'); out['LowTime'] = finish(m, at([(0, 1, hit(m, r, .12, 2.1, board=.7, force=1.4)), (120, 1, hit(m, r, .12, 2.1, board=.7, force=1.4))], .26), r, .20)
-    r = R('error'); out['Error'] = finish(m, at([(0, 1, hit(m, r, .2, .72, body=.35)), (85, .85, hit(m, r, .2, .66, body=.35))], .32), r, .18)
-    tune = lambda k, notes, d, lv: out.__setitem__(k, finish(m, at([(ms, a, bar(f, .95, m)) for ms, f, a in notes] + [(ms, .10, hit(m, R(k + str(ms)), .12, 1.6)) for ms, f, a in notes], d), R(k), lv, .35))
-    C, D, E, F, G, A, B = 261.6, 293.7, 329.6, 349.2, 392.0, 440.0, 493.9
-    tune('GenericNotify', [(0, G, .8), (105, C * 2, 1)], .9, .16)
-    tune('Victory', [(0, C, .8), (95, E, .8), (190, G, .85), (285, C * 2, 1), (285, E * 2, .45)], 1.35, .18)
-    tune('Defeat', [(0, G, .9), (170, E, .8), (340, C, .9), (340, G / 2, .5)], 1.4, .16)
-    tune('Draw', [(0, E, .8), (0, G, .5), (170, E, .8), (170, G, .5)], 1.15, .16)
-    d = os.path.join(ROOT, name); os.makedirs(d, exist_ok=True)
-    for k, x in out.items():
-        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', '96k', f'{d}/{k}.mp3'], input=x.astype('<f4').tobytes(), check=True)
-    return out
+# r body = how high the wood sounds · weight = low thump under it · snap = the click of the base touching, above 2 kHz · dry = ms before it is damped · top = brightest it gets
+SET = {'wood':  dict(body=1.98, weight=(.24, 1.75), snap=(.22, 'chip', 1.0), dry=11, top=10500),
+       'felt':  dict(body=1.18, weight=(.42, 1.20), snap=(.04, 'chip', .8), dry=14, top=2200),
+       'stone': dict(body=2.35, weight=(.16, 1.9), snap=(.34, 'chip', 1.12), dry=11, top=15000)}
+def place(s, i, up=1.0, w=1.0, snap=1.0):
+    m = SET[s]; a = pitch(SRC['light'][i % 5], m['body'] * up * (.94, 1.05, 1.0, 1.16, .89)[i % 5])   # the five recordings, tuned to one pitch
+    b = pitch(SRC['mid'][(i * 2 + 1) % 5], m['weight'][1] * up); g, n, r = m['snap']; c = flt(pitch(SRC[n][i % 3], r * up), 2000, 'high'); c /= np.abs(c).max()
+    x = mix([(0, 1, dry(a, m['dry'])), (0, m['weight'][0] * w, dry(b, m['dry'])), (0, g * snap, dry(c, 9))], .22)
+    if s == 'stone': d = pitch(SRC['glass'][i % 3], 1.5 * up); x += mix([(0, .10 * snap, dry(d, 7))], .22)
+    return flt(x, m['top'], 'low', 1)
+def out(x, peak, tail=.02, drive=1.0):
+    x = np.atleast_2d(x); x = np.stack([flt(c, 60, 'high') for c in x]); x = np.tanh(x / np.abs(x).max() * drive) / np.tanh(drive) * peak; k = int(SR * tail); x[:, -k:] *= np.cos(np.linspace(0, np.pi / 2, k)) ** 2; return x
+# ---------- the musical ones ----------
+def env(n, a, d): t = np.arange(n) / SR; return (1 - np.exp(-t / a)) * np.exp(-t / d)
+def bell(f, dur=.9, bright=1.0):      # soft key + glassy top: friendly, not shrill
+    n = int(SR * dur); t = np.arange(n) / SR; m = np.sin(2 * np.pi * f * 3.5 * t) * np.exp(-t / .05) * 1.6 * bright
+    return (np.sin(2 * np.pi * f * t + m * .55) * env(n, .0015, .20) + .30 * np.sin(2 * np.pi * f * 2 * t) * env(n, .001, .10) + .10 * bright * np.sin(2 * np.pi * f * 5.4 * t) * env(n, .0008, .035))
+def saw(f, n): t = np.arange(n) / SR; return sum(((t * f * d) % 1) * 2 - 1 for d in (1, 1.006, .994)) / 3
+N = lambda s: 440 * 2 ** ((s - 69) / 12)   # midi note -> Hz
+def pan(x, p): a = (p + 1) * np.pi / 4; return np.stack([x * np.cos(a), x * np.sin(a)])
+def space(x, r, wet=.22, t60=1.1):    # a bright room
+    n = int(SR * t60); t = np.arange(n) / SR; o = x.copy()
+    for c in range(2): ir = flt(r.normal(size=n), 700, 'high') * np.exp(-t / (t60 / 6)); ir[:int(.012 * SR)] = 0; ir /= np.sqrt((ir ** 2).sum()); y = np.fft.irfft(np.fft.rfft(x[c], 2 ** 18) * np.fft.rfft(ir, 2 ** 18))[:x.shape[1]]; o[c] += y * wet
+    return o
+def victory():
+    # a climbing roll, a hit, a big warm chord, a hook you remember, then a shower of coins that thins out
+    r = np.random.default_rng(7); D = 2.9; o = np.zeros((2, int(SR * D)))
+    def put(ms, x, g=1.0, p=0.0): i = int(ms / 1000 * SR); s = pan(x * g, p); k = min(s.shape[1], o.shape[1] - i); o[:, i:i + k] += s[:, :k]
+    for i, s in enumerate((60, 64, 67, 72, 74, 76, 79, 84)): put(i * 34, bell(N(s), .35), .30 + i * .045, (-1) ** i * .45)
+    n = int(SR * .29); t = np.arange(n) / SR; w = r.normal(size=n); put(0, (flt(w, 1200, 'high') * (t / t[-1]) ** 3), .16)                       # breath in
+    H = 285; n = int(SR * .42); t = np.arange(n) / SR; put(H, np.sin(2 * np.pi * (48 * t + 95 * .045 * (1 - np.exp(-t / .045)))) * np.exp(-t / .13), .95)      # boom
+    n = int(SR * .2); t = np.arange(n) / SR; put(H, flt(r.normal(size=n), 1700, 'high') * np.exp(-t / .032), .17); put(H, dry(pitch(SRC['light'][0], 1.7), 15), .8)
+    n = int(SR * 1.5); t = np.arange(n) / SR
+    for s, p in ((48, 0), (55, -.4), (60, .4), (64, -.6), (67, .6), (72, 0), (74, .2)):                                                              # C with an added ninth
+        x = saw(N(s), n); lo, hi = flt(x, 700, 'low'), flt(x, 3400, 'low'); k = np.exp(-t / .16); put(H, (lo * (1 - k) + hi * k) * env(n, .004, .42) * (1 - .55 * np.exp(-t / .05)), .105, p)
+    for ms, s, g in ((0, 79, .5), (0, 76, .4), (130, 84, .55), (260, 88, .55), (390, 91, .75), (390, 84, .4), (390, 96, .28)): put(H + ms, bell(N(s), 1.2), g * .62, .15)     # the hook: G C E G
+    P = (84, 86, 88, 91, 93, 96, 98, 100, 103); T = H + 470
+    for i in range(30): s = P[min(8, int(r.integers(0, 6) + i * .12))]; put(T, bell(N(s), .4, 1.4), .17 * (1 - i / 38), r.uniform(-.9, .9)); T += 26 + i * 2.1 + r.uniform(0, 16)
+    return space(o, r)
+def tune(notes, D, g=.8):
+    o = np.zeros((2, int(SR * D)))
+    for ms, s, a in notes: x = flt(bell(N(s), 1.1, .5), 3200, 'low', 1); i = int(ms / 1000 * SR); k = min(len(x), o.shape[1] - i); o[:, i:i + k] += pan(x[:k] * a * g, 0)
+    return space(o, np.random.default_rng(3), .12, .7)
+def make(s):
+    F = {}
+    for i, u in enumerate((1, 1.03, .97, 1.012)): F[f'Move{i + 1}'] = out(place(s, i, u), .80, drive=1.2)
+    for i in range(3):   # the taken piece is knocked, then yours lands with more weight
+        F[f'Capture{i + 1}'] = out(mix([(0, .80, place(s, i + 1, 1.42, .4, 2.2)), ((52, 47, 56)[i], 1, place(s, i, .90, 1.7, 1.2))], .3), .95, drive=1.5)
+    F['Castle'] = out(mix([(0, .85, place(s, 1, 1.06)), (92, 1, place(s, 3, .93, 1.4))], .34), .85, drive=1.2)
+    F['Check'] = out(mix([(0, 1, place(s, 2, 1.0, 1.3, 1.3)), (74, .85, place(s, 4, 1.5, .6, 1.8))], .3), .92, drive=1.4)      # knock, knock: up
+    F['LowTime'] = out(mix([(0, 1, place(s, 0, 1.9, .2, 1.5)), (105, 1, place(s, 0, 1.9, .2, 1.5)), (210, 1, place(s, 0, 2.15, .2, 1.5))], .4), .75)
+    F['Error'] = out(mix([(0, 1, flt(place(s, 1, .62, 2, 0), 700, 'low')), (78, .9, flt(place(s, 2, .56, 2, 0), 650, 'low'))], .3), .7)
+    p = np.zeros((2, int(SR * 1.0))); k = place(s, 0); p[:, :len(k)] += k * .9
+    for i, n in enumerate((72, 76, 79, 84)): x = bell(N(n), .7) * (.26 + .05 * i); j = int((.06 + i * .058) * SR); p[:, j:j + len(x)] += pan(x, (-1) ** i * .3)[:, :p.shape[1] - j]
+    F['Promote'] = out(space(p, np.random.default_rng(5), .12, .6), .80, .2)
+    F['GenericNotify'] = out(tune([(0, 67, .8), (95, 72, 1)], .8), .55, .2); F['Victory'] = out(victory(), .95, .5, 1.5)
+    F['Defeat'] = out(tune([(0, 64, .9), (150, 60, .9), (330, 57, 1), (330, 45, .5)], 1.3), .5, .4); F['Draw'] = out(tune([(0, 64, .8), (0, 60, .6), (160, 64, .8), (160, 60, .6)], 1.0), .5, .3)
+    d = f'{OUT}/{s}'; os.makedirs(d, exist_ok=True)
+    for k, x in F.items(): subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', str(x.shape[0]), '-i', '-', '-c:a', 'libmp3lame', '-b:a', '160k' if x.shape[0] > 1 else '112k', f'{d}/{k}.mp3'], input=x.T.astype('<f4').tobytes(), check=True)
 if __name__ == '__main__':
-    for s in M: print(s, len(make(s)), 'sounds')
+    for s in SET: make(s); print(s)

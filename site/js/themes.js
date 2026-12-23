@@ -4,7 +4,7 @@
 const S = (name, t, k, l, d, g = 'off', l2 = l, d2 = d, a = 135) => ({ name, t, k, l, d, g, l2, d2, a });
 export const SKINS = {
   slate: S('Slate', 'stone', 100, '#dfe6ec', '#7092ac'),
-  pitch: S('Pitch', 'raised', 90, '#ebecd8', '#749a60'),
+  moss: S('Moss', 'paper', 70, '#ecebdc', '#6e9470'),
   oak: S('Oak', 'wood', 90, '#ecd3a8', '#a9764a'),
   walnuts: S('Dark walnut', 'wood', 100, '#cfa67c', '#6b4530'),
   carrara: S('Carrara', 'marble', 120, '#efece6', '#8b9693'),
@@ -14,12 +14,12 @@ export const SKINS = {
   ink: S('Ink', 'paper', 110, '#f0eadc', '#8a97a8'),
   glacier: S('Glacier', 'glass', 100, '#e6eef6', '#6fa3bf', 'line', '#dcdff2', '#6a74b4'),
   dusk: S('Dusk', 'stone', 80, '#f3ddcf', '#c07f6d', 'line', '#d9d3e8', '#69608f'),
-  lagoon: S('Lagoon', 'raised', 80, '#e3f0e6', '#5fa08c', 'line', '#d8e6f0', '#3f7396', 180),
+  lagoon: S('Lagoon', 'stone', 75, '#e3f0e6', '#5fa08c', 'line', '#d8e6f0', '#3f7396', 180),
   night: S('Night', 'stone', 90, '#9aa6b8', '#46536a', 'round', '#6f7c92', '#2c3547'),
 };
 const CLASSIC = [["walnut", "Walnut"], ["wood4", "Wood"], ["brown", "Classic brown"], ["green", "Tournament green"]];
 export const BOARDS = [...Object.entries(SKINS).map(([k, s]) => [k, s.name]), ...CLASSIC];
 export const PIECES = [["hype", "Hypechess"], ["cburnett", "Classic"], ["merida", "Merida"], ["chessnut", "Chessnut"]];
 // older choices that are no longer offered fall back to the defaults
-export const fixPiece = v => PIECES.some(p => p[0] === v) ? v : 'cburnett';
-export const fixBoard = v => v === 'custom' || BOARDS.some(b => b[0] === v) ? v : 'walnut';
+export const fixPiece = v => PIECES.some(p => p[0] === v) ? v : 'hype';
+export const fixBoard = v => v === 'custom' || BOARDS.some(b => b[0] === v) ? v : 'slate';

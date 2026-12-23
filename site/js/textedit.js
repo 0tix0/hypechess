@@ -10,7 +10,7 @@ const MAP = new Map();             // original (trimmed) → replacement
 const ORIG = new WeakMap();        // text node → its original text
 // numbers, times and scores change by themselves (ratings, clocks), so they are never editable
 const DATA = /^[\d\s:.,+\-−%/·?()]+$/;
-const SKIP = 'script, style, textarea, input, select, cg-container, cg-board, svg, .te-pop, .te-bar, [contenteditable=true], .no-edit, .moves, .pgnline';
+const SKIP = 'script, style, textarea, input, select, .hb, svg, .te-pop, .te-bar, [contenteditable=true], .no-edit, .moves, .pgnline';
 let styleEl = null, editing = false, observer = null;
 
 function swapNode(n) {

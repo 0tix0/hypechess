@@ -188,7 +188,7 @@ async function cleanup() { await Promise.all([...USED].map(f => import(`./views/
 
 async function boot() {
   const D = document.documentElement;
-  D.dataset.theme = prefs.get('theme', 'dark'); D.dataset.piece = fixPiece(prefs.get('piece', 'cburnett')); useBoard(prefs.get('board', 'walnut'));
+  D.dataset.theme = prefs.get('theme', 'dark'); D.dataset.piece = fixPiece(prefs.get('piece', 'hype')); useBoard(prefs.get('board', 'slate'));
   cfgReady.then(c => {
     // site-wide defaults apply to anyone who has not picked their own
     if (prefs.get('piece', null) == null) D.dataset.piece = fixPiece(c.look.piece);

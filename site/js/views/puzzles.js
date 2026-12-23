@@ -108,7 +108,7 @@ class PuzzleBoard {
       this.cg.set({ movable: { color: undefined, dests: new Map() } });
       this.t = setTimeout(() => this.reply(), this.o.replyMs ?? 360);
     } else {
-      // Lichess-style: flash the wrong move, then put the position back. Chessground flips its own turn after
+      // Lichess-style: flash the wrong move, then put the position back. The board flips its own turn after
       // a user move, so turnColor must be reset too, or the next move is silently refused.
       play('error');
       this.cg.set({ movable: { color: undefined, dests: new Map() }, drawable: { autoShapes: [{ orig: d, brush: 'red' }] } });
