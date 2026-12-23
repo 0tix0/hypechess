@@ -13,6 +13,7 @@ import { S, loadLocal } from '../data.js';
 import { TCS, tcOf } from '../shared/config.js';
 import { review, KINDS, ORDER, coach, scoreText, whiteEp, ep, perfFromAcc, evalPos } from '../review/core.js';
 import { icon } from '../round.js';
+import { SLOPE } from '../accuracy.js';
 
 let cur = null, onKey = null;
 export function cleanup() { if (cur) cur.on = false; cur = null; if (onKey) removeEventListener('keydown', onKey); onKey = null; Eng.stop(); }
@@ -39,7 +40,7 @@ async function loadGame(src, id) {
     }
     if (!g) throw new Error('Open Analysis and load the player first.');
     const me = { name: S.user, rating: g.r }, op = { name: g.opp, rating: g.or };
-    return { key: 'cc:' + id, white: g.c === 'w' ? me : op, black: g.c === 'w' ? op : me, moves: g.san, clocks: g.clk, tc: g.tc, result: g.s === 0.5 ? '½-½' : (g.s === 1) === (g.c === 'w') ? '1-0' : '0-1', reason: g.how, orient: g.c, back: '/analysis/games', url: g.url };
+    return { key: 'cc:' + id, white: g.c === 'w' ? me : op, black: g.c === 'w' ? op : me, moves: g.san, clocks: g.clk, tc: g.tc, result: g.s === 0.5 ? '½-½' : (g.s === 1) === (g.c === 'w') ? '1-0' : '0-1', reason: g.how, orient: g.c, back: '/analysis', url: g.url };
   }
   if (src === 'pgn' || src === 'tmp') {
     const g = await kv.get(src + ':' + id, null); if (!g) throw new Error('That game is no longer saved in this browser.');
@@ -71,16 +72,17 @@ export async function render(root, src, id) {
   const pl = () => { const nm = h('a', { class: 'rv-pn' }), rt = h('span', { class: 'rv-pr' }), ck = h('span', { class: 'rv-ck' });
     const el = h('div', { class: 'rv-pl' }, h('span', { class: 'avatar sm letter' }), nm, rt, ck); el.set = p => { nm.textContent = p.name; if (p.href) nm.href = p.href; else nm.removeAttribute('href'); rt.textContent = p.rating ? `(${p.rating})` : ''; }; el.clock = t => { ck.textContent = t == null ? '' : clockText(t); }; return el; };
   const plTop = pl(), plBot = pl();
-  const head = h('div', { class: 'rv-head' }, icon('bolt'), h('b', null, 'Game Review'), info('Review', 'Stockfish 17.1 on your device. Labels = winning chance lost: <2% Excellent, <5% Good, <10% Inaccuracy, <20% Mistake, more = Blunder.', '"Played like" is a rough estimate from accuracy.'));
   const coachTxt = h('div', { class: 'rv-coach-t' }), coachEval = h('span', { class: 'rv-coach-e' }), coachBadge = h('span', { class: 'rv-coach-b' });
   const coachEl = h('div', { class: 'rv-coach' }, coachBadge, coachTxt, coachEval);
-  const sumEl = h('div', { class: 'rv-sum' }), graphEl = h('div', { class: 'rv-graph' }), movesEl = h('div', { class: 'rv-moves' });
+  const headEl = h('div', { class: 'rv-top' }), sumEl = h('div', { class: 'rv-sum' }), graphEl = h('div', { class: 'rv-graph' }), movesEl = h('div', { class: 'rv-moves' });
   const lineEl = h('div', { class: 'rv-line', hidden: true });
-  const progress = h('div', { class: 'rv-prog' }, h('div', { class: 'rv-prog-f' }), h('span', null, 'Analysing…'));
+  const progress = h('div', { class: 'rv-prog' }, h('i'), h('span', null, 'Checking every move'));
   const btn = (n, t, f, cls = '') => h('button', { class: 'rv-nb ' + cls, title: t, 'aria-label': t, onclick: f }, icon(n));
-  const navRow = h('div', { class: 'rv-nav' }, btn('flip', 'Flip board (f)', () => flip()), btn('first', 'Start', () => goto(0)), btn('prev', 'Previous (←)', () => goto(ply - 1)), btn('next', 'Next (→)', () => goto(ply + 1)), btn('last', 'End', () => goto(N)));
+  const step = f => () => { walk(); f(); };
+  const navRow = h('div', { class: 'rv-nav' }, btn('flip', 'Flip board (f)', () => flip()), btn('first', 'Start', step(() => goto(0))), btn('prev', 'Previous (←)', step(() => goto(ply - 1))), btn('next', 'Next (→)', step(() => goto(ply + 1))), btn('last', 'End', step(() => goto(N))));
   const actRow = h('div', { class: 'rv-act' });
-  const panel = h('div', { class: 'rv-panel' }, head, progress, coachEl, sumEl, lineEl, graphEl, movesEl, actRow, navRow);
+  const panel = h('div', { class: 'rv-panel' }, headEl, progress, graphEl, sumEl, coachEl, lineEl, movesEl, actRow, navRow);
+  const walk = () => panel.classList.add('reviewing'); // from the summary into the moves
   root.replaceChildren(h('div', { class: 'rv' }, h('div', { class: 'rv-left' }, plTop, h('div', { class: 'rv-bw' }, bar, h('div', { class: 'board-wrap' }, boardEl)), plBot), panel));
   let orient = G.orient || 'w';
   const cg = makeBoard(boardEl, { orientation: col(orient), movable: { free: false, color: 'both', showDests: true, events: { after: explore } }, premovable: { enabled: false }, drawable: { enabled: true } });
@@ -94,6 +96,9 @@ export async function render(root, src, id) {
   const base = T ? T.base : null;
   const clockAt = (side, p) => { if (!G.clocks || !G.clocks.length) return null; let v = base; for (let i = 0; i < p && i < G.clocks.length; i++) if ((i % 2 === 0 ? 'w' : 'b') === side && G.clocks[i] != null) v = G.clocks[i]; return v; };
 
+  // seconds spent on each move, from the clocks
+  const inc = +String(G.tc || '').split('+')[1] || 0, spent = sans.map((_, k) => { const c = G.clocks && G.clocks[k], p = k > 1 ? G.clocks && G.clocks[k - 2] : base; return c == null || p == null ? null : Math.max(0, p - c + (k > 1 ? inc : 0)); });
+  const slowAt = base ? Math.max(2, base * 0.06) : Infinity;
   function drawMoves() {
     const out = [];
     for (let i = 0; i < N; i += 2) {
@@ -101,7 +106,8 @@ export async function render(root, src, id) {
       for (const k of [i, i + 1]) {
         if (k >= N) { out.push(h('span', { class: 'rv-m empty' })); continue; }
         const m = R && R.moves[k], show = m && !['best', 'excellent', 'good', 'book', 'forced'].includes(m.kind) ? m.kind : m && m.kind === 'book' ? 'book' : null;
-        out.push(h('span', { class: 'rv-m' + (k + 1 === ply ? ' cur' : ''), onclick: () => goto(k + 1) }, show ? badge(show, 15) : h('i', { class: 'rv-sp' }), sans[k]));
+        const sec = spent[k];
+        out.push(h('span', { class: 'rv-m' + (k + 1 === ply ? ' cur' : ''), onclick: () => { walk(); goto(k + 1); } }, show ? badge(show, 15) : h('i', { class: 'rv-sp' }), sans[k], sec == null ? null : h('em', { class: sec >= slowAt ? 'slow' : '' }, sec < 10 ? sec.toFixed(1) : Math.round(sec))));
       }
     }
     movesEl.replaceChildren(...out);
@@ -133,24 +139,25 @@ export async function render(root, src, id) {
     drawCoach(); drawMoves(); if (graph) graph.cursor(ply); drawActs();
   }
   function drawCoach() {
-    if (!R) { coachBadge.replaceChildren(); coachTxt.textContent = 'Analysing the game…'; coachEval.textContent = ''; return; }
+    if (!R) { coachBadge.replaceChildren(); coachTxt.textContent = ''; coachEval.textContent = ''; return; }
     if (ply === 0) { coachBadge.replaceChildren(); coachTxt.textContent = R.opening ? `${R.opening.eco} ${R.opening.name}` : 'Start of the game.'; coachEval.textContent = ''; return; }
     const m = R.moves[ply - 1], e = R.evals[ply], fen = fens[ply];
-    coachBadge.replaceChildren(badge(m.kind, 26)); coachTxt.textContent = coach(m);
+    coachBadge.replaceChildren(badge(m.kind, 26)); const left = clockAt(m.stm, ply); coachTxt.replaceChildren(coach(m), left != null && base ? h('small', null, `${spent[ply - 1] != null ? spent[ply - 1].toFixed(1) + 's on this move · ' : ''}${clockText(left)} left`) : '');
     coachEl.style.setProperty('--k', KINDS[m.kind].c);
     const top = e.final ? (e.final.lost ? null : e.final) : e.lines[0];
     coachEval.textContent = e.final && e.final.lost ? 'Checkmate' : scoreText(top, fen.split(' ')[1]);
   }
+  const isBad = m => ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(m.kind), mine = m => !G.orient || m.stm === G.orient;
   function drawActs() {
-    const m = R && ply > 0 ? R.moves[ply - 1] : null, bad = m && ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(m.kind);
-    actRow.replaceChildren(
-      R ? h('button', { class: 'button button-empty small', onclick: () => { showBest = !showBest; goto(ply, false); } }, showBest ? 'Hide best' : 'Best move') : null,
-      bad ? h('button', { class: 'button small', onclick: () => retry(m) }, 'Retry') : null,
-      R ? h('button', { class: 'button button-empty small', onclick: nextKey }, 'Next mistake') : null);
+    const m = R && ply > 0 ? R.moves[ply - 1] : null; if (!R) return actRow.replaceChildren();
+    actRow.replaceChildren(h('button', { class: 'button button-empty small', onclick: () => { panel.classList.remove('reviewing'); } }, 'Summary'),
+      m && isBad(m) ? h('button', { class: 'button button-empty small', onclick: () => retry(m) }, 'Try again') : '',
+      h('button', { class: 'button small', onclick: nextKey }, 'Next mistake'));
   }
+  // your mistakes, worst kinds only: inaccuracies are noise in fast chess
   function nextKey() {
-    const i = R.moves.findIndex((m, k) => k + 1 > ply && ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(m.kind) && (orient === m.stm || true));
-    if (i < 0) { toast('No more mistakes after this move.'); return; } goto(i + 1);
+    const i = R.moves.findIndex((m, k) => k + 1 > ply && isBad(m) && m.kind !== 'inaccuracy' && mine(m));
+    if (i < 0) { toast('No more mistakes after this move.'); return; } walk(); goto(i + 1);
   }
   // Retry: back one move, find a better move yourself (chess.com's "Retry")
   function retry(m) {
@@ -169,7 +176,7 @@ export async function render(root, src, id) {
       if (uci === m.uci) { coachTxt.textContent = 'That is the move from the game. Try another.'; retryFor = m; return setTimeout(() => goto(m.ply, false), 500); }
       if (uci === m.best) { coachBadge.replaceChildren(badge('best', 26)); coachTxt.textContent = `${mv.san} is the best move!`; moveSound(mv); return; }
       coachTxt.textContent = 'Checking…'; moveSound(mv);
-      const e = await evalPos(c.fen(), { nodes: 150000, movetime: 250 }); const epA = 1 - ep(e.final ? (e.final.lost ? { mate: -1 } : e.final) : e.lines[0]);
+      const e = await evalPos(c.fen(), { nodes: 150000, movetime: 250 }); const epA = 1 - ep(e.final ? (e.final.lost ? { mate: -1 } : e.final) : e.lines[0], SLOPE);
       const lossNew = Math.max(0, m.epBest - epA);
       coachBadge.replaceChildren(badge(lossNew < 0.02 ? 'excellent' : lossNew < 0.05 ? 'good' : 'mistake', 26));
       coachTxt.textContent = lossNew < 0.05 ? `${mv.san} works too. Well found.` : `${mv.san} is not it either. ${m.bestSan} was best.`;
@@ -187,57 +194,71 @@ export async function render(root, src, id) {
       h('button', { class: 'button button-empty small', onclick: () => goto(ply, false) }, 'Back to game'));
     if (t) cg.set({ drawable: { autoShapes: [{ orig: t.move.slice(0, 2), dest: t.move.slice(2, 4), brush: 'blue' }] } });
   }
-  function flip() { orient = orient === 'w' ? 'b' : 'w'; cg.set({ orientation: col(orient) }); players(); goto(ply, false); }
+  const barSide = () => bar.classList.toggle('flip', orient === 'b'); barSide();
+  function flip() { orient = orient === 'w' ? 'b' : 'w'; barSide(); cg.set({ orientation: col(orient) }); players(); goto(ply, false); }
 
-  // ---------- summary: accuracy, counts, Start Review ----------
-  function drawSummary() {
-    const acc = R.acc, row = k => h('div', { class: 'rv-cnt' }, h('span', { class: 'rv-cw' }, String(R.counts.w[k] || 0)), h('span', { class: 'rv-cl' }, badge(k, 18), KINDS[k].name), h('span', { class: 'rv-cb' }, String(R.counts.b[k] || 0)));
-    const card = (p, a, c) => h('div', { class: 'rv-pc' }, h('span', { class: 'avatar letter rv-av' + (c === 'b' ? ' dark' : '') }), h('b', null, p.name), h('div', { class: 'rv-acc ' + c }, a == null ? '—' : fx(a, 1)), h('span', { class: 'muted small' }, 'Accuracy'));
-    const perf = (a) => perfFromAcc(a);
-    sumEl.replaceChildren(
-      h('div', { class: 'rv-cards' }, card(G.white, acc.w, 'w'), h('div', { class: 'rv-res' }, h('b', null, G.result || ''), G.reason ? h('span', { class: 'muted small' }, String(G.reason)) : null), card(G.black, acc.b, 'b')),
-      h('div', { class: 'rv-cnts' }, ...ORDER.map(row)),
-      N < 24 ? null : h('div', { class: 'rv-cnt rv-gr' }, h('span', { class: 'rv-cw' }, String(perf(acc.w) || '—')), h('span', { class: 'rv-cl' }, 'Played like'), h('span', { class: 'rv-cb' }, String(perf(acc.b) || '—'))),
-      R.opening ? h('p', { class: 'muted small rv-op' }, `${R.opening.eco} · ${R.opening.name}`) : null,
-      h('button', { class: 'button big rv-start', onclick: () => { panel.classList.add('reviewing'); goto(N ? 1 : 0); } }, 'Start Review'));
+  // ---------- summary: accuracy, the moments that decided it, counts ----------
+  let allKinds = false;
+  const HOW = { timeout: 'on time', checkmated: 'by checkmate', resigned: 'by resignation', abandoned: 'by abandonment', mate: 'by checkmate', resign: 'by resignation', flag: 'on time', time: 'on time' };
+  function drawHead() {
+    const side = (p, a, c) => h('div', { class: 'rv-side ' + c }, h('span', { class: 'rv-nm' }, h('i', { class: 'an-pc ' + c }), h('b', null, p.name)), h('strong', null, a == null ? '' : fx(a, 1)));
+    headEl.replaceChildren(side(G.white, R && R.acc.w, 'w'), h('div', { class: 'rv-res' }, h('b', null, G.result || '–'), h('span', null, HOW[G.reason] || (G.reason && String(G.reason).length < 22 ? String(G.reason) : ''))), side(G.black, R && R.acc.b, 'b'));
   }
-  // ---------- graph ----------
+  function drawSummary() {
+    drawHead();
+    const row = k => h('div', { class: 'rv-cnt' }, h('span', { class: 'rv-cw' }, String(R.counts.w[k] || 0)), h('span', { class: 'rv-cl' }, badge(k, 18), KINDS[k].name), h('span', { class: 'rv-cb' }, String(R.counts.b[k] || 0)));
+    const kinds = allKinds ? ORDER : ['brilliant', 'great', 'best', 'mistake', 'miss', 'blunder'];
+    // up to three moves that decided the game: the biggest losses, plus your best find
+    const keys = R.moves.filter(m => mine(m) && ['mistake', 'miss', 'blunder'].includes(m.kind)).sort((a, b) => b.loss - a.loss).slice(0, 3).concat(R.moves.filter(m => mine(m) && m.kind === 'brilliant').slice(0, 1)).sort((a, b) => a.ply - b.ply);
+    const kmove = m => h('button', { class: 'rv-key', onclick: () => { walk(); goto(m.ply + 1); } }, badge(m.kind, 22), h('span', null, h('b', null, `${(m.ply >> 1) + 1}${m.stm === 'w' ? '.' : '…'} ${m.san}`), h('small', null, m.kind === 'brilliant' ? 'A sacrifice that works' : `${m.bestSan} was better`)), h('em', null, m.loss >= 0.02 ? `−${Math.round(100 * m.loss)}%` : ''));
+    const plays = N >= 24 ? h('div', { class: 'rv-cnt rv-gr' }, h('span', { class: 'rv-cw' }, String(perfFromAcc(R.acc.w) || '–')), h('span', { class: 'rv-cl' }, 'Played like', info('Played like', 'A rough guess from accuracy alone. Labels use chess.com\'s published limits; Brilliant and Great follow its description, since the exact rules are private.')), h('span', { class: 'rv-cb' }, String(perfFromAcc(R.acc.b) || '–'))) : null;
+    sumEl.replaceChildren(
+      keys.length ? h('div', { class: 'rv-keys' }, ...keys.map(kmove)) : h('p', { class: 'muted rv-clean' }, 'No big mistakes in this game.'),
+      h('div', { class: 'rv-cnts' }, ...kinds.map(row), plays),
+      h('button', { class: 'linkish small rv-all', onclick: () => { allKinds = !allKinds; drawSummary(); } }, allKinds ? 'Fewer' : 'All move types'),
+      h('button', { class: 'button big rv-start', onclick: () => { walk(); if (R.moves.some(m => mine(m) && ['mistake', 'miss', 'blunder'].includes(m.kind))) { ply = 0; nextKey(); } else goto(N ? 1 : 0); } }, 'Go through the game'));
+  }
+  // ---------- graph: who was winning, and under it how long each move took ----------
   let graph = null;
   function drawGraph() {
-    const W = 360, H = 70, n = Math.max(1, N);
-    const wps = R.evals.map((e, i) => { const stm = fens[i].split(' ')[1]; if (e.final) return e.final.lost ? (stm === 'w' ? 0 : 1) : 0.5; return whiteEp(e.lines[0] || { cp: 0 }, stm); });
+    const W = 360, H = 74, T = 26, n = Math.max(1, N), hasT = spent.some(x => x != null);
+    const wps = R.evals.map((e, i) => { const stm = fens[i].split(' ')[1]; if (!e) return 0.5; if (e.final) return e.final.lost ? (stm === 'w' ? 0 : 1) : 0.5; return whiteEp(e.lines[0] || { cp: 0 }, stm); });
     const X = i => (i / n) * W, Y = v => (1 - v) * H;
-    const sv = s('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', class: 'rv-g' });
+    const sv = s('svg', { viewBox: `0 0 ${W} ${H + (hasT ? T : 0)}`, preserveAspectRatio: 'none', class: 'rv-g', role: 'img', 'aria-label': 'Who was winning, move by move, and the time spent on each move' });
     sv.append(s('rect', { x: 0, y: 0, width: W, height: H, class: 'rv-g-bg' }));
     sv.append(s('path', { d: wps.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' ') + ` L ${W} ${H} L 0 ${H} Z`, class: 'rv-g-w' }));
     sv.append(s('line', { x1: 0, x2: W, y1: H / 2, y2: H / 2, class: 'rv-g-mid' }));
-    const curL = s('line', { x1: 0, x2: 0, y1: 0, y2: H, class: 'rv-g-cur' }); sv.append(curL);
-    R.moves.forEach((m, i) => { if (['brilliant', 'great', 'miss', 'mistake', 'blunder'].includes(m.kind)) sv.append(s('circle', { cx: X(i + 1), cy: Y(wps[i + 1]), r: 3.2, fill: KINDS[m.kind].c, stroke: '#111', 'stroke-width': .8 })); });
-    sv.addEventListener('click', ev => { const r = sv.getBoundingClientRect(); goto(Math.round(((ev.clientX - r.left) / r.width) * n)); });
-    graphEl.replaceChildren(sv);
+    if (hasT) { const mx = Math.max(1, ...spent.filter(x => x != null)); spent.forEach((v, k) => { if (v == null) return; const hh = Math.max(1, Math.sqrt(v / mx) * (T - 5)); sv.append(s('rect', { x: X(k + .15), width: Math.max(.8, (W / n) * .7), y: H + T - hh, height: hh, class: 'rv-g-t ' + (k % 2 ? 'b' : 'w') + (v >= slowAt ? ' slow' : '') }, s('title', null, `${v.toFixed(1)}s`))); }); }
+    const curL = s('line', { x1: 0, x2: 0, y1: 0, y2: H + T, class: 'rv-g-cur' }); sv.append(curL);
+    sv.addEventListener('click', ev => { const r = sv.getBoundingClientRect(); walk(); goto(Math.round(((ev.clientX - r.left) / r.width) * n)); });
+    // the dots are separate so they stay round whatever the width
+    const dots = R.moves.map((m, i) => ['brilliant', 'great', 'miss', 'mistake', 'blunder'].includes(m.kind) ? h('i', { style: `left:${(100 * X(i + 1) / W).toFixed(2)}%;top:${(100 * Y(wps[i + 1]) / (H + (hasT ? T : 0))).toFixed(1)}%;background:${KINDS[m.kind].c}` }) : null);
+    graphEl.replaceChildren(h('div', { class: 'rv-gw' }, sv, ...dots.filter(Boolean)));
     graph = { cursor: p => { curL.setAttribute('x1', X(p)); curL.setAttribute('x2', X(p)); } };
   }
 
   goto(N, false);
   onKey = e => { if (e.target.closest && e.target.closest('input, textarea, select')) return;
+    if (/^Arrow|^Home|^End/.test(e.key) && R) walk();
     if (e.key === 'ArrowLeft') { goto(ply - 1); e.preventDefault(); } else if (e.key === 'ArrowRight') { goto(ply + 1); e.preventDefault(); }
     else if (e.key === 'ArrowUp' || e.key === 'Home') { goto(0); e.preventDefault(); } else if (e.key === 'ArrowDown' || e.key === 'End') { goto(N); e.preventDefault(); } else if (e.key === 'f') flip(); };
   addEventListener('keydown', onKey);
   // ---------- run the engine ----------
-  const pf = progress.querySelector('.rv-prog-f'), pt = progress.querySelector('span');
-  Eng.init();
-  R = await review({ key: G.key, moves: G.moves, startFen: G.startFen }, { stop: () => !me.on, onProgress: (f) => { pf.style.width = (100 * f).toFixed(1) + '%'; pt.textContent = `Analysing… ${Math.round(100 * f)}%`; } });
-  if (!me.on || !R) return;
-  progress.remove(); drawSummary(); drawGraph(); goto(N, false);
+  const pf = progress.querySelector('i'), pt = progress.querySelector('span'); drawHead();
+  const show = r => { const first = !R; R = r; drawSummary(); drawGraph(); goto(first ? N : ply, false); };
+  const done = await review({ key: G.key, moves: G.moves, startFen: G.startFen, white: G.white.rating, black: G.black.rating }, { stop: () => !me.on,
+    onProgress: f => { pf.style.width = (100 * f).toFixed(1) + '%'; }, onFirst: r => { if (me.on) { show(r); pt.textContent = 'Looking deeper at the moves that matter'; } } });
+  if (!me.on || !done) return;
+  progress.remove(); show(done);
 }
 
 // ---------- paste a PGN ----------
-export async function importPage(root) {
+export async function importPage(root, focus = true) {
   cleanup();
   const { parsePgn } = await import('../review/core.js');
   const ta = h('textarea', { class: 'input pgn-in', placeholder: '[Event "Live Chess"]\n[White "…"]\n[Black "…"]\n\n1. e4 e5 2. Nf3 Nc6 …', spellcheck: 'false', 'aria-label': 'PGN' });
   const err = h('p', { class: 'bad small' });
-  const goBtn = h('button', { class: 'button big', onclick: async () => {
+  const goBtn = h('button', { class: 'button', onclick: async () => {
     try {
       const p = parsePgn(ta.value), H = p.headers;
       await openReview({ white: { name: H.White || 'White', rating: +H.WhiteElo || null }, black: { name: H.Black || 'Black', rating: +H.BlackElo || null }, moves: p.moves, clocks: p.clocks, startFen: p.startFen,
@@ -245,8 +266,7 @@ export async function importPage(root) {
     } catch (e) { err.textContent = e.message; }
   } }, 'Review game');
   const file = h('input', { type: 'file', accept: '.pgn,text/plain', hidden: true, onchange: async e => { const f = e.target.files[0]; if (f) ta.value = await f.text(); } });
-  root.replaceChildren(h('div', { class: 'box pgn-box' }, h('h2', null, 'Review any game'),
-    h('p', { class: 'muted' }, 'Paste a PGN from chess.com, Lichess or anywhere else.'),
+  root.replaceChildren(h('div', { class: 'box pgn-box' }, h('h2', null, 'One game'),
     ta, err, h('div', { class: 'row' }, goBtn, h('button', { class: 'button button-empty', onclick: () => file.click() }, 'Open a .pgn file'), file)));
-  ta.focus();
+  if (focus) ta.focus();
 }

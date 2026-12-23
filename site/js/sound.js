@@ -31,3 +31,9 @@ export function play(name) {
 // the end-of-game sound for a result: win, loss or draw (aborted games stay quiet)
 export function endSound(res) { if (res === 'win' || res === 'loss' || res === 'draw') play(res); }
 export function moveSound(mv) { if (!mv) return; play(mv.captured ? 'capture' : 'move'); }
+// a short soft tick for a right answer in the speed drills; it climbs while you keep a streak going
+export function blip(n = 1) {
+  const vol = prefs.get('volume', 70) / 100; if (!vol) return; init(); if (!ctx) return;
+  const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime; o.type = 'triangle'; o.frequency.value = 520 * Math.pow(2, Math.min(n, 14) / 12);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16 * vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09); o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.1);
+}

@@ -51,12 +51,30 @@ export const Eng = {
   stop() { this.q.forEach(j => j.res({ best: null, pvs: {}, top: null })); this.q = []; if (this.cur) this.post('stop'); },
 };
 
+// several engines side by side, for work that can be split (Game Review, finding blunders). Same answers as Eng.go; end() frees them
+export const cores = () => { const n = navigator.hardwareConcurrency || 4; return Math.max(1, Math.min(matchMedia('(pointer: coarse)').matches ? 2 : 4, Math.floor(n / 2))); };
+export class Pool {
+  constructor(n = cores()) { this.n = n; this.ws = []; this.q = []; }
+  spawn() {
+    const w = new Worker('/engine/sf.js'), x = { w, job: null, dead: false }; this.ws.push(x);
+    const out = j => ({ best: j.best || null, pvs: j.pvs, top: j.pvs[1] || null });
+    w.onmessage = e => { const l = String(e.data), j = x.job; if (!j) return;
+      if (l.startsWith('bestmove')) { const b = l.split(' ')[1]; j.best = b === '(none)' ? null : b; x.job = null; j.res(out(j)); return this.feed(); }
+      const q = / multipv (\d+) .*score (cp|mate) (-?\d+).* pv (.+)$/.exec(l); if (q) { const pv = q[4].split(' '); j.pvs[q[1]] = { pv, move: pv[0], cp: q[2] === 'cp' ? +q[3] : null, mate: q[2] === 'mate' ? +q[3] : null }; } };
+    w.onerror = () => { x.dead = true; const j = x.job; x.job = null; if (j) this.q.unshift(j); if (this.ws.every(y => y.dead)) this.q.splice(0).forEach(k => Eng.go(k.fen, k.limit, k.k).then(k.res)); else this.feed(); }; // no worker left: the page's own engine does it
+    w.postMessage('uci'); w.postMessage('setoption name Hash value 16');
+  }
+  feed() { for (const x of this.ws) { if (x.job || x.dead || !this.q.length) continue; const j = x.job = this.q.shift(); x.w.postMessage('setoption name MultiPV value ' + j.k); x.w.postMessage('position fen ' + j.fen); x.w.postMessage('go nodes ' + j.limit.nodes); } }
+  go(fen, limit, k = 1) { if (this.over) return Promise.resolve({ best: null, pvs: {}, top: null }); while (this.ws.length < this.n) this.spawn(); return new Promise(res => { this.q.push({ fen, limit, k, res, pvs: {} }); this.feed(); }); }
+  end() { this.over = true; this.ws.forEach(x => { x.w.terminate(); if (x.job) x.job.res({ best: null, pvs: {}, top: null }); }); this.q.splice(0).forEach(j => j.res({ best: null, pvs: {}, top: null })); this.ws = []; }
+}
+
 // Analyse one game record → {ev, mt, bm} in white's point of view (same format as the server pipeline)
-export async function analyseGame(g, nodes = 25000) {
+export async function analyseGame(g, nodes = 25000, eng = Eng) {
   const { fens } = replay(g);
   const ev = [], mt = [], bm = [];
   for (const fen of fens) {
-    const r = await Eng.go(fen, { nodes });
+    const r = await eng.go(fen, { nodes });
     const white = fen.split(' ')[1] === 'w', sg = white ? 1 : -1;
     if (!r.top) { // game over: mate or stalemate
       ev.push(0); mt.push(0); bm.push(''); continue;

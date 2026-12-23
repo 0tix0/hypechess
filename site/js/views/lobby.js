@@ -18,7 +18,7 @@ import { S, key, playerId } from '../data.js';
 import { getStreak, markActivity, today } from '../streak.js';
 import { play as sound } from '../sound.js';
 import { ME, POOL, ratingText } from '../account.js';
-import { F, isHidden } from '../features.js';
+import { F } from '../features.js';
 import { CFG, ready as cfgReady, botName } from '../config.js';
 
 export const POOLS = Object.entries(TCS).map(([id, t]) => ({ id, base: t.base, inc: t.inc, label: t.label, pool: t.kind }));
@@ -56,7 +56,7 @@ export async function render(root) {
   const ask = () => h('form', { class: 'mc mc-ask', onsubmit: async e => { e.preventDefault(); if (!nm.value.trim()) return nm.focus(); (await import('../blunders.js')).setMyId(nm.value.trim(), 'cc'); go('/blunders'); } }, h('div', { class: 'mc-b' }, h('p', null, 'Your own blunders, one after another.'), nm, h('button', { class: 'button', type: 'submit' }, 'Find mine')), h('b', null, 'Fix your blunders'), h('a', { href: '/blunders' }, 'I play on Lichess'));
   (async () => {
     const { myId, loadBox, pickCard } = await import('../blunders.js'), B = await loadBox(myId()), c = pickCard(B);
-    blunder.replaceChildren(c ? mcard('/blunders', mini(c.at, c.at.split(' ')[1], c.pre ? [c.pre.slice(0, 2), c.pre.slice(2, 4)] : undefined), 'Fix your blunders', `You played ${c.san}`) : myId() ? mcard('/blunders', mini(START, 'w'), 'Fix your blunders', 'Find more in your games') : ask());
+    blunder.replaceChildren(c ? mcard('/blunders', mini(c.at, c.at.split(' ')[1], c.lead && c.lead.m.length ? [c.lead.m.at(-1).slice(0, 2), c.lead.m.at(-1).slice(2, 4)] : undefined), 'Fix your blunders', `You played ${c.san}`) : myId() ? mcard('/blunders', mini(START, 'w'), 'Fix your blunders', 'Find more in your games') : ask());
   })().catch(() => blunder.replaceChildren(ask()));
   import('./puzzles.js').then(m => m.peekPuzzle()).then(p => { if (p) puzzle.replaceChildren(mcard('/puzzles', mini(p.fen, p.side, p.last), 'Puzzles', `${p.side === 'w' ? 'White' : 'Black'} to move`)); else puzzle.remove(); }).catch(() => puzzle.remove());
   famous().then(l => clones.append(...l.slice(0, 5).map(f => h('a', { class: 'fam-p', href: '/clone/' + encodeURIComponent(f.id) }, h('b', null, f.title ? h('i', null, f.title) : null, f.name))), h('a', { class: 'fam-all', href: '/clone' }, l.length ? 'Clone anyone else' : 'Clone any player')));
@@ -217,10 +217,5 @@ function fixBox(m, cg, me) {
   return h('div', { class: 'fixbox' },
     h('p', null, h('b', null, 'Fix: '), `move ${m.n}, ${m.san} → ${bestSan}`, m.myClk != null ? h('span', { class: 'muted' }, ` (${fx(m.myClk, 1)}s left)`) : null),
     h('div', { class: 'row' },
-      h('button', { class: 'button small', onclick: show }, 'Show'),
-      isHidden('train') ? null : h('button', { class: 'button small button-empty', onclick: async () => {
-        const k = 'custom:bot';
-        const list = await kv.get(k, []); list.push({ id: 'bot:' + m.fen, fen: m.fen, best: m.best, played: m.uci, san: m.san, before: m.before, clk: m.myClk, tags: m.tags || [] });
-        await kv.set(k, list.slice(-200)); toast('Added to Train · Blunders', 'ok'); sound('notify');
-      } }, 'Practise it')));
+      h('button', { class: 'button small', onclick: show }, 'Show')));
 }

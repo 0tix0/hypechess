@@ -29,7 +29,6 @@ const ROUTES = {
   'puzzles/storm': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'storm'))],
   'puzzles/streak': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'streak'))],
   'bullet': ['bullet', v('bullet')],
-  'bullet/finish': ['bullet', v('finish')],
   'blunders': ['blunders', v('blunders')],
   'friend': ['play', v('friend')],
   'puzzles/themes': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'themes'))],
@@ -41,7 +40,6 @@ const ROUTES = {
   'train/mates': ['train', () => load('convert').then(m => root => m.render(root, 'mates')), true],
   'train/speedrun': ['train', () => load('openings').then(m => root => m.render(root, 'drill')), true],
   'analysis': ['analysis', v('home'), true],
-  'analysis/games': ['analysis', v('games'), true],
   'analysis/review': ['analysis', () => load('review').then(m => (root, id) => m.render(root, 'cc', id)), true],
   'analysis/import': ['analysis', v('review', 'importPage')],
   'review': ['analysis', v('review')],
@@ -61,20 +59,11 @@ const ROUTES = {
   'admin': [null, v('admin')],
 };
 // old links keep working
-const LEGACY = { train: 'blunders', 'train/fix': 'blunders', fix: 'blunders',  '@': 'member', members: 'member', dash: 'analysis/insights', games: 'analysis/games', review: 'analysis/review', 'drills/fix': 'train/fix', 'drills/recap': 'train/recap', drills: 'train/fix',
+const LEGACY = { train: 'blunders', 'train/fix': 'blunders', fix: 'blunders',  '@': 'member', members: 'member', dash: 'analysis/insights', games: 'analysis', 'analysis/games': 'analysis', review: 'analysis/review', 'drills/fix': 'train/fix', 'drills/recap': 'train/recap', drills: 'train/fix',
   'convert/won': 'train/won', 'convert/mates': 'train/mates', convert: 'train/won', 'openings/tree': 'analysis/openings', 'openings/drill': 'train/speedrun', openings: 'analysis/openings', start: 'analysis', 'play/clone': 'clone' };
 const NAV = [['play', 'Play', 'play'], ['blunders', 'Blunders', 'blunders'], ['bullet', 'Bullet', 'bullet'], ['puzzles', 'Puzzles', 'puzzles'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis']];
 
 function header() {
-  const tc = h('select', { class: 'select tc', 'aria-label': 'Time control filter for analysis', title: 'Which games Analysis and Train use' }, ...Object.entries(tcLabel).map(([val, t]) => h('option', { value: val }, t)));
-  tc.value = S.tc; tc.onchange = () => { setTc(tc.value); route(); };
-  // type any chess.com username from any page to analyse it
-  const dl = h('datalist', { id: 'recent-players' });
-  const who = h('input', { class: 'input who-box', list: 'recent-players', placeholder: 'chess.com name or li:name', 'aria-label': 'Analyse a player: a chess.com name, or li:name for Lichess', autocomplete: 'off', spellcheck: 'false' });
-  const fill = () => { who.value = S.user && S.site !== 'li' ? idOf(S) : S.user ? S.user + ' (imported)' : ''; dl.replaceChildren(...prefs.get('recent', []).filter(u => u.site !== 'li').map(u => h('option', { value: idOf(u) }))); };
-  fill(); bus.on('user', fill);
-  const form = h('form', { class: 'who-form', onsubmit: e => { e.preventDefault(); const u = who.value.trim().replace(/\s*\(imported\)$/, ''); if (u && playerId(u).toLowerCase() !== idOf(S).toLowerCase()) go('/u/' + encodeURIComponent(playerId(u))); else { who.blur(); go('/analysis'); } } }, who, dl);
-  who.onfocus = () => who.select();
   const gear = h('a', { class: 'gear', href: '/settings', title: 'Settings', 'aria-label': 'Settings' }, navIcon('settings'));
   const acct = h('span', { class: 'acct' });
   const adminTab = h('a', { href: '/admin', dataset: { k: 'admin' }, class: 'admin-tab', hidden: true }, navIcon('admin'), h('span', null, 'Admin'));
@@ -105,7 +94,6 @@ function header() {
     const msg = ME.banned || (ME.site && ME.site.announce) || (ME.site && ME.site.maintenance === 'on' ? 'Games are paused for maintenance. Analysis and training still work.' : '');
     if (msg) document.getElementById('top').after(h('div', { id: 'announce', class: ME.banned ? 'alert' : 'announce', role: 'status' }, msg));
   });
-  document.body.prepend(h('div', { id: 'anbar' }, form, tc)); // only shown on the Analysis pages
   return h('header', { id: 'top' },
     h('div', { class: 'site-title' }, h('a', { href: '/', 'aria-label': 'Hypechess home' }, h('img', { src: '/img/logo.svg', alt: '' }), h('b', { style: 'font-weight:400' }, 'Hype', h('span', null, 'chess')))),
     h('nav', { id: 'nav', 'aria-label': 'Main' }, ...NAV.map(([k, t, sec]) => h('a', { href: '/' + k, dataset: { k: sec } }, navIcon(k), h('span', null, t))), adminTab),
@@ -125,7 +113,7 @@ async function openPlayer(main, name) {
   if (my === seq) go('/analysis', true); // unless they went somewhere else meanwhile
 }
 
-const TITLES = { blunders: 'Fix your blunders', 'bullet/finish': 'Finish it', friend: 'Play a friend', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', bullet: 'Bullet trainer', analysis: 'Analysis', 'analysis/games': 'Your games', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'Licences', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
+const TITLES = { blunders: 'Fix your blunders', 'bullet/finish': 'Finish it', friend: 'Play a friend', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', bullet: 'Bullet trainer', analysis: 'Analysis', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'Licences', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
 let seq = 0;
 let userReady = Promise.resolve();
 // page changes feel like real pages: a loading bar runs, the old page dims, the new one settles in

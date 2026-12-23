@@ -1,80 +1,139 @@
-// Hypechess — Fix your blunders: a position from your own game, find the move you should have played, next (AGPL-3.0-or-later)
-import { h, prefs } from '../util.js';
+// Hypechess — Fix your blunders: a position from your own game, at the speed you play (AGPL-3.0-or-later)
+// The last moves of the real game are played for you, then the clock runs: three seconds for hyperbullet, more for slower
+// games. Right or out of time, the next one comes by itself.
+import { h, s, kv, prefs } from '../util.js';
 import { makeBoard, col, flipBtn, clockText } from '../board.js';
 import { Chess, dests } from '../chesslib.js';
 import { moveSound, play } from '../sound.js';
 import { markActivity } from '../streak.js';
 import { ME, loadMe } from '../account.js';
 import { Eng } from '../engine.js';
-import { nameOf, isLi, SITE_NAME } from '../data.js';
-import { myId, setMyId, loadBox, pickCard, answer, findBlunders } from '../blunders.js';
+import { nameOf, isLi } from '../data.js';
+import { GROUPS, WHY, groupOf, myId, setMyId, loadBox, loadGames, pickCard, answer, findBlunders } from '../blunders.js';
 
 let cur = null;
-export function cleanup() { if (!cur) return; const c = cur; cur = null; c.dead = true; clearTimeout(c.t); removeEventListener('keydown', c.key); if (c.searching) Eng.stop(); }
+export function cleanup() { if (!cur) return; const c = cur; cur = null; c.dead = true; clearTimeout(c.t); cancelAnimationFrame(c.raf); removeEventListener('keydown', c.key); document.removeEventListener('visibilitychange', c.vis); }
+
+// chess.com pictures, looked up once per player
+const PICS = new Map();
+async function picture(id) {
+  if (!id || isLi(id)) return null; const k = id.toLowerCase(); if (PICS.has(k)) return PICS.get(k);
+  let u = await kv.get('pic:' + k, undefined); if (u === undefined || u === null) { try { const r = await fetch('https://api.chess.com/pub/player/' + encodeURIComponent(k)); u = r.ok ? (await r.json()).avatar || '' : ''; await kv.set('pic:' + k, u); } catch (e) { u = ''; } }
+  PICS.set(k, u); return u;
+}
 
 export async function render(root) {
-  cleanup(); const cx = cur = { dead: false, t: 0, searching: false, key: null };
+  cleanup(); const cx = cur = { dead: false, t: 0, raf: 0, key: null };
   await (ME.ready || loadMe()); if (cx.dead) return;
-  const id = myId();
-  const B = await loadBox(id); if (cx.dead) return;
-  const boardEl = h('div', { class: 'cg-board-el' }), wrap = h('div', { class: 'board-wrap' }, boardEl);
-  const status = h('p', { class: 'fb', 'aria-live': 'polite' }), ctx = h('div', { class: 'bl-ctx' }), ctl = h('div', { class: 'row pz-ctl' }), strip = h('div', { class: 'pz-session' }), search = h('p', { class: 'muted small bl-search' });
-  const auto = h('label', { class: 'chk muted small' }, h('input', { type: 'checkbox', checked: prefs.get('pzAuto', true), onchange: e => { prefs.set('pzAuto', e.target.checked); if (e.target.checked && over) next(); } }), ' Next one automatically');
-  const who = h('div', { class: 'bl-who' });
-  const side = h('div', { class: 'box side pz-side' }, h('h2', null, 'Fix your blunders'), ctx, status, ctl, strip, auto, h('div', { class: 'bl-foot' }, search, who));
-  root.replaceChildren(h('div', { class: 'play-grid puzzles' }, h('div', { class: 'board-col' }, wrap), side));
-  const cg = makeBoard(boardEl, { movable: { free: false, showDests: true, events: { after: user } }, premovable: { enabled: false } }); wrap.after(flipBtn(cg));
+  const id = myId(), B = await loadBox(id); if (cx.dead) return;
+  let games = null, group = prefs.get('blGroup', null), kind = null, slow = prefs.get('blSlow', false);
+  const boardEl = h('div', { class: 'cg-board-el' }), wrap = h('div', { class: 'board-wrap' }, boardEl), fuse = h('div', { class: 'fuse' }, h('i'));
+  const cover = h('div', { class: 'bl-cover', hidden: true });
+  const tabs = h('div', { class: 'chips' }), status = h('div', { class: 'bl-say', 'aria-live': 'polite' }), gameEl = h('div', { class: 'gc' }), pat = h('div', { class: 'bl-pat' }), foot = h('div', { class: 'bl-foot' });
+  const side = h('div', { class: 'bl-side' }, h('div', { class: 'box' }, h('div', { class: 'bl-h' }, h('h1', null, 'Your blunders'), h('div', { class: 'bl-run' })), tabs, status), gameEl, pat, foot);
+  root.replaceChildren(h('div', { class: 'play-grid bl' }, h('div', { class: 'board-col' }, fuse, wrap), side)); wrap.append(cover);
+  const cg = makeBoard(boardEl, { movable: { free: false, showDests: true, events: { after: user } }, premovable: { enabled: false } });
+  const runEl = side.querySelector('.bl-run'), none = { color: undefined, dests: new Map() };
 
-  let c = null, ch = null, me = 'w', over = true, waiting = false; const recent = [];
+  let c = null, ch = null, me = 'w', phase = 'idle', t0 = 0, limit = 3; const recent = [], S = { n: 0, ok: 0, ms: 0 }; // phase: idle | lead | think | done
   const later = (f, ms) => { clearTimeout(cx.t); cx.t = setTimeout(() => { if (!cx.dead) f(); }, ms); };
-  const btn = (t, f, cls = 'button button-empty') => h('button', { class: cls, onclick: f }, t);
-  const none = { color: undefined, dests: new Map() };
-
-  function next() {
-    clearTimeout(cx.t); c = pickCard(B, recent.slice(-3)) || pickCard(B); over = false; ctl.replaceChildren();
-    if (!c) return wait();
-    waiting = false; side.parentNode.classList.remove('bl-first'); ch = new Chess(c.at); me = ch.turn(); const card = c;
-    cg.set({ fen: c.fen, orientation: col(me), lastMove: undefined, check: false, turnColor: col(me === 'w' ? 'b' : 'w'), movable: none, drawable: { autoShapes: [] }, viewOnly: false });
-    status.className = 'fb'; status.textContent = `Find a better move for ${me === 'w' ? 'white' : 'black'}.`;
-    ctx.replaceChildren(h('b', null, `You played ${c.san}`), h('span', { class: 'muted' }, ` vs ${c.opp || 'opponent'} · move ${(c.ply >> 1) + 1}${c.clk != null ? ` · ${clockText(c.clk)} left` : ''}`), c.url ? h('a', { class: 'small', href: c.url, target: '_blank', rel: 'noopener' }, 'Game') : '');
-    later(() => { if (c !== card) return; const m = c.pre && new Chess(c.fen).move({ from: c.pre.slice(0, 2), to: c.pre.slice(2, 4), promotion: c.pre[4] || 'q' }); ready(m); if (m) moveSound(m); ctl.replaceChildren(btn('Show the move', () => miss(null))); }, 220);
-  }
-  const ready = m => cg.set({ fen: c.at, lastMove: m ? [m.from, m.to] : undefined, check: ch.inCheck() ? col(me) : false, turnColor: col(me), movable: { color: col(me), dests: dests(ch) }, drawable: { autoShapes: [{ orig: c.played.slice(0, 2), dest: c.played.slice(2, 4), brush: 'red' }] } });
-  function user(o, d) {
-    if (over || !c) return; const hit = c.good.find(u => u.slice(0, 4) === o + d);
-    const t = new Chess(c.at); let m = null; try { m = t.move({ from: o, to: d, promotion: hit && hit[4] || 'q' }); } catch (e) {}
-    if (!m) return; if (hit || t.isCheckmate()) return right(m, t); miss(m);
-  }
-  function mark(ok) { strip.append(h('i', { class: 'pz-dot ' + (ok ? 'good' : 'bad') })); while (strip.children.length > 24) strip.firstChild.remove(); recent.push(c.id); answer(id, B, c, ok); markActivity('blunders').catch(() => {}); }
   const flash = k => { wrap.classList.remove('ok', 'bad'); void wrap.offsetWidth; wrap.classList.add(k); };
-  function right(m, t) {
-    over = true; moveSound(m); flash('ok'); mark(true);
-    cg.set({ fen: t.fen(), lastMove: [m.from, m.to], check: t.inCheck() ? col(t.turn()) : false, movable: none, drawable: { autoShapes: [] } });
-    status.className = 'fb good'; status.textContent = `${m.san}. Fixed.`; after(420);
-  }
-  // wrong: the right move in green, and what their answer to your move would have been
-  function miss(m) {
-    if (over || !c) return; over = true; if (m) { play('error'); flash('bad'); } mark(false);
-    const best = c.good[0], t = new Chess(c.at), b = t.move({ from: best.slice(0, 2), to: best.slice(2, 4), promotion: best[4] || 'q' });
-    cg.set({ fen: c.at, turnColor: col(me), movable: none, drawable: { autoShapes: [{ orig: best.slice(0, 2), dest: best.slice(2, 4), brush: 'green' }] } });
-    status.className = 'fb ' + (m ? 'bad' : ''); status.textContent = `${b.san} was the move. It will come back.`; after(m ? 1300 : 1800);
-  }
-  function after(ms) { ctl.replaceChildren(btn('Next', next, 'button')); if (prefs.get('pzAuto', true)) later(next, ms); }
-  function wait() { waiting = true; side.parentNode.classList.toggle('bl-first', !id && !B.cards.length); over = true; ctx.replaceChildren(); cg.set({ movable: none, drawable: { autoShapes: [] } }); status.className = 'fb'; status.textContent = cx.searching ? 'Looking for your first blunder…' : B.cards.length ? 'All fixed for now. Play some games and come back.' : 'No blunders found yet. Play a game here, or add your chess.com or Lichess name.'; }
-  cx.key = e => { if (e.target.closest && e.target.closest('input, select, textarea')) return; if ((e.key === 'Enter' || e.key === ' ') && over && !waiting) { e.preventDefault(); next(); } };
-  addEventListener('keydown', cx.key);
+  const say = (cls, ...k) => { status.className = 'bl-say ' + cls; status.replaceChildren(...k); };
 
-  // whose games these are, and how to change it
-  function drawWho(edit = !id) {
-    if (!edit) return who.replaceChildren(h('span', { class: 'muted small' }, `Games of ${nameOf(id)} (${isLi(id) ? 'Lichess' : 'chess.com'})`), h('button', { class: 'linkish small', onclick: () => drawWho(true) }, 'Change'));
-    const site = h('select', { class: 'select', 'aria-label': 'Site' }, h('option', { value: 'cc' }, 'Chess.com'), h('option', { value: 'lc' }, 'Lichess')); site.value = isLi(id) ? 'lc' : 'cc';
-    const inp = h('input', { class: 'input', placeholder: 'your username', value: nameOf(id), autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Your username' });
-    who.replaceChildren(h('form', { class: 'bl-form', onsubmit: e => { e.preventDefault(); setMyId(inp.value, site.value); render(root); } }, site, inp, h('button', { class: 'button', type: 'submit' }, 'Go')));
-    if (!id && !B.cards.length && matchMedia('(hover: hover)').matches) inp.focus();
+  // ---------- one position ----------
+  function next() {
+    clearTimeout(cx.t); cancelAnimationFrame(cx.raf); c = pickCard(B, { group, kind, skip: recent.slice(-3) }) || pickCard(B, { group, kind }); if (!c) return waitMore();
+    phase = 'lead'; cover.hidden = true; limit = GROUPS[c.g].limit * (slow ? 2 : 1); me = c.at.split(' ')[1]; fuse.className = 'fuse'; fuse.firstChild.style.transform = 'scaleX(1)';
+    const l = new Chess(c.lead.fen); cg.set({ fen: l.fen(), orientation: col(me), lastMove: undefined, check: false, turnColor: col(l.turn()), movable: none, drawable: { autoShapes: [] } });
+    say('', h('b', null, me === 'w' ? 'White to move' : 'Black to move'), c.clk != null ? h('span', null, `You had ${clockText(c.clk)} left`) : ''); drawGame(); const card = c, M = c.lead.m.slice();
+    const step = () => { if (c !== card || phase !== 'lead') return; const u = M.shift(); if (!u) return think(); const m = l.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); cg.set({ fen: l.fen(), lastMove: [m.from, m.to], turnColor: col(l.turn()), check: l.inCheck() ? col(l.turn()) : false }); moveSound(m); if (M.length) later(step, 330); else think(); };
+    later(step, 260);
   }
-  drawWho(); cx.searching = true; next();
-  try {
-    await findBlunders(id, B, { stop: () => cx.dead, onCard: () => { if (waiting) next(); }, onStatus: s => { if (!cx.dead) search.textContent = s.done ? '' : s.n ? `${s.text} · ${s.i} of ${s.n} · ${B.cards.length} found` : s.text; } });
-  } catch (e) { if (!cx.dead) { search.textContent = e.message; if (/not found|closed/i.test(e.message)) drawWho(true); } }
-  if (cx.dead) return; cx.searching = false; if (waiting) next();
+  function think() {
+    phase = 'think'; ch = new Chess(c.at); cg.set({ fen: c.at, turnColor: col(me), check: ch.inCheck() ? col(me) : false, movable: { color: col(me), dests: dests(ch) } }); t0 = performance.now();
+    const tick = () => { if (cx.dead || phase !== 'think') return; const f = 1 - (performance.now() - t0) / (limit * 1000); fuse.firstChild.style.transform = `scaleX(${Math.max(0, f)})`; fuse.classList.toggle('low', f < .35); if (f <= 0) return miss(null); cx.raf = requestAnimationFrame(tick); }; tick();
+  }
+  async function user(o, d) {
+    if (phase !== 'think') return; const ms = performance.now() - t0, hit = c.good.find(u => u.slice(0, 4) === o + d), t = new Chess(c.at); let m = null;
+    try { m = t.move({ from: o, to: d, promotion: hit && hit[4] || 'q' }); } catch (e) {} if (!m) return; phase = 'done'; cancelAnimationFrame(cx.raf);
+    let ok = !!hit || t.isCheckmate(); const card = c;
+    if (!ok && c.more && o + d !== c.played.slice(0, 4)) { const e = await Eng.go(t.fen(), { nodes: 40000 }); if (cx.dead || c !== card) return; const w = e.top ? 1 - (e.top.mate != null ? (e.top.mate > 0 ? 1 : 0) : 1 / (1 + Math.exp(-0.00368208 * e.top.cp))) : 0.5; ok = c.top - w <= 0.09; } // many moves are fine here: ask
+    if (!ok) return miss(m, ms);
+    moveSound(m); flash('ok'); mark(true, ms); cg.set({ fen: t.fen(), lastMove: [m.from, m.to], check: t.inCheck() ? col(t.turn()) : false, movable: none });
+    say('good', h('b', null, `${m.san}`), h('span', null, `${(ms / 1000).toFixed(1)}s`)); later(next, 420);
+  }
+  const reason = () => { const best = new Chess(c.at).move({ from: c.good[0].slice(0, 2), to: c.good[0].slice(2, 4), promotion: c.good[0][4] || 'q' }).san;
+    return [best, { hang: c.pun && !c.pun.includes('x') ? `${c.san} runs into ${c.pun}` : `${c.san} loses the ${c.pc || 'piece'}${c.pun ? ` to ${c.pun}` : ''}`, mate: `${c.san} allows ${c.pun || 'mate'}`, missmate: `${best} is mate`, free: `${best} was there: the ${c.pc || 'piece'} is free`, fork: `${c.san} allows ${c.pun || 'a fork'}`, deep: `${c.san} runs into ${c.pun || 'a tactic'}` }[c.why]]; };
+  function miss(m, ms = limit * 1000) {
+    phase = 'done'; cancelAnimationFrame(cx.raf); play('error'); flash('bad'); mark(false, ms); const g = c.good[0], [best, why] = reason(), same = m && m.from + m.to === c.played.slice(0, 4);
+    const sh = [{ orig: g.slice(0, 2), dest: g.slice(2, 4), brush: 'green' }]; if (c.punish && ['hang', 'mate', 'fork', 'deep'].includes(c.why)) sh.push({ orig: c.punish.slice(0, 2), dest: c.punish.slice(2, 4), brush: 'red' });
+    cg.set({ fen: c.at, turnColor: col(me), lastMove: undefined, movable: none, drawable: { autoShapes: sh } });
+    say('bad', h('b', null, same ? `${c.san} again` : m ? `${m.san} doesn't do it` : 'Too slow'), h('span', null, `${why}. Best was ${best}.`.replace(/^(\S+) (is mate|was there: .*)\. Best was .*$/, '$1 $2.'))); later(next, 2100);
+  }
+  function mark(ok, ms) { S.n++; if (ok) S.ok++; S.ms += ms; recent.push(c.id); answer(id, B, c, ok, ms < limit * 500); markActivity('blunders').catch(() => {}); drawRun(); drawPat(); }
+  function drawRun() { runEl.replaceChildren(S.n ? h('span', null, h('b', null, `${S.ok}/${S.n}`), ` · ${(S.ms / S.n / 1000).toFixed(1)}s each`) : '', phase !== 'idle' ? h('button', { class: 'linkish small', onclick: pause }, 'Pause') : ''); }
+
+  // ---------- the game it comes from ----------
+  function drawGame() {
+    const g = B.games[c.gid]; if (!g) return gameEl.replaceChildren(); const mine = g.c === 'w' ? 0 : 1, at = p => { for (let i = c.ply - 1; i >= 0; i--) if (i % 2 === p && g.clk[i] != null) return g.clk[i]; return parseInt(g.tc, 10) || null; };
+    const li = isLi(id), who = (nm, r, side, clk, pid) => { const pic = h('span', { class: 'gc-pic' }, (nm || '?')[0].toUpperCase()); if (c.gid && pid) picture(pid).then(u => { if (u && pic.isConnected) pic.replaceChildren(h('img', { src: u, alt: '', loading: 'lazy', onerror: e => e.target.remove() })); }); return h('div', { class: 'gc-p' }, pic, h('span', { class: 'gc-n' }, h('b', null, nm), r ? h('small', null, String(r)) : null), h('i', { class: 'an-pc ' + side }), clk != null ? h('span', { class: 'gc-c ' + (clk < 10 ? 'low' : '') }, clockText(clk)) : null); };
+    const opp = g.c === 'w' ? 'b' : 'w', ext = g.url ? h('a', { href: g.url, target: '_blank', rel: 'noopener' }, li ? 'Open on Lichess' : 'Open on chess.com') : null, base = parseInt(g.tc, 10), end = { timeout: 'on time', checkmated: 'by checkmate', resigned: 'by resignation', abandoned: 'by abandonment' }[g.how] || '';
+    gameEl.replaceChildren(who(g.opp, g.or, opp, at(1 - mine), id && !li && g.url ? g.opp : null), strip(g, mine), who(id ? nameOf(id) : (ME.user && ME.user.name) || 'You', g.r, g.c, c.clk, li ? null : id),
+      h('div', { class: 'gc-f' }, h('span', null, `${g.s === 1 ? 'Won' : g.s === 0 ? 'Lost' : 'Drew'} ${end}`), h('span', null, new Date(g.end * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })), h('span', null, base < 60 ? base + ' sec' : base / 60 + ' min'), ext));
+  }
+  // both clocks through the whole game; the line marks where you are now
+  function strip(g, mine) {
+    const W = 320, H = 54, n = g.n || g.clk.length, base = parseInt(g.tc, 10) || 60; if (g.clk.filter(x => x != null).length < 6) return h('div', { class: 'gc-s none' });
+    const mx = Math.max(base, ...g.clk.filter(x => x != null)), X = i => (i / Math.max(1, n - 1)) * W, Y = v => 3 + (1 - v / mx) * (H - 6), pts = p => { const a = [[0, Y(base)]]; for (let i = p; i < g.clk.length; i += 2) if (g.clk[i] != null) a.push([X(i), Y(g.clk[i])]); return a; }, P = a => a.map(q => q.map(v => v.toFixed(1)).join(',')).join(' ');
+    const m = pts(mine), o = pts(1 - mine), x = X(c.ply), sv = s('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': 'Both clocks through the game' });
+    sv.append(s('polygon', { points: `0,${H} ${P(m)} ${m.at(-1)[0].toFixed(1)},${H}`, class: 'a' }), s('polyline', { points: P(o), class: 'o' }), s('polyline', { points: P(m), class: 'm' }), s('line', { x1: x, x2: x, y1: 0, y2: H, class: 'x' }));
+    return h('div', { class: 'gc-s' }, sv, h('span', { style: `left:${Math.min(86, Math.max(3, 100 * x / W)).toFixed(1)}%` }, `move ${(c.ply >> 1) + 1}`));
+  }
+
+  // ---------- what you get wrong at this speed; click one to train only that ----------
+  function drawPat() {
+    const L = B.cards.filter(x => x.g === group), by = {}; for (const x of L) { const o = by[x.why] || (by[x.why] = [0, 0]); o[0]++; if (x.box > 0) o[1]++; }
+    const E = Object.entries(by).sort((a, b) => b[1][0] - a[1][0]), mx = E.length ? E[0][1][0] : 1; if (!E.length) return pat.replaceChildren();
+    pat.replaceChildren(...E.map(([k, [n, f]]) => h('button', { class: 'bl-row', 'aria-pressed': String(kind === k), onclick: () => { kind = kind === k ? null : k; drawPat(); if (phase !== 'idle') next(); } }, h('span', null, WHY[k]), h('div', null, h('i', { style: `width:${100 * n / mx}%` }), h('u', { style: `width:${100 * f / mx}%` })), h('b', null, `${f}/${n}`))));
+  }
+
+  // ---------- start, pause, waiting ----------
+  function stopAt(...kids) { phase = 'idle'; clearTimeout(cx.t); cancelAnimationFrame(cx.raf); cover.hidden = false; cover.replaceChildren(...kids); drawRun(); }
+  const startBtn = t => h('button', { class: 'button big', onclick: next }, t);
+  const slowBtn = () => h('button', { class: 'linkish', onclick: () => { slow = !slow; prefs.set('blSlow', slow); ready(); } }, slow ? 'Use the real speed' : 'Give me twice the time');
+  function pause() { stopAt(h('b', null, 'Paused'), startBtn('Continue'), slowBtn()); }
+  function ready() { // the first position behind the start button
+    const f = pickCard(B, { group }); if (!f) return waitMore(); me = f.at.split(' ')[1]; cg.set({ fen: f.lead.fen, orientation: col(me), movable: none, lastMove: undefined, drawable: { autoShapes: [] } }); c = f; drawGame(); say('', h('b', null, 'Find the move you missed'), h('span', null, 'The last moves are played for you, then the clock runs.'));
+    stopAt(h('b', null, `${GROUPS[group].limit * (slow ? 2 : 1)} seconds a position`), startBtn('Start'), slowBtn());
+  }
+  let waiting = false, busy = false;
+  function waitMore() {
+    waiting = true; phase = 'idle'; cg.set({ movable: none, drawable: { autoShapes: [] } }); gameEl.replaceChildren(); drawRun(); say('');
+    const none1 = !id && !(games && games.length);
+    if (none1) { cover.hidden = false; return cover.replaceChildren(h('b', null, 'Train on your own games'), whoForm()); }
+    stopAt(h('b', null, busy || !games ? 'Looking through your games' : kind ? 'All of these are fixed for now' : 'All fixed for now'), busy || !games ? h('i', { class: 'wait-spin sm' }) : kind ? h('button', { class: 'button', onclick: () => { kind = null; drawPat(); next(); } }, 'Train the others') : h('span', null, 'Missed ones come back over the next days.'));
+  }
+  function whoForm() {
+    const site = h('select', { class: 'select', 'aria-label': 'Site' }, h('option', { value: 'cc' }, 'chess.com'), h('option', { value: 'lc' }, 'Lichess')); site.value = isLi(id) ? 'lc' : 'cc';
+    const inp = h('input', { class: 'input', placeholder: 'username', value: nameOf(id), autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Your username' });
+    return h('form', { class: 'bl-form', onsubmit: e => { e.preventDefault(); if (!inp.value.trim()) return inp.focus(); setMyId(inp.value, site.value); render(root); } }, site, inp, h('button', { class: 'button', type: 'submit' }, 'Go'));
+  }
+  const drawFoot = (t = '') => foot.replaceChildren(id ? h('span', null, `${nameOf(id)} on ${isLi(id) ? 'Lichess' : 'chess.com'}`) : '', id ? h('button', { class: 'linkish', onclick: () => foot.replaceChildren(whoForm()) }, 'Change') : '', h('span', { class: 'bl-prog' }, t));
+  cx.key = e => { if (e.target.closest && e.target.closest('input, select, textarea, button')) return; if (e.key === ' ') { e.preventDefault(); if (phase === 'idle') { if (!waiting) next(); } else pause(); } };
+  cx.vis = () => { if (document.hidden && phase !== 'idle') pause(); }; addEventListener('keydown', cx.key); document.addEventListener('visibilitychange', cx.vis);
+
+  function drawTabs() {
+    const n = {}; for (const g of games || []) { const k = groupOf(g.tc); n[k] = (n[k] || 0) + 1; }
+    const has = Object.keys(GROUPS).filter(k => n[k] || B.cards.some(x => x.g === k)); if (!group || !has.includes(group)) group = has.sort((a, b) => (n[b] || 0) - (n[a] || 0))[0] || 'bullet';
+    tabs.replaceChildren(...Object.keys(GROUPS).filter(k => has.includes(k)).map(k => h('button', { class: 'chip', 'aria-pressed': String(k === group), onclick: () => { if (k === group) return; group = k; kind = null; prefs.set('blGroup', k); S.n = S.ok = S.ms = 0; waiting = false; drawTabs(); drawPat(); ready(); hunt(); } }, GROUPS[k].name)));
+  }
+  let hunting = 0;
+  async function hunt() {
+    const my = ++hunting, gr = group; busy = true;
+    try { await findBlunders(id, B, games, gr, { stop: () => cx.dead || my !== hunting, onCard: () => { drawPat(); if (waiting) { waiting = false; ready(); } }, onStatus: (i, n) => drawFoot(`checking game ${i} of ${n}`) }); } catch (e) { console.error(e); }
+    if (cx.dead || my !== hunting) return; busy = false; drawFoot(); if (waiting) waitMore();
+  }
+  drawFoot(); if (B.cards.length) { drawTabs(); drawPat(); ready(); } else waitMore();
+  try { games = await loadGames(id, t => { if (!cx.dead) drawFoot(t); }); } catch (e) { games = []; if (!cx.dead) { foot.replaceChildren(h('span', { class: 'bad' }, e.message), whoForm()); if (!B.cards.length) { cover.hidden = false; cover.replaceChildren(h('b', null, e.message), whoForm()); } } return; }
+  if (cx.dead) return; drawFoot(); drawTabs(); drawPat(); if (waiting && B.cards.some(x => x.g === group)) { waiting = false; ready(); } else if (!B.cards.length) waitMore(); hunt();
 }

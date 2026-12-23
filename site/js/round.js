@@ -45,7 +45,7 @@ function userLine() {
 // opts: { orientation:'w'|'b', meta: { tc, kind, mode, ... }, chat: bool, onLive: () => void (back to the live position) }
 export function Round(root, opts = {}) {
   const boardEl = h('div', { class: 'cg-board-el' });
-  const clockTop = h('div', { class: 'clock r-clock', role: 'timer' }, '—'), clockBot = h('div', { class: 'clock r-clock', role: 'timer' }, '—');
+  const clockTop = h('div', { class: 'clock r-clock', role: 'timer' }, ''), clockBot = h('div', { class: 'clock r-clock', role: 'timer' }, '');
   const userTop = userLine(), userBot = userLine();
   const movesEl = h('div', { class: 'r-moves', 'aria-label': 'Moves' });
   const notice = h('div', { class: 'r-notice', hidden: true });

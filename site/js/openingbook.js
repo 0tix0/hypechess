@@ -31,3 +31,9 @@ export async function bookCandidates(played) {
   for (const l of lines) { if (pre && !l.startsWith(pre + ' ')) continue; const mv = l.split(' ')[played.length]; if (mv) out.push(mv); }
   return out;
 }
+// how many moves of this game are book: up to the last position that opening theory knows (move order doesn't matter)
+export async function bookPlies(fens, ucis) {
+  const { names, lines } = await loadOpenings(); let n = 0;
+  for (let i = 0; i < Math.min(ucis.length, 30); i++) { const pre = ucis.slice(0, i + 1).join(' '); if (names[keyOf(fens[i + 1])] || lines.some(l => l === pre || l.startsWith(pre + ' '))) n = i + 1; }
+  return n;
+}
