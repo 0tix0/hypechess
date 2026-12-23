@@ -14,7 +14,7 @@ export function validName(n, env, cfg) {
   const lc = n.toLowerCase();
   if (RESERVED.has(lc) || /^bot\d/.test(lc) || lc.startsWith('deleted-')) return 'That username is reserved.';
   if (cfg && cfg.accounts.reserved.includes(lc)) return 'That username is reserved.';
-  if (lc === String(env.OWNER_NAME || '').toLowerCase()) return 'That username is reserved.';
+  if (lc === String(env.OWNER_NAME || '').toLowerCase() || /^guest([-_]?\d|$)/.test(lc)) return 'That username is reserved.';
   return null;
 }
 async function nameFree(db, n) { return !(await db.prepare('SELECT 1 FROM users WHERE name_lc = ?').bind(n.toLowerCase()).first()); }
@@ -22,7 +22,7 @@ async function nameFree(db, n) { return !(await db.prepare('SELECT 1 FROM users 
 // ---- sessions ----
 export async function session(req, env) {
   const t = cookies(req)[SESSION]; if (!t || t.length > 100) return null;
-  const row = await env.DB.prepare(`SELECT u.id, u.name, u.role, u.flair, u.marked, u.closed, u.banned_until, u.ban_reason, u.last_seen, u.lichess_id, u.email, u.chesscom, u.avatar_v, u.bio, u.country, s.expires_at, s.created_at AS s_created
+  const row = await env.DB.prepare(`SELECT u.id, u.name, u.role, u.flair, u.marked, u.closed, u.banned_until, u.ban_reason, u.last_seen, u.lichess_id, u.email, u.chesscom, u.avatar_v, u.bio, u.country, u.guest, s.expires_at, s.created_at AS s_created
     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ?`).bind(await sha256(t)).first();
   if (!row || row.expires_at < now() || row.closed) return null;
   row.token = t; return row;
@@ -57,6 +57,31 @@ async function createUser(env, { name, email = null, pw = null, saltC = null, li
   return r.id;
 }
 
+// ---- guests ----
+// Everyone who opens the site gets a guest session, so every feature works without signing up. A guest is a normal
+// player with a made-up name; signing up later turns the same player into an account and keeps their games.
+const BOT_UA = /bot|crawl|spider|slurp|preview|lighthouse|facebookexternalhit|embed/i;
+export async function guest(req, env) {
+  const cur = await session(req, env); if (cur) return json({ ok: true, name: cur.name });
+  if (BOT_UA.test(req.headers.get('user-agent') || 'bot')) return bad('No guest session for robots.', 403);
+  await ipBanned(req, env); await limit(env, 'guest:' + ipPrefix(req), 40, 86400);
+  let id = 0, name = '';
+  for (let i = 0; i < 6 && !id; i++) {
+    name = 'Guest-' + String(crypto.getRandomValues(new Uint32Array(1))[0] % (i < 3 ? 9000 : 900000) + (i < 3 ? 1000 : 100000));
+    const r = await env.DB.prepare('INSERT OR IGNORE INTO users (name, name_lc, role, guest, last_seen, created_at) VALUES (?, ?, ?, 1, ?, ?) RETURNING id').bind(name, name.toLowerCase(), 'user', now(), now()).first(); id = r ? r.id : 0;
+  }
+  if (!id) return bad('Try again in a moment.', 503);
+  if (Math.random() < 0.1) await dropOldGuests(env).catch(e => console.error('guests', e));
+  return json({ ok: true, name }, 200, { 'set-cookie': await startSession(req, env, id) });
+}
+// guests not seen for a month are removed with everything they did (games against people stay, like a closed account)
+async function dropOldGuests(env) {
+  const old = (await env.DB.prepare(`SELECT id FROM users WHERE guest = 1 AND last_seen < ? AND id NOT IN (SELECT white_id FROM pvp_games UNION SELECT black_id FROM pvp_games) LIMIT 40`).bind(now() - 31 * DAY).all()).results.map(r => r.id);
+  if (!old.length) return; const q = old.map(() => '?').join(',');
+  await env.DB.batch([...['sessions', 'auth_events', ...OWNED].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id IN (${q})`).bind(...old)), env.DB.prepare(`DELETE FROM users WHERE id IN (${q})`).bind(...old)]);
+}
+const OWNED = ['avatars', 'games', 'live_games', 'ratings', 'activity', 'puzzle_ratings', 'puzzle_log', 'puzzle_best', 'reset_tokens'];
+
 // ---- password accounts ----
 export async function salt(req, env, url) {
   const n = (url.searchParams.get('name') || '').toLowerCase().slice(0, 40);
@@ -82,7 +107,10 @@ export async function signup(req, env) {
   if (!(await nameFree(env.DB, name))) return bad('That username is taken.');
   if (email && await env.DB.prepare('SELECT 1 FROM users WHERE email_lc = ?').bind(email.toLowerCase()).first()) return bad('That email is already used.');
   const pw = await hashPassword(b.hash, (await keys(env)).pepper);
-  const id = await createUser(env, { name, email, pw, saltC: b.salt });
+  // a guest who signs up keeps their games, puzzles and rating: the same player gets a name and a password
+  const g = await session(req, env); let id = 0;
+  if (g && g.guest && !isOwner) { await env.DB.prepare('UPDATE users SET name = ?, name_lc = ?, email = ?, email_lc = ?, pw = ?, salt_c = ?, guest = 0, created_at = ? WHERE id = ? AND guest = 1').bind(name, name.toLowerCase(), email, email ? email.toLowerCase() : null, pw, b.salt, now(), g.id).run(); id = g.id; }
+  else id = await createUser(env, { name, email, pw, saltC: b.salt });
   const h = new Headers({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   h.append('set-cookie', await startSession(req, env, id)); h.append('set-cookie', await deviceCookie(await keys(env), name.toLowerCase()));
   return new Response(JSON.stringify({ ok: true, name }), { status: 200, headers: h });
@@ -192,7 +220,7 @@ export async function me(req, env) {
   const R = await env.DB.prepare('SELECT pool, r, rd, vol, games, last_at, peak FROM ratings WHERE user_id = ?').bind(s.id).all();
   const ratings = {}; for (const r of R.results) ratings[r.pool] = r;
   for (const p of Object.keys(POOLS)) ratings[p] ||= { pool: p, r: cfg.accounts.startRating, rd: G2.rd, vol: G2.vol, games: 0 };
-  return json({ user: { name: s.name, role: s.role, flair: s.flair, lichess: !!s.lichess_id, email: !!s.email, chesscom: s.chesscom, marked: !!s.marked, avatar: s.avatar_v || null, bio: s.bio || '', country: s.country || null, ratings }, site }, 200, fresh);
+  return json({ user: { name: s.name, guest: !!s.guest, role: s.role, flair: s.flair, lichess: !!s.lichess_id, email: !!s.email, chesscom: s.chesscom, marked: !!s.marked, avatar: s.avatar_v || null, bio: s.bio || '', country: s.country || null, ratings }, site }, 200, fresh);
 }
 export async function exportData(req, env) {
   const s = await requireUser(req, env);
@@ -207,7 +235,7 @@ export async function deleteAccount(req, env) {
   const anon = 'deleted-' + randomB64(4).toLowerCase().replace(/[^a-z0-9]/g, 'x');
   await env.DB.batch([
     env.DB.prepare(`UPDATE users SET name = ?, name_lc = ?, email = NULL, email_lc = NULL, pw = NULL, salt_c = NULL, lichess_id = NULL, chesscom = NULL, flair = NULL, bio = NULL, country = NULL, avatar_v = NULL, closed = 1 WHERE id = ?`).bind(anon, anon, s.id),
-    ...['avatars', 'games', 'live_games', 'ratings', 'activity', 'puzzle_ratings', 'puzzle_log', 'puzzle_best', 'reset_tokens'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)),
+    ...OWNED.map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(s.id),
     env.DB.prepare('DELETE FROM auth_events WHERE user_id = ?').bind(s.id),
   ]);

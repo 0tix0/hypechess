@@ -6,7 +6,7 @@ import { F } from '../features.js';
 
 export async function render(root, mode = 'in') {
   const q = new URLSearchParams(location.search), next = /^\/[^/]/.test(q.get('next') || '') ? q.get('next') : '/';
-  if (ME.user) { go(next, true); return; }
+  if (ME.user && !ME.user.guest) { go(next, true); return; }
   if (q.get('e')) toast({ oauth: 'Lichess sign-in expired. Try again.', cancelled: 'Lichess sign-in cancelled.', lichess: 'Lichess did not answer. Try again.', closed: 'That account is closed.', lichessoff: 'Lichess sign-in is switched off.' }[q.get('e')] || 'Sign-in failed', 'bad');
   const C = (await cfgReady, CFG.v), MIN = C.accounts.minPassword;
   const up = mode === 'up' && C.accounts.signups;
@@ -32,13 +32,13 @@ export async function render(root, mode = 'in') {
     } catch (err) { msg.textContent = err.message; btn.disabled = false; btn.textContent = up ? 'Create account' : 'Sign in'; }
   };
   root.replaceChildren(h('div', { class: 'box auth' },
-    h('h1', null, up ? 'Join Hypechess' : 'Log in'), next !== '/' ? h('p', { class: 'muted' }, up ? 'Create a free account to play, train and analyse.' : 'Log in to continue.') : null,
+    h('h1', null, up ? 'Join Hypechess' : 'Log in'), next !== '/' ? h('p', { class: 'muted' }, up ? 'Free. Only needed to keep your name and games.' : 'Log in to continue.') : null,
     F.lichessLogin && C.accounts.lichessLogin ? h('a', { class: 'button big lichess-btn', href: '/api/auth/lichess' }, 'Continue with Lichess') : null,
     F.lichessLogin && C.accounts.lichessLogin ? h('p', { class: 'muted small or' }, 'or') : null,
     mode === 'up' && !C.accounts.signups ? h('p', { class: 'alert' }, 'New sign-ups are closed right now.') : null,
     form,
     h('p', { class: 'small' }, up ? h('a', { href: '/login' + location.search }, 'Already have an account? Log in') : C.accounts.signups ? h('a', { href: '/signup' + location.search }, 'New here? Create a free account') : ''),
     !up && F.email ? h('p', { class: 'small' }, h('a', { href: '/forgot' }, 'Forgot password?')) : null,
-    up ? h('p', { class: 'muted small' }, 'Free. Just a username and password. Your password is hashed in your browser before it is sent.') : null));
+    up ? h('p', { class: 'muted small' }, 'Keeps your games and lets you play from any device.') : null));
   name.focus();
 }

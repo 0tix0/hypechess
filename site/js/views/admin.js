@@ -1,5 +1,6 @@
 // hypechess — admin dashboard (admins and mods) (AGPL-3.0-or-later)
 // Queue · Users (bulk actions) · Player · Games (live and replay) · Site control · Flairs · Health · Audit log (undo)
+import { OFFERED } from '../shared/config.js';
 import { TCS } from '../shared/config.js';
 import { flairSrc } from '../config.js';
 import { h, fx, toast, go } from '../util.js';
@@ -195,7 +196,7 @@ async function siteTab(body) {
   const num = (v, min, max) => h('input', { class: 'input', type: 'number', value: v, min, max, style: 'max-width:120px' });
   const txt = (v, max, ph) => h('input', { class: 'input', value: v || '', maxlength: max, placeholder: ph || '' });
   const pick = (opts, v) => { const s = h('select', { class: 'select' }, ...opts.map(([a, b]) => h('option', { value: a }, b))); s.value = v; return s; };
-  const tcs = Object.fromEntries([15, 30, 60, 120].map(t => [t, chk(C.play.timeControls[t])]));
+  const tcs = Object.fromEntries(OFFERED.map(t => [t, chk(C.play.timeControls[t])]));
   const rated = chk(C.play.rated);
   const botsBox = h('div', { class: 'bot-rows' });
   const botRow = b => { const r = num(b.r, 100, 3200), n = txt(b.name, 30, 'Name'); const el = h('div', { class: 'row' }, r, n, h('button', { class: 'button small button-empty', type: 'button', onclick: () => el.remove() }, 'Remove')); el.get = () => ({ r: +r.value, name: n.value.trim() }); return el; };

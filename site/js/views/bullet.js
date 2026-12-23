@@ -3,31 +3,24 @@
 // recaptures, mates in one, short forcing lines. The opponent answers instantly, so lines of more than one
 // move are premove practice. You race a clock: every move is timed, wrong moves cost time, fast streaks earn
 // time. It gets harder as you go. The point is speed: the numbers are your reaction times.
-import { h, kv, prefs } from '../util.js';
+import { h, kv, prefs, shuffle } from '../util.js';
 import { makeBoard, col } from '../board.js';
 import { Chess, dests } from '../chesslib.js';
 import { moveSound, play } from '../sound.js';
-import { getIndex, shard, unpack } from './puzzles.js';
+import { pzFile, pzMap, unpack } from './puzzles.js';
 import { markActivity } from '../streak.js';
 
 let stopRun = null, raf = 0, timers = [];
 export function cleanup() { if (stopRun) stopRun(); stopRun = null; cancelAnimationFrame(raf); timers.forEach(clearTimeout); timers = []; }
 const later = (f, ms) => timers.push(setTimeout(f, ms));
-const QUICK = new Set(['oneMove', 'mateIn1', 'hangingPiece', 'mateIn2', 'short']);
 const FAST = 600, OK = 1400; // reaction bands (ms): fast / fine / slow
 const fmt = ms => (ms / 1000).toFixed(2) + 's';
 
-// positions by difficulty tier: quick to see, at most two of your moves
-const tiers = new Map();
-function tier(t) {
-  if (tiers.has(t)) return tiers.get(t);
-  const p = (async () => {
-    const I = await getIndex(), lo = 600 + t * 150, keys = Object.keys(I.buckets).map(Number).filter(k => k >= lo && k < lo + 150);
-    const rows = (await Promise.all(keys.map(shard))).flat().map(r => unpack(r, I)).filter(p => p.moves.length <= 4 && p.themes.some(x => QUICK.has(x)));
-    for (let i = rows.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rows[i], rows[j]] = [rows[j], rows[i]]; }
-    return rows;
-  })();
-  tiers.set(t, p); return p;
+// positions by difficulty tier: files of 80 quick ones (~8 KB each), one or two moves to find
+const used = new Set();
+async function tier(t) {
+  const I = await pzMap(), n = I.q[t]; let i = Math.floor(Math.random() * n); for (let k = 0; k < n && used.has(t + '/' + i); k++) i = (i + 1) % n;
+  const rows = (await pzFile(`q/${t}/${i}.json`)).map(r => unpack(r, I)); return { key: t + '/' + i, rows: shuffle(rows) };
 }
 
 export async function render(root) {
@@ -43,10 +36,11 @@ export async function render(root) {
 
   let dead = false; stopRun = () => { dead = true; running = false; };
   let running = false, end = 0, score = 0, combo = 0, n = 0, wrong = 0, pres = 0, times = [], cur = null, step = 0, ch = null, me = 'w', t0 = 0, queue = [], bonus = 0;
+  let stock = {}; const get = t => (stock[t] ||= tier(t).catch(() => { delete stock[t]; return null; }));
   async function next() {
-    const t = Math.min(5, Math.floor(score / 12));
-    if (queue.length < 3) { const rows = await tier(t); queue.push(...rows.splice(0, 30)); if (!rows.length) tiers.delete(t); }
-    tier(Math.min(5, t + 1)); // warm the next tier
+    const t = Math.min(6, Math.floor(score / 12));
+    if (queue.t !== t || !queue.length) { const p = await get(t); if (p && p.rows.length) { used.add(p.key); delete stock[t]; queue = p.rows; queue.t = t; } }
+    if (score % 12 > 5) get(Math.min(6, t + 1)); if (queue.length < 10) get(t); // fetched before it is needed
     return queue.shift();
   }
   async function load() {
@@ -92,7 +86,7 @@ export async function render(root) {
   const stat = (v, k) => h('div', { class: 'sp-st' }, h('b', null, v), h('span', null, k));
   function stats() {
     const real = times.filter(x => x > 0), avg = real.length ? real.reduce((a, b) => a + b, 0) / real.length : null;
-    lastEl.replaceChildren(stat(avg != null ? fmt(avg) : '—', 'avg reaction'), stat(n ? Math.round(100 * pres / n) + '%' : '—', 'premoved'), stat(String(wrong), 'wrong'));
+    lastEl.replaceChildren(stat(avg != null ? fmt(avg) : '—', 'Per move'), stat(n ? Math.round(100 * pres / n) + '%' : '—', 'premoved'), stat(String(wrong), 'wrong'));
   }
   const clockText = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
   function tick() {
@@ -104,7 +98,7 @@ export async function render(root) {
   let run = 0;
   async function begin() {
     timers.forEach(clearTimeout); timers = []; run++;
-    pane.replaceChildren(h('p', { class: 'muted small' }, 'Get ready…')); try { await tier(0); } catch (e) {} if (dead) return; // the clock never runs while positions load
+    pane.replaceChildren(h('p', { class: 'muted small' }, 'Get ready…')); queue = []; await get(0); if (dead) return; // the clock never runs while positions load
     running = true; score = 0; combo = 0; n = 0; wrong = 0; pres = 0; times = []; bonus = 0; queue = [];
     dots.replaceChildren(); scoreEl.textContent = '0'; comboBar.style.width = '0%'; flash.textContent = ''; stats();
     pane.replaceChildren(h('button', { class: 'button button-empty small sp-stop', onclick: () => { end = performance.now(); } }, 'Stop'));
@@ -118,7 +112,7 @@ export async function render(root) {
     play(rec ? 'win' : 'draw');
     pane.replaceChildren(h('div', { class: 'sp-end' },
       h('div', { class: 'sp-big' }, h('b', null, String(score)), h('span', null, rec ? 'New best!' : `moves · best ${b}`)),
-      h('div', { class: 'sp-grid' }, stat(avg != null ? fmt(avg) : '—', 'avg reaction'), stat(fastest != null ? fmt(fastest) : '—', 'fastest'), stat(n ? Math.round(100 * pres / n) + '%' : '—', 'premoved'), stat(`+${bonus}s`, 'earned')),
+      h('div', { class: 'sp-grid' }, stat(avg != null ? fmt(avg) : '—', 'Per move'), stat(fastest != null ? fmt(fastest) : '—', 'fastest'), stat(n ? Math.round(100 * pres / n) + '%' : '—', 'premoved'), stat(`+${bonus}s`, 'earned')),
       spark(hist.filter(x => x.len === LEN).slice(-15)),
       h('button', { class: 'button big', onclick: begin }, 'Again')));
   }
@@ -127,7 +121,7 @@ export async function render(root) {
     if (list.length < 2) return null;
     const vals = list.map(x => x.avg || 0), max = Math.max(...vals), min = Math.min(...vals), W = 240, H = 40;
     const pts = vals.map((v, i) => `${((i / (vals.length - 1)) * W).toFixed(1)},${(H - 4 - ((v - min) / ((max - min) || 1)) * (H - 8)).toFixed(1)}`).join(' ');
-    const el = h('div', { class: 'sp-spark' }, h('span', null, 'Avg reaction, last runs'));
+    const el = h('div', { class: 'sp-spark' }, h('span', null, 'Per move, last runs'));
     el.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="var(--primary)" stroke-width="2"/></svg>`);
     return el;
   }
@@ -140,5 +134,5 @@ export async function render(root) {
       lens, h('button', { class: 'button big', onclick: begin }, 'Start'), b ? h('p', { class: 'muted small' }, `Best: ${b} moves`) : null));
     clockEl.textContent = clockText(LEN * 1000);
   }
-  stats(); intro(); tier(0);
+  stats(); intro(); get(0);
 }

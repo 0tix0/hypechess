@@ -12,10 +12,11 @@ const regionName = (() => { try { const d = new Intl.DisplayNames(['en'], { type
 export async function render(root, section = 'profile') {
   await (ME.ready || loadMe());
   if (!ME.user) { go('/login?next=/settings', true); return; }
-  if (!SECTIONS.some(s => s[0] === section)) section = 'profile';
+  const guest = ME.user.guest, LIST = guest ? SECTIONS.filter(s => s[0] === 'board' || s[0] === 'sound') : SECTIONS;
+  if (!LIST.some(s => s[0] === section)) section = LIST[0][0];
   const panel = h('div', { class: 'box set-panel' });
   const menu = h('nav', { class: 'set-menu', 'aria-label': 'Settings' }, h('h1', null, 'Settings'),
-    ...SECTIONS.map(([k, t]) => h('a', { href: '/settings/' + k, class: k === section ? 'active' : '' }, t)));
+    ...LIST.map(([k, t]) => h('a', { href: '/settings/' + k, class: k === section ? 'active' : '' }, t)), guest ? h('a', { href: '/signup' }, 'Create an account') : null);
   root.replaceChildren(h('div', { class: 'settings' }, menu, panel));
   ({ profile, board, sound, password, account })[section](panel);
 }

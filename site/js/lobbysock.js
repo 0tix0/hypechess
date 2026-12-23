@@ -46,10 +46,16 @@ function onMsg(m) {
         if (m.why === 'expired') waiting(null, 'No answer.', `${c.to.name} did not answer in time.`); else if (m.why === 'left') waiting(null, `${c.to.name} has left.`); else if (m.why === 'playing') waiting(null, `${c.to.name} started another game.`); else waiting(null); }
       break;
     case 'start': LOBBY.outgoing = null; LOBBY.incoming = []; waiting(null); play('start'); go('/play/live/' + m.id); break;
-    case 'err': toast(m.text, 'bad'); break;
+    case 'invite': bus.emit('invite', m); break;
+    case 'invited': bus.emit('invited', m); break;
+    case 'err': toast(m.text, 'bad'); bus.emit('lobby-err', m.text); break;
   }
   emit();
 }
+export const invite = (tc, colour) => tx({ t: 'invite', tc, colour });
+export const uninvite = () => { if (sock) sock.send({ t: 'uninvite' }); };
+export const peek = id => sock && sock.send({ t: 'peek', id });
+export const join = id => tx({ t: 'join', id });
 export const challenge = (name, tc, colour) => tx({ t: 'challenge', to: name, tc, colour });
 export const cancel = () => { if (LOBBY.outgoing) tx({ t: 'cancel', id: LOBBY.outgoing.id }); LOBBY.outgoing = null; waiting(null); emit(); };
 export const accept = id => tx({ t: 'accept', id });
@@ -71,17 +77,17 @@ function waiting(c, head = '', text = '') {
 }
 
 // ---------- the challenge dialog: time control grid, then pick a colour to send ----------
-export function challengeDialog(name) {
+export function challengeDialog(name, send = (tc, c) => challenge(name, tc, c), title = null) {
   let tc = localStorage.getItem('hc:pvpTc') || '60'; if (!PVP_TCS.includes(tc)) tc = '60';
   const grid = h('div', { class: 'ch-grid' }, ...PVP_TCS.map(id => { const t = TCS[id];
     return h('button', { class: 'ch-tc', 'aria-pressed': String(id === tc), onclick: e => { tc = id; grid.querySelectorAll('.ch-tc').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } },
       h('span', { class: 'ch-l' }, t.label), h('span', { class: 'ch-k' }, t.kind)); }));
-  const king = (c, t) => h('button', { class: 'ch-col ' + c, title: t, 'aria-label': 'Play as ' + t.toLowerCase(), onclick: () => { localStorage.setItem('hc:pvpTc', tc); close(); challenge(name, tc, c === 'random' ? 'r' : c[0]); } },
+  const king = (c, t) => h('button', { class: 'ch-col ' + c, title: t, 'aria-label': 'Play as ' + t.toLowerCase(), onclick: () => { localStorage.setItem('hc:pvpTc', tc); close(); send(tc, c === 'random' ? 'r' : c[0]); } },
     h('i', { class: 'ch-king' }));
   const veil = h('div', { class: 'modal-veil', onclick: e => { if (e.target === veil) close(); } },
     h('div', { class: 'modal ch-modal', role: 'dialog', 'aria-label': 'Challenge ' + name },
       h('button', { class: 'modal-x', 'aria-label': 'Close', onclick: () => close() }, '×'),
-      h('h2', null, 'Challenge ', h('b', null, name)), h('p', { class: 'muted small' }, 'Casual'), grid,
+      h('h2', null, title || ['Challenge ', h('b', null, name)]), h('p', { class: 'muted small' }, 'Casual'), grid,
       h('div', { class: 'ch-cols' }, king('black', 'Black'), king('random', 'Random'), king('white', 'White'))));
   const onKey = e => { if (e.key === 'Escape') close(); };
   function close() { veil.remove(); removeEventListener('keydown', onKey); }

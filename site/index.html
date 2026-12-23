@@ -6,10 +6,10 @@
 <base href="/">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hypechess · fast chess, played properly</title>
-<meta name="description" content="Hypechess: free bullet and hyperbullet chess. Play 15s, 30s, 1+0 and 2+0 against human-like bots, analyse your chess.com and Lichess games with clock-aware accuracy, and train on your own blunders.">
+<meta name="description" content="Free bullet and blitz chess, no account needed. Play human-like bots, real people or a clone of any chess.com or Lichess player, fix your own blunders, and train speed.">
 <meta name="theme-color" content="#22201d">
 <link rel="canonical" href="https://hypechess.pro/">
-<meta property="og:title" content="Hypechess · free bullet chess"><meta property="og:description" content="Play 15-second to 2-minute chess against human-like bots that target your weaknesses, clone any player, and train on your own blunders. Free."><meta property="og:type" content="website">
+<meta property="og:title" content="Hypechess · fast chess"><meta property="og:description" content="Play bots, friends or a clone of any player. Fix your own blunders. Free, no account needed."><meta property="og:type" content="website">
 <link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/img/favicon-96.png" type="image/png" sizes="96x96"><link rel="icon" href="/img/logo.svg" type="image/svg+xml" sizes="any">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/img/apple-touch-icon.png"><meta property="og:site_name" content="Hypechess"><meta property="og:image" content="https://hypechess.pro/img/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta property="og:url" content="https://hypechess.pro/"><script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Hypechess","url":"https://hypechess.pro/","description":"Free bullet and blitz chess against human-like bots, clones of real players, and puzzles from your own mistakes."}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,8 +17,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.base.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.brown.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.cburnett.css">
-<script src="/js/hint.js"></script>
-<link rel="stylesheet" href="/css/app.css?v=9">
+<link rel="stylesheet" href="/css/app.css?v=10">
 <link rel="stylesheet" href="/css/themes.css?v=7">
   <!-- Google AdSense (site verification and ads) -->
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7909574345368664"
@@ -26,28 +25,9 @@
 </head>
 <body>
 <main id="main">
-<div class="landing" id="landing">
-  <section class="lp">
-    <div class="lp-copy">
-      <p class="lp-kicker">Free · bullet and blitz</p>
-      <h1>Fast chess,<br><em>played properly.</em></h1>
-      <p class="lp-lead">Bots that play like real people, from Beginner to Master. A clone of any chess.com or Lichess player. Puzzles picked for the mistakes you actually make.</p>
-      <div class="lp-cta"><a class="button big" href="/play">Play now · no account</a><a class="button big button-empty" href="/signup">Create a free account</a></div>
-      <div class="lp-clock" id="lp-clock" aria-hidden="true"></div>
-    </div>
-    <figure class="lp-stage">
-      <div class="lp-bar"><span class="lp-p"><i class="pc b"></i>Hikaru Nakamura</span><span class="lp-t" id="lp-tb">1:00</span></div>
-      <div class="lp-board" id="lp-board"><div class="board-art lp-art" role="img" aria-label="A chessboard in the middle of a game"><i style="background-image:url(/piece/cburnett/bR.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bB.svg)"></i><i style="background-image:url(/piece/cburnett/bQ.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bR.svg)"></i><i style="background-image:url(/piece/cburnett/bK.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i></i><i></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i></i><i></i><i style="background-image:url(/piece/cburnett/bN.svg)"></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bN.svg)"></i><i></i><i></i><i></i><i></i><i style="background-image:url(/piece/cburnett/bB.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/bP.svg)"></i><i></i><i></i><i></i><i></i><i></i><i style="background-image:url(/piece/cburnett/wB.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i></i><i></i><i></i><i></i><i></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/wN.svg)"></i><i></i><i></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i></i><i></i><i></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wP.svg)"></i><i style="background-image:url(/piece/cburnett/wR.svg)"></i><i style="background-image:url(/piece/cburnett/wN.svg)"></i><i style="background-image:url(/piece/cburnett/wB.svg)"></i><i style="background-image:url(/piece/cburnett/wQ.svg)"></i><i></i><i style="background-image:url(/piece/cburnett/wR.svg)"></i><i style="background-image:url(/piece/cburnett/wK.svg)"></i><i></i></div></div>
-      <div class="lp-bar"><span class="lp-p"><i class="pc w"></i>Magnus Carlsen</span><span class="lp-t" id="lp-tw">1:00</span></div>
-      <figcaption><b id="lp-status">A real game, replayed at real speed</b><span>Carlsen vs Nakamura · 1+0 · chess.com, 21 July 2023</span></figcaption>
-    </figure>
-  </section>
-  <section class="lp-lines">
-    <div><h2>Bots that play like people</h2><p>Five levels, from a Beginner who hangs pieces to a Master that steers into the openings you score worst in.</p></div>
-    <div><h2>Clone any player</h2><p>Type a chess.com or Lichess username and face their openings, their habits and their real move times.</p></div>
-    <div><h2>Puzzles from your games</h2><p>Your mistakes, found in your own games, turned into rated puzzles at the right difficulty.</p></div>
-  </section>
-</div>
+<section class="box play-box"><h1>Play fast chess</h1>
+<p>15 seconds to 3 minutes against bots that play like people, or real players and friends. No account needed.</p>
+<p><a href="/play">Play</a> · <a href="/blunders">Fix your blunders</a> · <a href="/bullet">Bullet trainer</a> · <a href="/puzzles">Puzzles</a> · <a href="/clone">Clone any player</a> · <a href="/analysis">Analysis</a></p></section>
 </main>
 <footer id="foot">
   <span>Hypechess by <b>Tix</b></span>

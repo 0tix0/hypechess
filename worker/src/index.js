@@ -30,6 +30,7 @@ export default {
       if (p === '/api/me') return await A.me(req, env);
       if (p === '/api/auth/salt') return await A.salt(req, env, url);
       if (p === '/api/auth/signup' && m === 'POST') return await A.signup(req, env);
+      if (p === '/api/auth/guest' && m === 'POST') return await A.guest(req, env);
       if (p === '/api/auth/login' && m === 'POST') return await A.login(req, env);
       if (p === '/api/auth/logout' && m === 'POST') return await A.logout(req, env);
       if (p === '/api/auth/logout-all' && m === 'POST') return await A.logout(req, env, true);
@@ -135,7 +136,7 @@ async function newCast(req, env) {
 async function lichessGames(req, env, name, url) {
   await limit(env, 'li:' + ipPrefix(req), 20, 3600);
   const since = Math.max(0, Math.round(+url.searchParams.get('since') || 0));
-  const r = await fetch(`https://lichess.org/api/games/user/${name}?max=1000&since=${since}&perfType=ultraBullet,bullet,blitz,rapid,classical&clocks=true&opening=true`,
+  const r = await fetch(`https://lichess.org/api/games/user/${name}?max=${Math.max(1, Math.min(1000, Math.round(+url.searchParams.get('max') || 1000)))}&since=${since}&perfType=ultraBullet,bullet,blitz,rapid,classical&clocks=true&opening=true`,
     { headers: { accept: 'application/x-ndjson', 'user-agent': 'hypechess.pro (contact@hypechess.pro)' } });
   if (!r.ok) return bad(r.status === 429 ? 'Lichess is busy. Try again in a minute.' : r.status === 404 ? 'Player not found on Lichess' : 'Lichess did not answer', r.status === 429 || r.status === 404 ? r.status : 502);
   return new Response(r.body, { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });
@@ -196,7 +197,7 @@ async function leaderboard(req, env, url, ctx) {
   return res;
 }
 async function profile(req, env, name) {
-  const u = await env.DB.prepare('SELECT id, name, flair, role, marked, closed, chesscom, created_at, bio, country, avatar_v, last_seen FROM users WHERE name_lc = ?').bind(name.toLowerCase()).first();
+  const u = await env.DB.prepare('SELECT id, name, flair, role, marked, closed, chesscom, created_at, bio, country, avatar_v, last_seen, guest FROM users WHERE name_lc = ?').bind(name.toLowerCase()).first();
   if (!u || u.closed) return bad('No such player', 404);
   const [r, g, a, pz, t, pv] = await Promise.all([
     env.DB.prepare('SELECT pool, r, rd, games, peak FROM ratings WHERE user_id = ?').bind(u.id).all(),
@@ -208,5 +209,5 @@ async function profile(req, env, name) {
       FROM pvp_games p JOIN users w ON w.id = p.white_id JOIN users b ON b.id = p.black_id WHERE p.white_id = ? OR p.black_id = ? ORDER BY p.created_at DESC LIMIT 60`).bind(u.id, u.id).all().catch(() => ({ results: [] })),
   ]);
   const live = pv.results.map(x => { const c = x.white_id === u.id ? 'w' : 'b'; return { id: x.id, pvp: 1, tc: x.tc, colour: c, opp: c === 'w' ? x.bn : x.wn, result: x.result === 'd' ? 'draw' : x.result === c ? 'win' : 'loss', reason: x.reason, plies: x.plies, created_at: x.created_at }; });
-  return json({ name: u.name, flair: u.flair, role: u.role === 'user' ? null : u.role, marked: !!u.marked, chesscom: u.chesscom, since: u.created_at, bio: u.bio || '', country: u.country, avatar: u.avatar_v || null, seen: u.last_seen || null, ratings: r.results, games: g.results, live, daysPlayed: a.n, puzzle: pz.n ? pz : null, record: { n: t.n || 0, w: t.w || 0, d: t.d || 0, l: t.l || 0, timeWins: t.tw || 0 } });
+  return json({ name: u.name, guest: !!u.guest, flair: u.flair, role: u.role === 'user' ? null : u.role, marked: !!u.marked, chesscom: u.chesscom, since: u.created_at, bio: u.bio || '', country: u.country, avatar: u.avatar_v || null, seen: u.last_seen || null, ratings: r.results, games: g.results, live, daysPlayed: a.n, puzzle: pz.n ? pz : null, record: { n: t.n || 0, w: t.w || 0, d: t.d || 0, l: t.l || 0, timeWins: t.tw || 0 } });
 }

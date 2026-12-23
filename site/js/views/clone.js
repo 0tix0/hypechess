@@ -10,12 +10,15 @@ import { Round, confirmBtn, resultText, winnerOf, reasonWord } from '../round.js
 import { api, ME, POOL } from '../account.js';
 import { Maia } from '../brain/maia.js';
 import { speedCounts, trimForBuild, MIN_GAMES, SPEEDS } from '../brain/persona.js';
-import { loadPersona5 as loadPersona } from '../brain/persona5.js';
+import { loadPersona5 } from '../brain/persona5.js';
+import { famous, famousOf, famousPersona } from '../brain/famous.js';
 import { ClonePlayer5 } from '../brain/clone5.js';
 import { gameSocket } from '../gamesock.js';
 import { backToGame } from './rated.js';
 
 let game = null;
+const loadPersona = async (name, cls) => (await loadPersona5(name, cls)) || famousPersona(name, cls).catch(() => null); // built here, or ready-made
+const called = P => P.label || nameOf(P.name);
 const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]);
 
 // downloads start quietly as soon as a name is typed; one download per name, shared by everything that asks
@@ -73,7 +76,7 @@ function card(P) {
   const tile = (v, k) => h('div', { class: 'cc-tile' }, h('b', null, v), h('span', null, k));
   const ops = (xs, t) => xs.slice(0, 3).map(x => h('div', { class: 'cc-op' }, h('span', null, x[0]), h('i', { style: `width:${Math.round(100 * x[1] / t)}%` }), h('em', null, Math.round(100 * x[1] / t) + '%')));
   return h('div', { class: 'clone-card' },
-    h('div', { class: 'cc-head' }, h('span', { class: 'avatar letter cc-av' }), h('div', null, h('b', null, nameOf(P.name)), h('span', { class: 'muted' }, `${isLi(P.name) ? 'Lichess · ' : ''}${SPEED_NAME[P.cls] || 'Bullet'} · ${fint(P.games)} games`))),
+    h('div', { class: 'cc-head' }, h('span', { class: 'avatar letter cc-av' }), h('div', null, h('b', null, called(P)), h('span', { class: 'muted' }, `${isLi(P.name) ? 'Lichess · ' : ''}${SPEED_NAME[P.cls] || 'Bullet'} · ${fint(P.games)} games`))),
     h('div', { class: 'cc-tiles' }, tile('~' + P.rating, 'Rating'), tile(Math.round(100 * st.won / st.games) + '%', 'Wins'), tile(c && c.positions ? Math.round(c.cloneTop1) + '%' : '—', 'Match'), tile(sec(st.mid), 'Per move')),
     fw.length ? h('div', { class: 'cc-sec' }, h('span', { class: 'cc-k' }, 'As white'), ...ops(fw, tw)) : null,
     fb.length ? h('div', { class: 'cc-sec' }, h('span', { class: 'cc-k' }, 'As black'), ...ops(fb, tb)) : null);
@@ -115,8 +118,11 @@ export async function render(root, preset) {
   const go = h('button', { class: 'button big', disabled: true }, 'Play');
   tc.replaceChildren(...CLOCKS.bullet.map(t => h('option', { value: t }, clockName(t)))); tc.value = '60';
   side.replaceChildren(h('h2', null, 'Clone', info('Clones', 'Uses their last 12 months only (max 4,000 games per speed).', 'Downloaded months are saved, so the same player is faster next time.', 'Match % = exact moves predicted in their newest games.')),
-    h('form', { class: 'row clone-form', onsubmit: e => { e.preventDefault(); const v = idNow(); if (v) start(v); else who.focus(); } }, h('div', { class: 'seg clone-site', role: 'group', 'aria-label': 'Site' }, ...siteBtns), who, load), msg, bar, speeds, note, cardBox,
-    h('div', { class: 'clone-play' }, tc, colours, go), rebuild, fb, status);
+    h('form', { class: 'row clone-form', onsubmit: e => { e.preventDefault(); const v = idNow(); if (v) start(v); else who.focus(); } }, h('div', { class: 'seg clone-site', role: 'group', 'aria-label': 'Site' }, ...siteBtns), who, load), msg, bar, speeds, note,
+    h('div', { class: 'clone-play' }, tc, colours, go), fb, status, cardBox, rebuild);
+  // ready-made players: one click, nothing to download or build
+  const fam = h('div', { class: 'fam' }); side.firstChild.after(fam);
+  famous().then(l => { if (l.length && vid === liveView) fam.replaceChildren(...l.map(f => h('button', { type: 'button', class: 'fam-p', onclick: () => { setSite('lc'); who.value = nameOf(f.id); start(f.id); } }, h('b', null, f.title ? h('i', null, f.title) : null, f.name), h('span', null, SPEEDS.filter(s => f.speeds[s]).map(s => SPEED_NAME[s]).join(' · '))))); });
   setSite(site);
   rebuild.onclick = () => select(cls, { force: true });
 
@@ -166,6 +172,8 @@ export async function render(root, preset) {
     if (detach) { detach(); detach = null; }
     if (job && job.name.toLowerCase() !== nm.toLowerCase()) stopJob(); // a different player: drop the old build at once
     try {
+      const f = await famousOf(nm); if (!now(my)) return;
+      if (f) { counts = Object.fromEntries(SPEEDS.map(s => [s, f.speeds[s] || { n: 0, tcs: {} }])); prefs.set('cloneLast', nm); const s = want && counts[want].n ? want : SPEEDS.filter(x => counts[x].n).sort((a, b) => counts[b].n - counts[a].n)[0]; return await select(s, { my }); }
       const st = gamesOf(nm);
       const tickDl = s => { if (now(my)) { setBar(0.3 * s.f); msg.textContent = s.n ? `Downloading games · ${fint(s.n)}` : `Finding ${nameOf(nm)}…`; } };
       st.subs.add(tickDl); tickDl(st);
@@ -199,7 +207,7 @@ export async function render(root, preset) {
   function show(p) {
     P = p; setBar(1); msg.textContent = ''; setTimeout(() => { if (P === p) bar.hidden = true; }, 500);
     cardBox.replaceChildren(card(P)); rebuild.hidden = false; go.disabled = false;
-    if (!game || game.over) { ui.players({ name: `${nameOf(P.name)} (clone)`, bot: true }, meP()); showClock(); }
+    if (!game || game.over) { ui.players({ name: `${called(P)} (clone)`, bot: true }, meP()); showClock(); }
     // start on the clock they play now
     if (P.tc && [...tc.options].some(o => o.value === P.tc && !o.disabled)) tc.value = P.tc;
   }
@@ -217,20 +225,23 @@ export async function render(root, preset) {
     const me = mePick, T = T0, inc = inc0;
     const pool = POOL[T];
     const myR = ME.user && ME.user.ratings && pool && ME.user.ratings[pool] ? ME.user.ratings[pool].r : P.rating;
-    const bot = new ClonePlayer5(P);
-    const cloneP = { name: `${nameOf(P.name)} (clone)`, bot: true };
+    const bot = new ClonePlayer5(P); let ended = false;
+    const cloneP = { name: `${called(P)} (clone)`, bot: true };
     ui.orient(me); ui.players(cloneP, meP()); ui.reset(START, []); ui.result('', ''); ui.after(); fb.textContent = ''; status.textContent = '';
     ui.metaEl.hidden = false; ui.meta({ tc: clockName(tc.value), kind: SPEED_NAME[speedOfTc(tc.value)], mode: 'Casual', white: me === 'w' ? meP() : cloneP, black: me === 'w' ? cloneP : meP() });
-    side.classList.add('playing');
+    side.classList.add('playing'); window.scrollTo({ top: 0 }); // phones: the board is above this panel
     const resign = () => game.log.filter(l => l.by === 'me').length < 1 ? confirmBtn('x', 'Abort game', () => game.finish('abort', 'Game aborted.')) : confirmBtn('flag', 'Resign', () => game.finish('loss', 'You resigned.', 'resign'));
-    game = new Live({ cg, clock, fen: START, me, myTime: T, opTime: T, inc: inc || 0, isPast: () => !ui.live,
-      pick: async ch => { const r = await bot.pick(ch, { left: clock.left('op'), oppLeft: clock.left('me'), base: T, inc: inc || 0, oppElo: myR }); return r.move; },
+    const mine = game = new Live({ cg, clock, fen: START, me, myTime: T, opTime: T, inc: inc || 0, isPast: () => !ui.live,
+      pick: async ch => { const r = await bot.pick(ch, { left: clock.left('op'), oppLeft: clock.left('me'), base: T, inc: inc || 0, oppElo: myR });
+        if (r.resign) { setTimeout(() => { if (!ended) mine.finish('win', 'They resigned.', 'oppresign'); }, r.ms); return new Promise(() => {}); }
+        return r.move; },
       delay: () => bot.last ? bot.last.ms : 300,
       onMove: g => { const hist = g.ch.history({ verbose: true }), m = hist.at(-1); if (m && hist.length === ui.list.length + 1) ui.push(m.san, g.ch.fen(), [m.from, m.to]); report(g, me); if (!g.over) ui.controlsFor(g.log.some(l => l.by === 'me'), () => [resign()]); },
       onEnd: (res, why, g, kind) => {
-        const [score, line] = resultText(winnerOf(res, me), res === 'abort' ? '' : reasonWord(kind === 'resign' ? (me === 'w' ? 'White resigned' : 'Black resigned') : why));
+        ended = true; bot.end();
+        const [score, line] = resultText(winnerOf(res, me), res === 'abort' ? '' : reasonWord(kind === 'resign' || kind === 'oppresign' ? ((kind === 'resign') === (me === 'w') ? 'White resigned' : 'Black resigned') : why));
         ui.result(score, line); ui.controls(); side.classList.remove('playing'); report(g, me); endCast(winnerOf(res, me), line.split(' • ')[0]);
-        const s = bot.stats; if (res !== 'abort') status.textContent = `${s.book} moves from ${nameOf(P.name)}'s own games, ${s.human} in their style.`;
+        const s = bot.stats; if (res !== 'abort') status.textContent = `${s.book} moves from ${called(P)}'s own games, ${s.human} in their style.`;
         const histV = g.ch.history(), meN = meP().name;
         ui.after(res !== 'abort' && histV.length > 1 ? h('button', { class: 'button review-btn', onclick: () => import('./review.js').then(m => m.openReview({ white: { name: me === 'w' ? meN : cloneP.name }, black: { name: me === 'w' ? cloneP.name : meN },
             moves: histV, clocks: g.log.map(l => l.left), tc: T, result: res === 'draw' ? '½-½' : (res === 'win') === (me === 'w') ? '1-0' : '0-1', reason: why, orient: me, back: '/clone' })) }, 'Game Review') : null,

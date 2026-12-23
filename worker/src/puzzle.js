@@ -18,12 +18,17 @@ function pzFile(env, path) {
     t = fetch(new URL(path, env.ORIGIN || 'https://hypechess.pro'), { cf: { cacheTtl: 86400, cacheEverything: true } })
       .then(r => { if (r.status === 404) return ''; if (!r.ok) throw new HttpError(503, 'Puzzles are unavailable right now. Try again in a minute.'); return r.text(); });
     t.catch(() => FILES.delete(path)); FILES.set(path, t);
-    if (FILES.size > 16) FILES.delete(FILES.keys().next().value);
+    if (FILES.size > 60) FILES.delete(FILES.keys().next().value);
   }
   return t;
 }
 // the puzzle as the database has it, or null. near = the rating the browser shows, only used to know which file to open.
-async function findPuzzle(env, id, near) {
+async function findPuzzle(env, id, near, at) {
+  if (at) { // its own small file
+    const txt = await pzFile(env, `/data/pz/c/${at}.json`), row = txt && JSON.parse(txt).find(x => x[0] === id); if (!row) return null;
+    const M = JSON.parse(await pzFile(env, '/data/pz/map.json'));
+    return { id, fen: row[1], moves: row[2].split(' '), rating: row[3], themes: String(row[4]).split('.').map(k => M.themes[+k]).filter(Boolean).join(' ') };
+  }
   const b = Math.floor(near / 50) * 50, txt = await pzFile(env, `/data/pz/r${b}.json`);
   const i = txt.indexOf('["' + id + '"'); if (i < 0) return null;
   const row = JSON.parse(txt.slice(i, txt.indexOf(']', i) + 1));
@@ -58,7 +63,7 @@ export async function puzzleResult(req, env) {
   const id = String(b.id || ''), near = Number(b.rating);
   if (!/^[A-Za-z0-9]{5,8}$/.test(id) || !Number.isFinite(near) || near < 300 || near > 3400) return bad('Bad puzzle result.');
   await limit(env, 'pz:' + s.id, 400, 3600); // far more than anyone solves by hand in an hour
-  const pz = await findPuzzle(env, id, near); if (!pz) return bad('Unknown puzzle.');
+  const at = /^\d{3,4}\/\d{1,3}$/.test(b.at || '') ? b.at : null, pz = await findPuzzle(env, id, near, at); if (!pz) return bad('Unknown puzzle.');
   // a solve only counts with the moves that solve it; anything else is a miss
   const pr = pz.rating, win = b.win === true && solves(pz, b.line);
   const seen = await env.DB.prepare('SELECT win FROM puzzle_log WHERE user_id = ? AND pid = ?').bind(s.id, id).first();

@@ -173,22 +173,23 @@ export function liSync(user, onProgress = () => {}) {
   run.subs.add(onProgress); run.p.finally(() => run.subs.delete(onProgress)).catch(() => {});
   return run.p;
 }
+// one stream of games, newest first
+async function liRead(me, { max, since, onLine = () => {} }) {
+  const q = `/api/games/user/${encodeURIComponent(me)}?max=${max}&since=${Math.round(since)}&perfType=ultraBullet,bullet,blitz,rapid,classical&clocks=true&opening=true`;
+  let r; try { r = await liFetch(q, 'application/x-ndjson'); }
+  catch (e) { // the player exists (asked before), so Lichess just doesn't like this browser: ask through our server
+    r = await fetch(`/api/lichess/${encodeURIComponent(me)}?since=${Math.round(since)}&max=${max}`); if (!r.ok) throw new Error(((await r.json().catch(() => null)) || {}).error || e.message); }
+  const out = [], rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', n = 0;
+  const line = l => { if (!l.trim()) return; const g = liRecord(JSON.parse(l), me); n++; if (g) out.push(g); };
+  for (;;) { const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }); const ls = buf.split('\n'); buf = ls.pop(); ls.forEach(line); onLine(n); }
+  line(buf); return out;
+}
 async function liSyncRun(user, onProgress) {
   const me = user.toLowerCase(), u = await liUser(me), old = await kv.get('lim:' + me, []), from = Date.now() - YEAR;
   const since = Math.max(from, old.length ? old.at(-1).end * 1000 - 3600e3 : 0); // an hour of overlap: games are listed by start time
   const f = u.perfs || {}, total = Math.min(LI_MAX, ['ultraBullet', 'bullet', 'blitz', 'rapid', 'classical'].reduce((s, p) => s + (f[p] ? f[p].games : 0), 0)) || 1;
-  const q = `/api/games/user/${encodeURIComponent(me)}?max=${LI_MAX}&since=${Math.round(since)}&perfType=ultraBullet,bullet,blitz,rapid,classical&clocks=true&opening=true`;
-  let r; try { r = await liFetch(q, 'application/x-ndjson'); }
-  catch (e) { // the player exists (asked above), so Lichess just doesn't like this browser: ask through our server
-    r = await fetch(`/api/lichess/${encodeURIComponent(me)}?since=${Math.round(since)}`); if (!r.ok) throw new Error(((await r.json().catch(() => null)) || {}).error || e.message); }
-  const out = new Map(old.filter(g => g.end * 1000 >= from).map(g => [g.id, g])), rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', n = 0;
-  const line = l => { if (!l.trim()) return; const g = liRecord(JSON.parse(l), me); n++; if (g) out.set(g.id, g); };
-  for (;;) {
-    const { done, value } = await rd.read(); if (done) break;
-    buf += dec.decode(value, { stream: true }); const ls = buf.split('\n'); buf = ls.pop(); ls.forEach(line);
-    onProgress(`${out.size.toLocaleString()} games`, old.length ? 0.5 : Math.min(0.98, n / total), out.size);
-  }
-  line(buf);
+  const out = new Map(old.filter(g => g.end * 1000 >= from).map(g => [g.id, g]));
+  for (const g of await liRead(me, { max: LI_MAX, since, onLine: n => onProgress(`${(out.size + n).toLocaleString()} games`, old.length ? 0.5 : Math.min(0.98, n / total), out.size + n) })) out.set(g.id, g);
   const all = [...out.values()].sort((a, b) => a.end - b.end).slice(-3000); await kv.set('lim:' + me, all); return all;
 }
 
@@ -199,6 +200,12 @@ export function playerId(text, site = 'cc') {
   if ((m = /lichess\.org\/@\/([\w-]+)/i.exec(t)) || (m = /^li:([\w-]+)$/i.exec(t))) return 'li:' + m[1];
   if ((m = /chess\.com\/(?:[a-z]{2}\/)?member\/([\w-]+)/i.exec(t))) return m[1];
   const n = t.replace(/^@/, ''); return n && site === 'lc' ? 'li:' + n : n;
+}
+// just the newest games (a few seconds), for training on them
+export async function recentGames(id, onCount = () => {}) {
+  if (!isLi(id)) { let l = []; for (const months of [2, 6]) { l = await ccSync(id, (t, f, n) => onCount(n), { months }); if (l.length >= 40) break; } return l; }
+  const me = nameOf(id).toLowerCase(), old = await kv.get('lim:' + me, []); if (old.length) return liSync(me, (t, f, n) => onCount(n));
+  await liUser(me); return liRead(me, { max: 120, since: Date.now() - YEAR, onLine: onCount });
 }
 export const isLi = id => /^li:/i.test(id || '');
 export const nameOf = id => String(id || '').replace(/^li:/i, '');

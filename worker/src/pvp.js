@@ -23,13 +23,14 @@ const hangUp = (ws, code) => { try { ws.close(code === 1005 || code === 1006 || 
 const send = (ws, m) => { try { ws.send(JSON.stringify(m)); } catch (e) { /* closed */ } };
 
 // ---------------- Lobby ----------------
+const INVITE_MS = 60 * 60e3; // a friend link works for an hour, while the one who made it is on the site
 export class Lobby extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.mem = null; }
   async st() {
-    if (!this.mem) this.mem = { ch: (await this.ctx.storage.get('ch')) || {}, playing: (await this.ctx.storage.get('playing')) || {}, games: (await this.ctx.storage.get('games')) || {}, dec: (await this.ctx.storage.get('dec')) || {} };
+    if (!this.mem) this.mem = { ch: (await this.ctx.storage.get('ch')) || {}, playing: (await this.ctx.storage.get('playing')) || {}, games: (await this.ctx.storage.get('games')) || {}, dec: (await this.ctx.storage.get('dec')) || {}, inv: (await this.ctx.storage.get('inv')) || {} };
     return this.mem;
   }
-  async save() { const m = this.mem; await this.ctx.storage.put({ ch: m.ch, playing: m.playing, games: m.games, dec: m.dec }); }
+  async save() { const m = this.mem; await this.ctx.storage.put({ ch: m.ch, playing: m.playing, games: m.games, dec: m.dec, inv: m.inv }); }
   socks(uid) { return this.ctx.getWebSockets('u:' + uid); }
   toUser(uid, m) { for (const ws of this.socks(uid)) send(ws, m); }
   all(m) { for (const ws of this.ctx.getWebSockets()) send(ws, m); }
@@ -104,6 +105,22 @@ export class Lobby extends DurableObject {
       await this.ctx.storage.setAlarm(Date.now() + CHALLENGE_MS + 500);
       return;
     }
+    // ---- play a friend: a link anyone can open ----
+    if (m.t === 'invite') {
+      const tc = String(m.tc); if (!PVP_TCS.includes(tc)) return err('Unknown time control');
+      if (await this.active(me.uid)) return err('Finish your game first.');
+      const inv = this.mem.inv, now = Date.now(); for (const [k, x] of Object.entries(inv)) if (x.from.uid === me.uid || now - x.at > INVITE_MS) delete inv[k];
+      const c = { id: newId().slice(0, 8), from: { uid: me.uid, name: me.name, flair: me.flair }, tc, colour: ['w', 'b'].includes(m.colour) ? m.colour : 'r', at: now };
+      inv[c.id] = c; await this.save(); return send(ws, { t: 'invite', id: c.id, tc });
+    }
+    if (m.t === 'uninvite') { for (const [k, x] of Object.entries(this.mem.inv)) if (x.from.uid === me.uid) delete this.mem.inv[k]; return this.save(); }
+    if (m.t === 'peek' || m.t === 'join') {
+      const c = this.mem.inv[String(m.id)], gone = !c || Date.now() - c.at > INVITE_MS;
+      if (gone || (c.from.uid !== me.uid && !this.socks(c.from.uid).length)) return send(ws, { t: 'invited', id: m.id, gone: true });
+      if (m.t === 'peek' || c.from.uid === me.uid) return send(ws, { t: 'invited', id: c.id, from: c.from.name, tc: c.tc, colour: c.colour, mine: c.from.uid === me.uid });
+      if (await this.active(c.from.uid) || await this.active(me.uid)) return err('One of you is already playing.');
+      delete this.mem.inv[c.id]; return this.begin(c, me, err);
+    }
     const c = m.id && this.mem.ch[m.id];
     if (m.t === 'cancel') { if (c && c.from.uid === me.uid) { await this.drop(c, 'cancelled'); await this.save(); } return; }
     if (m.t === 'decline') {
@@ -121,6 +138,11 @@ export class Lobby extends DurableObject {
       if (!c || c.to.uid !== me.uid) return err('That challenge is no longer open.');
       if (!this.socks(c.from.uid).length) { await this.drop(c, 'left'); await this.save(); return err(`${c.from.name} has left.`); }
       if (await this.active(c.from.uid) || await this.active(me.uid)) { await this.drop(c, 'playing'); await this.save(); return err('One of you is already playing.'); }
+      return this.begin(c, me, err);
+    }
+  }
+  // both agreed: open the room and send both players there
+  async begin(c, me, err) {
       const fromCol = c.colour === 'r' ? (crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? 'w' : 'b') : c.colour;
       const A = c.from, B = { uid: me.uid, name: me.name, flair: me.flair };
       const w = fromCol === 'w' ? A : B, b = fromCol === 'w' ? B : A;
@@ -133,8 +155,7 @@ export class Lobby extends DurableObject {
       this.mem.playing[A.uid] = id; this.mem.playing[B.uid] = id;
       await this.save();
       this.toUser(A.uid, { t: 'start', id }); this.toUser(B.uid, { t: 'start', id });
-      this.pushOnline(); return;
-    }
+      this.pushOnline();
   }
   async webSocketClose(ws, code) {
     hangUp(ws, code);

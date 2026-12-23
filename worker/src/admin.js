@@ -20,8 +20,8 @@ export async function overview(req, env) {
   await requireMod(req, env);
   const db = env.DB, t0 = Date.parse(new Date().toISOString().slice(0, 10));
   const [users, newUsers, games, rated, active, open, week] = await Promise.all([
-    db.prepare('SELECT COUNT(*) AS n FROM users WHERE closed = 0').first(),
-    db.prepare('SELECT COUNT(*) AS n FROM users WHERE created_at >= ?').bind(t0).first(),
+    db.prepare('SELECT COUNT(*) AS n FROM users WHERE closed = 0 AND guest = 0').first(),
+    db.prepare('SELECT COUNT(*) AS n FROM users WHERE guest = 0 AND created_at >= ?').bind(t0).first(),
     db.prepare('SELECT COUNT(*) AS n FROM games WHERE created_at >= ?').bind(t0).first(),
     db.prepare('SELECT COUNT(*) AS n FROM games WHERE created_at >= ? AND rated = 1').bind(t0).first(),
     db.prepare('SELECT COUNT(*) AS n FROM activity WHERE day = ?').bind(new Date().toISOString().slice(0, 10)).first(),
@@ -261,6 +261,7 @@ export async function users(req, env, url) {
   const f = url.searchParams.get('f') || '';
   const where = ['1 = 1'], args = [];
   if (q) { where.push('u.name_lc LIKE ?'); args.push(q + '%'); }
+  if (!q) where.push('u.guest = 0'); // guest sessions only show up when searched for
   if (f === 'banned') where.push('u.banned_until IS NOT NULL'); if (f === 'marked') where.push('u.marked = 1'); if (f === 'staff') where.push(`u.role != 'user'`); if (f === 'closed') where.push('u.closed = 1');
   const r = await env.DB.prepare(`SELECT u.name, u.role, u.flair, u.marked, u.closed, u.banned_until, u.created_at,
       (SELECT r FROM ratings WHERE user_id = u.id AND pool = 'hyper') AS hyper, (SELECT r FROM ratings WHERE user_id = u.id AND pool = 'bullet') AS bullet,

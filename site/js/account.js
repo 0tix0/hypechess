@@ -10,12 +10,13 @@ export async function api(path, data, method) {
   if (!r.ok) { const e = new Error((j && j.error) || (r.status === 404 ? 'Server not available yet' : 'Request failed (' + r.status + ')')); e.status = r.status; e.data = j; throw e; }
   return j;
 }
-// remembered sign-in state, read by hint.js before the page draws (avoids a logged-out flash on reload)
-export function setHint(on) { try { localStorage.setItem('hc:in', on ? '1' : '0'); } catch (e) { /* storage blocked */ } document.documentElement.classList.toggle('signed-in', !!on); }
-bus.on('me', u => setHint(!!u));
 export function loadMe() {
   const ask = () => api('/me');
-  return ME.ready = ask().catch(e => e.status && e.status < 500 ? Promise.reject(e) : new Promise(r => setTimeout(r, 1200)).then(ask)).then(j => { ME.offline = false; ME.user = j.user; ME.site = j.site || {}; ME.banned = j.banned || null; bus.emit('me', ME.user); return ME.user; }).catch(() => { ME.user = null; ME.offline = true; return null; });
+  return ME.ready = ask().catch(e => e.status && e.status < 500 ? Promise.reject(e) : new Promise(r => setTimeout(r, 1200)).then(ask)).then(async j => {
+    // everyone plays: a visitor gets a guest session of their own (signing up later keeps everything they did)
+    if (!j.user && !j.banned) { try { await api('/auth/guest', {}); j = await api('/me'); } catch (e) { /* no guest session: bots still work in the browser */ } }
+    return j;
+  }).then(j => { ME.offline = false; ME.user = j.user; ME.site = j.site || {}; ME.banned = j.banned || null; bus.emit('me', ME.user); return ME.user; }).catch(() => { ME.user = null; ME.offline = true; return null; });
 }
 let argon = null;
 async function clientHash(password, salt) {
@@ -47,7 +48,7 @@ export async function changePassword(oldPw, newPw) {
   const old = await clientHash(oldPw, salt); const s2 = newSalt();
   await api('/auth/password', { old, salt: s2, hash: await clientHash(newPw, s2) });
 }
-export async function logout(all = false) { await api(all ? '/auth/logout-all' : '/auth/logout', {}); ME.user = null; bus.emit('me', null); }
+export async function logout(all = false) { await api(all ? '/auth/logout-all' : '/auth/logout', {}); ME.user = null; await loadMe(); }
 export const POOL = { 15: 'hyper', 30: 'hyper', 60: 'bullet', 120: 'bullet', 180: 'blitz', 182: 'blitz', 300: 'blitz' };
 export const POOL_NAME = { hyper: 'Hyperbullet', bullet: 'Bullet', blitz: 'Blitz' };
 export function ratingText(r) { if (!r) return '1500?'; return Math.round(r.r) + (r.rd > 110 ? '?' : ''); }

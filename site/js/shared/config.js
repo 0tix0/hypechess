@@ -16,7 +16,9 @@ export const TCS = {
   910: { base: 900, inc: 10, label: '15+10', kind: 'Rapid', pool: 'rapid' },
 };
 // time controls offered when you challenge a person (3×3 grid: bullet, blitz, rapid)
-export const PVP_TCS = ['15', '30', '60', '121', '180', '182', '300', '600', '910'];
+export const PVP_TCS = ['15', '30', '60', '180', '300', '600'];
+// offered for games against bots (the rest stay above so old games still show their name)
+export const OFFERED = ['15', '30', '60', '180'];
 export const tcOf = id => TCS[id] || { base: +id || 60, inc: 0, label: (+id || 60) + 's', kind: '', pool: 'bullet' };
 export const DEFAULTS = {
   play: {
@@ -40,7 +42,7 @@ const ID = /^[a-z0-9-]{1,30}$/;
 // merge a stored/edited config over the defaults, clamping every value to a safe range
 export function clean(c = {}) {
   const D = DEFAULTS, p = c.play || {}, a = c.accounts || {}, r = c.ratings || {}, l = c.look || {}, t = c.content || {}, s = c.safety || {};
-  const tcs = {}; for (const k of Object.keys(TCS)) tcs[k] = bool(p.timeControls && p.timeControls[k], D.play.timeControls[k]);
+  const tcs = {}; for (const k of Object.keys(TCS)) tcs[k] = OFFERED.includes(k) && bool(p.timeControls && p.timeControls[k], D.play.timeControls[k]);
   if (!Object.values(tcs).some(Boolean)) tcs[30] = true; // never switch every time control off
   let bots = Array.isArray(p.bots) ? p.bots.map(b => ({ r: int(b && b.r, 100, 3200, null), name: str(b && b.name, 30, '') })).filter(b => b.r) : D.play.bots;
   bots = bots.map(b => ({ r: b.r, name: b.name || 'Bot ' + b.r })).filter((b, i, A) => A.findIndex(x => x.r === b.r) === i).sort((x, y) => x.r - y.r).slice(0, 30);

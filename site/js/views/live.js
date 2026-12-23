@@ -171,6 +171,7 @@ async function show(root, id, src) {
     clock.stop(); cg.set({ movable: { color: undefined, dests: new Map() } }); cg.cancelPremove();
     const [score, line] = resultText(G.winner, G.winner ? G.reason : '');
     ui.result(G.winner ? score : '', G.winner ? line : G.reason || 'Game aborted'); controls(); offers(); after(); meta();
+    if (fresh && isPlayer() && !G.free && plies() > 15) import('../blunders.js').then(m => m.keepGame({ id: 'live:' + id, c: me, tc: String(G.base || G.tc), san: ui.list.map(x => x.san), clk: [], s: G.winner === me ? 1 : G.winner === 'd' ? 0.5 : 0, opp: nameOf(other(me)), end: Math.floor(Date.now() / 1000) })).catch(() => {});
     if (fresh) endSound(!isPlayer() ? 'draw' : G.winner === me ? 'win' : G.winner === 'd' || !G.winner ? 'draw' : 'loss');
     if (G.bot && cx.sock) cx.sock.close(); // bot and clone games are finished for good
   }

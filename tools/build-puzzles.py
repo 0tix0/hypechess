@@ -1,33 +1,33 @@
-# Hypechess — build the puzzle shards from the Lichess puzzle database (CC0, database.lichess.org).
-# Keeps well-tested puzzles (rating deviation <= 80, popularity >= 85, 500+ plays), at most PER_BUCKET per
-# 50-point rating bucket, and writes site/data/pz/r<rating>.json plus index.json (theme and opening names).
-# Usage: python tools/build-puzzles.py lichess_db_puzzle.csv.zst
-import sys, io, csv, json, random, collections, os, zstandard
-PER_BUCKET = 4500
-OUT = os.path.join(os.path.dirname(__file__), '..', 'site', 'data', 'pz')
-random.seed(7)
-buckets = collections.defaultdict(list); themes = {}; openings = {}
-with open(sys.argv[1], 'rb') as f, zstandard.ZstdDecompressor().stream_reader(f) as r:
-    rd = csv.reader(io.TextIOWrapper(r, encoding='utf-8')); next(rd)
-    for row in rd:
-        pid, fen, moves, rating, dev, pop, plays, th, url, op = row[:10]
-        rating, dev, pop, plays = int(rating), int(dev), int(pop), int(plays)
-        if dev > 80 or pop < 85 or plays < 500 or rating < 600 or rating >= 2900: continue
-        b = buckets[rating // 50 * 50]
-        item = (pid, fen, moves, rating, th, op.split(' ')[0] if op else '')
-        # reservoir sample so every bucket is a fair random pick of good puzzles
-        if len(b) < PER_BUCKET: b.append(item)
-        else:
-            j = random.randint(0, len(b)); j < PER_BUCKET and b.__setitem__(j, item)
-os.makedirs(OUT, exist_ok=True)
-for name in os.listdir(OUT): os.remove(os.path.join(OUT, name))
-tid = lambda t: themes.setdefault(t, len(themes))
-oid = lambda o: openings.setdefault(o, len(openings)) if o else -1
-counts = {}
-for k in sorted(buckets):
-    rows = [[pid, fen, moves, rating, '.'.join(str(tid(t)) for t in th.split()), oid(op)] for pid, fen, moves, rating, th, op in buckets[k]]
-    with open(os.path.join(OUT, f'r{k}.json'), 'w') as f: json.dump(rows, f, separators=(',', ':'))
-    counts[k] = len(rows)
-with open(os.path.join(OUT, 'index.json'), 'w') as f:
-    json.dump({'themes': list(themes), 'openings': list(openings), 'buckets': counts, 'step': 50, 'source': 'Lichess puzzle database (CC0)'}, f, separators=(',', ':'))
-print(sum(counts.values()), 'puzzles in', len(counts), 'files')
+#!/usr/bin/env python3
+"""Cut the puzzle database into small files, so a puzzle loads in one ~10 KB request (AGPL-3.0-or-later).
+in : a folder with r<rating>.json ([[id, fen, moves, rating, themes, opening], ...]) and index.json
+out: site/data/pz/c/<bucket>/<n>.json   every puzzle, 60 per file
+     site/data/pz/t/<theme>/<band>.json up to 60 puzzles of one theme per 100 rating points (7th field: "bucket/n", its home file)
+     site/data/pz/q/<tier>/<n>.json     quick ones for the bullet trainer (one or two moves to find)
+     site/data/pz/map.json              how many files there are"""
+import json, os, random, sys, shutil
+src, out = sys.argv[1], sys.argv[2]; random.seed(5)
+I = json.load(open(f'{src}/index.json')); TH = I['themes']; PER = 60
+FOCUS = 'fork pin skewer hangingPiece mateIn1 mateIn2 mateIn3 backRankMate discoveredAttack doubleCheck deflection attraction sacrifice trappedPiece capturingDefender defensiveMove quietMove intermezzo promotion advancedPawn kingsideAttack exposedKing zugzwang endgame rookEndgame pawnEndgame opening middlegame smotheredMate xRayAttack clearance interference'.split()
+QUICK = {'oneMove', 'mateIn1', 'hangingPiece', 'mateIn2', 'short'}
+for d in 'ctq': shutil.rmtree(f'{out}/{d}', ignore_errors=True)
+def put(p, x): os.makedirs(os.path.dirname(p), exist_ok=True); json.dump(x, open(p, 'w'), separators=(',', ':'))
+m = {'themes': TH, 'openings': I['openings'], 'per': PER, 'c': {}, 't': {}, 'q': {}}; themed = {}; quick = {}
+for k in sorted(I['buckets'], key=int):
+    rows = json.load(open(f'{src}/r{k}.json')); random.shuffle(rows)
+    n = max(1, round(len(rows) / PER)); m['c'][k] = n
+    for i in range(n):
+        part = rows[i::n]; put(f'{out}/c/{k}/{i}.json', part)
+        for p in part:
+            names = [TH[int(x)] for x in p[4].split('.') if x]; row = p + [f'{k}/{i}']
+            for t in names:
+                if t in FOCUS: themed.setdefault((t, p[3] // 100 * 100), []).append(row)
+            if len(p[2].split()) <= 4 and QUICK & set(names) and 600 <= p[3] < 1650: quick.setdefault((p[3] - 600) // 150, []).append(p)
+for (t, b), rows in themed.items():
+    random.shuffle(rows); put(f'{out}/t/{t}/{b}.json', rows[:PER]); m['t'].setdefault(t, []).append(b)
+for t in m['t']: m['t'][t].sort()
+for q, rows in quick.items():
+    random.shuffle(rows); n = min(12, len(rows) // 80); m['q'][q] = n
+    for i in range(n): put(f'{out}/q/{q}/{i}.json', rows[i * 80:(i + 1) * 80])
+json.dump(m, open(f'{out}/map.json', 'w'), separators=(',', ':'))
+print({k: len(v) if k != 'per' else v for k, v in m.items()}, m['q'])

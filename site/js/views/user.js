@@ -76,10 +76,10 @@ export async function render(root, name) {
       avatarEl(p.name, p.avatar, 'xl'),
       h('div', { class: 'member-info' },
         h('h1', null, p.name, p.flair ? h('img', { class: 'flair', src: flairSrc(p.flair), alt: '', title: p.flair }) : '', p.role ? h('span', { class: 'badge' }, p.role === 'admin' ? 'Founder' : 'Moderator') : '', p.country ? h('span', { class: 'cflag', title: p.country }, flagOf(p.country)) : ''),
-        p.bio ? h('p', { class: 'bio' }, p.bio) : mine ? h('p', { class: 'bio muted' }, h('a', { href: '/settings/profile' }, 'Add a short bio')) : null,
+        p.bio ? h('p', { class: 'bio' }, p.bio) : mine && !ME.user.guest ? h('p', { class: 'bio muted' }, h('a', { href: '/settings/profile' }, 'Add a short bio')) : null,
         h('p', { class: 'meta' }, h('span', null, 'Joined ' + joined), p.seen ? h('span', null, ago(p.seen)) : null,
           p.chesscom ? h('span', null, 'chess.com ', h('a', { href: 'https://www.chess.com/member/' + encodeURIComponent(p.chesscom), target: '_blank', rel: 'noopener nofollow' }, p.chesscom)) : null)),
-      h('div', { class: 'member-actions' }, mine ? h('a', { class: 'button button-empty', href: '/settings/profile' }, 'Edit profile') : null, report)),
+      h('div', { class: 'member-actions' }, mine && ME.user.guest ? h('a', { class: 'button button-empty', href: '/signup' }, 'Keep this account') : mine ? h('a', { class: 'button button-empty', href: '/settings/profile' }, 'Edit profile') : null, report)),
     h('section', { class: 'box member-stats' }, stat(R.n, 'Games'), h('div', { class: 'pstat wide' }, wdl), stat(R.timeWins || 0, 'Wins on time'), p.puzzle ? stat(p.puzzle.r, 'Puzzle rating') : stat(p.daysPlayed, 'Days played')),
     h('section', { class: 'box' }, h('div', { class: 'card-head' }, h('h2', null, 'Game history'), chips),
       h('div', { class: 'tbl' }, h('table', { class: 'slist ghist' }, h('thead', null, h('tr', null, h('th', null, 'Time'), h('th', null, 'Players'), h('th', null, 'Result'), h('th', { class: 'num' }, 'Moves'), h('th', { class: 'num' }, 'Date'))), list)))));

@@ -160,6 +160,7 @@ export async function render(root, id) {
     // quick analysis: accuracy and the one move to fix
     const hist = ch.history({ verbose: true }); if (hist.length < 6) return;
     const g = { id: 'rated:' + id, site: 'bot', c: G.me, tc: String(G.base), san: hist.map(x => x.san), clk: hist.map(() => null), s: res === 'win' ? 1 : res === 'draw' ? 0.5 : 0, how: m.reason };
+    import('../blunders.js').then(m => m.keepGame({ ...g, opp: botName(G.botR), end: Math.floor(Date.now() / 1000) })).catch(() => {});
     post.append(h('p', { class: 'muted small' }, 'Analysing…'));
     const e = await analyseGame(g, 30000); if (cx.dead) return;
     const a = analyse(g, e), acc = gameAccuracy(e.ev, true), fix = oneFix(a), op = await openingName(a.fens);

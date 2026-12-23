@@ -7,5 +7,5 @@ export const F = {
   lichessImport: false, // import Lichess PGN files for analysis
 };
 // Pages that are hidden for now. Their links are removed and their addresses send you home.
-export const HIDDEN = ['play/replay', 'train', 'analysis/insights', 'analysis/openings', 'playbook', 'players', 'forgot', 'reset'];
+export const HIDDEN = ['play/replay', 'puzzles/storm', 'puzzles/streak', 'train/recap', 'train/won', 'train/mates', 'train/speedrun', 'train/daily', 'analysis/insights', 'analysis/openings', 'playbook', 'players', 'forgot', 'reset'];
 export const isHidden = path => HIDDEN.some(p => path === p || path.startsWith(p + '/'));

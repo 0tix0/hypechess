@@ -105,7 +105,9 @@ export function openingDist(B, key, ucis, sans, pm, ctx, afterKeys) {
   model = norm(model);
   const node = B.tree[key];
   if (!node) return { p: model, src: 'habit' };
-  let C = 0, A = 0; const known = ucis.map(u => node[u] || null);
+  let C = 0, A = 0; let known = ucis.map(u => node[u] || null);
+  // a position they know well: one-off tries don't belong to the repertoire
+  const all = known.reduce((s, e) => s + (e ? e[1] : 0), 0); if (all >= 20) known = known.map(e => e && e[1] / all < 0.04 ? null : e);
   for (const e of known) if (e) { C += e[0]; A += e[1]; }
   if (A === 0) return { p: model, src: 'habit' };
   const alpha = B.alpha, book = ucis.map((u, i) => known[i] ? (known[i][0] + alpha * known[i][1] / A) / (C + alpha) : 0);
