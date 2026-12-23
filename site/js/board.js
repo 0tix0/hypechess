@@ -4,6 +4,7 @@ import { Chess, dests, mating } from './chesslib.js';
 import { h, now, sleep, rnd, prefs, liveGames } from './util.js';
 import { play, moveSound } from './sound.js';
 import { endGame } from './winfx.js';
+import { PREMOVE_S } from './shared/config.js';
 
 export const col = t => (t === 'w' ? 'white' : 'black');
 export const makeBoard = (el, cfg = {}) => Board(el, { animation: { enabled: prefs.get('anim', 80) > 0, duration: prefs.get('anim', 80) }, coordinates: prefs.get('coords', true), ...cfg,
@@ -80,7 +81,7 @@ export class Live {
       premovable: { enabled: true, showDests: true, castle: true },
       movable: { free: false, color: col(this.me), dests: this.ch.turn() === this.me ? dests(this.ch) : new Map(), showDests: true, events: { after: (o, d, m) => this.userMove(o, d, m) } } });
     play('start');
-    if (this.ch.turn() === this.me) this.clock.start('me'); else this.oppMove();
+    if (this.ch.turn() === this.me) this.myTurn(); else this.oppMove();
   }
   // isPast(): the player is looking at an older move, so leave the board alone until they come back
   resync() { this.sync(this.lastMv); }
@@ -96,8 +97,8 @@ export class Live {
     let mv = null; try { mv = this.ch.move({ from: o, to: d, promotion: promo }); } catch (e) {}
     if (!mv) { this.sync(); return; }
     const pre = !!(meta && meta.premove);
-    this.clock.stop(); if (this.clock.t.me <= 0) { this.ch.undo(); return this.flag('me'); }
-    if (pre) this.clock.charge('me', 0.02); // premoves cost 0.02s (Lichess charges ~0)
+    this.clock.stop(); { const least = this.turnLeft - PREMOVE_S; this.clock.t.me = pre ? least : Math.min(this.clock.t.me, least); } // a premove costs exactly 0.1 s, like on chess.com; no move costs less
+    if (this.clock.t.me <= 0) { this.clock.t.me = 0; this.ch.undo(); return this.flag('me'); }
     if (this.inc) this.clock.charge('me', -this.inc);
     this.moves++; this.log.push({ san: mv.san, by: 'me', pre, left: this.clock.t.me });
     this.sync(mv); moveSound(mv); this.onMove && this.onMove(this);
@@ -107,20 +108,23 @@ export class Live {
   }
   async oppMove() {
     if (this.over) return;
-    const g = this.gen; this.clock.start('op');
+    const g = this.gen, had = this.clock.t.op; this.clock.start('op');
     const t0 = now(); let mv = await this.pick(this.ch);
     const wait = this.delay(this.ch) - (now() - t0); if (wait > 0) await sleep(wait);
     if (this.over || g !== GEN) return;
-    this.clock.stop(); if (this.clock.t.op <= 0) return this.flag('op'); // (in a hidden tab the clock's own timer is asleep)
+    this.clock.stop(); const cost = this.cost ? this.cost() : null; // what the move costs on their clock (a premove: 0.1 s), unless this device was too slow to keep up
+    if (cost != null && now() - t0 < cost * 1000 + 250) this.clock.t.op = had - cost;
+    if (this.clock.t.op <= 0) { this.clock.t.op = 0; return this.flag('op'); } // (in a hidden tab the clock's own timer is asleep)
     if (this.inc) this.clock.charge('op', -this.inc);
     let m = null; try { m = mv && this.ch.move(mv); } catch (e) {}
     if (!m) m = this.ch.move(rnd(this.ch.moves({ verbose: true })));
     this.log.push({ san: m.san, by: 'op', left: this.clock.t.op });
     this.sync(m); moveSound(m); this.onMove && this.onMove(this);
     if (this.checkEnd()) return;
-    this.clock.start('me');
+    this.myTurn();
     this.cg.playPremove();
   }
+  myTurn() { this.turnLeft = this.clock.t.me; this.clock.start('me'); }
   flag(side) {
     if (this.over) return;
     const loser = side === 'me' ? this.me : (this.me === 'w' ? 'b' : 'w'), winner = loser === 'w' ? 'b' : 'w';

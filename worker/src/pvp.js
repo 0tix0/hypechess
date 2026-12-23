@@ -9,7 +9,7 @@
 // preset chat, rematch. Anyone can open the game to watch it.
 import { DurableObject } from 'cloudflare:workers';
 import { Chess } from 'chess.js';
-import { PVP_TCS, TCS } from '../../site/js/shared/config.js';
+import { PREMOVE_MS, PVP_TCS, TCS } from '../../site/js/shared/config.js';
 import { applyToken, replay } from '../../site/js/shared/replay.js';
 
 export const CHAT = ['Hello', 'Good luck', 'Have fun!', 'You too!', 'Good game', 'Well played', 'Thank you', "I've got to go", 'Bye!'];
@@ -252,9 +252,10 @@ export class PvpRoom extends DurableObject {
         const t = Date.now(), wasStarted = this.started();
         if (mine) {
           if (wasStarted) { // the clock was running for this move
-            const spent = t - s.turnStart, comp = Math.min(Math.max(0, +m.lag || 0), LAGCAP, s.quota[me], spent);
+            // a premove costs exactly 0.1 s, like on chess.com, and no move costs less; the network delay on top is forgiven from the same quota as always
+            const spent = t - s.turnStart, comp = Math.min(m.pre ? Math.max(0, spent - PREMOVE_MS) : Math.max(0, +m.lag || 0), LAGCAP, s.quota[me], spent);
             s.quota[me] = Math.min(QUOTA_MAX, s.quota[me] - comp + QUOTA_GAIN);
-            s.clk[me] -= spent - comp;
+            s.clk[me] -= Math.max(PREMOVE_MS, spent - comp);
             if (s.clk[me] <= 0) { this.rebuild(); s.clk[me] = 0; return this.flag(me); }
             s.clk[me] += s.inc * 1000;
           }

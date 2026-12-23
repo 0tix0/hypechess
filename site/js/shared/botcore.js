@@ -41,7 +41,7 @@ export function thinkMs(seed, ctx) {
   // log-normal around mu
   let u = r(); let v = r(); if (u < 1e-9) u = 1e-9;
   const z = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-  return Math.round(Math.max(60, Math.min(left * 1000 * 0.3, mu * Math.exp(0.55 * z) * 1000)));
+  return Math.round(Math.max(100, Math.min(left * 1000 * 0.3, mu * Math.exp(0.55 * z) * 1000)));
 }
 // choose the bot's move. opts: {ply, low, legal: [uci…] (sorted), book: [uci…] (candidates from the book,
 // possibly repeated for weight), lines: [{uci, cp}] (engine lines, best first), strength}

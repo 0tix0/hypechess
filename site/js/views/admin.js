@@ -1,6 +1,6 @@
 // hypechess — admin dashboard (admins and mods) (AGPL-3.0-or-later)
 // Queue · Users (bulk actions) · Player · Games (live and replay) · Site control · Flairs · Health · Audit log (undo)
-import { OFFERED } from '../shared/config.js';
+import { LOOK_V, OFFERED } from '../shared/config.js';
 import { TCS } from '../shared/config.js';
 import { flairSrc } from '../config.js';
 import { h, fx, toast, go } from '../util.js';
@@ -222,7 +222,7 @@ async function siteTab(body) {
       play: { timeControls: Object.fromEntries(Object.entries(tcs).map(([t, c]) => [t, c.checked])), rated: rated.checked, bots: [...botsBox.children].map(e => e.get()) },
       accounts: { signups: signups.checked, lichessLogin: lichess.checked, minPassword: +minPw.value, startRating: +startR.value, reserved: reserved.value.split(/\s+/).filter(Boolean) },
       ratings: { farmHalfAfter: +farmH.value, farmZeroAfter: +farmZ.value, lbMinGames: +lbG.value, lbMaxRd: +lbRd.value, lbActiveDays: +lbD.value, ratedRange: +range.value },
-      look: { board: board.value, piece: piece.value, siteName: sname.value, tagline: tag.value, footer: foot.value },
+      look: { v: LOOK_V, board: board.value, piece: piece.value, siteName: sname.value, tagline: tag.value, footer: foot.value },
       content: { scheduled: [...schedBox.children].map(e => e.get()), dailyClone: daily.value.trim(), about: about.value },
       safety: { loginPerAccount: +lpa.value, loginPerIp: +lpi.value, signupsPerIp: +spi.value, forgotPerIp: +fpi.value, flagTimingCv: +cv.value, flagUpsetGap: +gap.value, flagVelocity: +vel.value },
     };

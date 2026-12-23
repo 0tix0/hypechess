@@ -120,7 +120,7 @@ function makeBot(R, base, getUser) {
       if (ch.moves().length <= 2) mu *= 0.3;
       if (last && last.captured && ch.moves({ verbose: true }).some(m => m.to === last.to)) mu *= 0.45;
       if (clockLeft < base * 0.15) mu = Math.min(mu, 0.22);
-      return Math.max(60, Math.min(clockLeft * 1000 * 0.3, mu * Math.exp(0.55 * gauss()) * 1000));
+      return Math.max(100, Math.min(clockLeft * 1000 * 0.3, mu * Math.exp(0.55 * gauss()) * 1000));
     },
   };
   return bot;
@@ -153,7 +153,7 @@ export async function game(root, poolId = '30', botR = '1200', colour) {
   };
   const start = Date.now();
   live = new Live({ cg, clock, fen: START, me, myTime: P.base, opTime: P.base,
-    pick: ch => bot.pick(ch, clock.left('op')), delay: ch => bot.delay(ch, clock.left('op')),
+    pick: ch => bot.pick(ch, clock.left('op')), delay: ch => bot.delay(ch, clock.left('op')), cost: () => bot.delay() / 1000,
     onMove: gm => { drawMoves(gm); if (!gm.over) ui.controlsFor(live.log.some(l => l.by === 'me'), () => [resignBtn()]); },
     onEnd: (res, why, gm, kind) => finished(res, why, gm, kind), isPast: () => !ui.live });
   ui.reset(START, []);

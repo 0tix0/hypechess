@@ -18,6 +18,6 @@ srv.on('upgrade', (req, sock, head) => {
     up.write(`${req.method} ${req.url} HTTP/1.1\r\n` + Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).join('\r\n') + '\r\n\r\n'); up.write(head);
     sock.pipe(up).pipe(sock);
   });
-  up.on('error', () => sock.destroy());
+  up.on('error', () => sock.destroy()); sock.on('error', () => up.destroy()); // a closed tab must not take the server down
 });
 srv.listen(8810, () => console.log('proxy on 8810'));

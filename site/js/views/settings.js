@@ -1,7 +1,8 @@
 // Hypechess — Settings, chess.com style: a menu on the left, one panel at a time (AGPL-3.0-or-later)
 import { h, prefs, toast, go } from '../util.js';
 import { ME, loadMe, api, logout, changePassword } from '../account.js';
-import { PIECES, fixPiece } from '../themes.js';
+import { PIECES } from '../themes.js';
+import { pieceName } from '../skin.js';
 import { boardEditor } from '../boardeditor.js';
 import { play } from '../sound.js';
 import { soundPanel } from '../soundpanel.js';
@@ -73,7 +74,7 @@ function board(panel) {
   panel.replaceChildren(h('div', { class: 'set-form' }, h('h2', null, 'Board and pieces'),
     h('div', { class: 'set-board' }, h('div', null,
       h('span', { class: 'set-label' }, 'Board'), boardEditor(),
-      h('span', { class: 'set-label' }, 'Pieces'), pick('piece', PIECES, fixPiece(prefs.get('piece', 'hype')), v => D.dataset.piece = v)), preview),
+      h('span', { class: 'set-label' }, 'Pieces'), pick('piece', PIECES, pieceName(), v => D.dataset.piece = v)), preview),
     field('Site theme', seg('theme', 'dark', [['dark', 'Dark'], ['light', 'Light']])),
     h('details', { class: 'more' }, h('summary', null, 'More'),
     field('Piece animation', seg('anim', 80, [[0, 'Off'], [80, 'Fast'], [200, 'Smooth']])),

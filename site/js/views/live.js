@@ -9,7 +9,7 @@ import { moveSound, play } from '../sound.js';
 import { endGame } from '../winfx.js';
 import { ME, loadMe } from '../account.js';
 import { botName } from '../config.js';
-import { TCS } from '../shared/config.js';
+import { PREMOVE_S, TCS } from '../shared/config.js';
 import { applyToken, replay } from '../shared/replay.js';
 import { Round, confirmBtn, plainBtn, resultText } from '../round.js';
 import { flairUrl } from '../lobbysock.js';
@@ -27,6 +27,7 @@ async function show(root, id, src) {
   await (ME.ready || loadMe()); if (cx.dead) return;
   const base = `/api/${src === 'game' ? 'game' : 'live'}/${encodeURIComponent(id)}`;
   let G = null, ch = new Chess(), me = null, over = false, lastMv = null, rtt = 120, chatLines = [], free = false, asked = 0;
+  let turnLeft = 0; // our clock when our turn began
   let pend = null; // our move, until the server confirms it: { uci, free, ply, tries }
   const ui = Round(root, { chat: true, onLive: () => sync() }), cg = ui.cg, clock = ui.clock;
   ui.notice('Connecting…');
@@ -46,7 +47,7 @@ async function show(root, id, src) {
       movable: free && mine ? { free: true, color: 'both', dests: new Map() } : { free: false, color: mine ? col(me) : undefined, dests: myTurn ? dests(ch) : new Map() } });
   }
   function setClocks(c, running = !over && G.started) {
-    clock.stop(); clock.t = { me: c[bottom()] / 1000, op: c[top()] / 1000 }; clock.draw();
+    clock.stop(); clock.t = { me: c[bottom()] / 1000, op: c[top()] / 1000 }; turnLeft = clock.t.me; clock.draw();
     if (running) clock.start(ch.turn() === bottom() ? 'me' : 'op');
   }
   function meta() {
@@ -177,9 +178,9 @@ async function show(root, id, src) {
     if (G.bot && cx.sock) cx.sock.close(); // bot and clone games are finished for good
   }
   // ---------- our moves ----------
-  function post(uci, isFree, tries = 0) {
+  function post(uci, isFree, tries = 0, pre = false) {
     const p = pend = { uci, free: isFree, ply: plies() - 1, tries };
-    send({ t: 'move', uci, free: isFree || undefined, ply: p.ply, lag: Math.round(rtt / 2) });
+    send({ t: 'move', uci, free: isFree || undefined, ply: p.ply, lag: Math.round(rtt / 2), pre: pre || undefined });
     later(() => { if (pend === p) resync(); }, 2000); later(() => { if (pend === p) cx.sock.reopen(); }, 4000);
   }
   async function userMove(o, d, m2) {
@@ -192,8 +193,8 @@ async function show(root, id, src) {
     if (legal && needsPromo(ch, o, d)) { uci += (m2 && m2.premove) ? 'q' : await pickPromotion(cg.el, col(me), d, cg.orientation === 'black'); if (cx.dead || over || ch.turn() !== me) return sync(); }
     const mv = applyToken(ch, legal ? uci : uci + '!' + other(me)); // with the switch on, legal moves are still normal moves
     if (!mv) { if (free) toast('A king can\'t be taken with a free move.', 'bad'); return sync(); }
-    lastMv = mv; if (!legal) G.free = true; ui.push(mv.san, mv.fen, mv.last, mv); post(uci, !legal);
-    if (G.started) { clock.stop(); clock.start(ch.turn() === me ? 'me' : 'op'); }
+    lastMv = mv; if (!legal) G.free = true; const pre = legal && !!(m2 && m2.premove); ui.push(mv.san, mv.fen, mv.last, mv); post(uci, !legal, 0, pre);
+    if (G.started) { clock.stop(); if (pre) clock.t.me = Math.max(0, turnLeft - PREMOVE_S); clock.start(ch.turn() === me ? 'me' : 'op'); }
     sync(); moveSound(mv); controls(); offers();
   }
   // check the game exists first: a finished game whose room is gone is shown from the archive

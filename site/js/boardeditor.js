@@ -1,11 +1,11 @@
 // Hypechess — pick a board or make your own: texture, colours, fade, strength (AGPL-3.0-or-later)
 import { h, prefs } from './util.js';
-import { BOARDS, SKINS, fixBoard } from './themes.js';
-import { TEXTURES, clean, paint, useBoard, useLook } from './skin.js';
+import { BOARDS, SKINS } from './themes.js';
+import { TEXTURES, boardName, clean, paint, useBoard, useLook } from './skin.js';
 const thumb = skin => { const cv = h('canvas', { class: 'bd-th' }); paint(document.createElement('canvas'), skin, 512).then(f => { cv.width = 128; cv.height = 64; const c = cv.getContext('2d'); c.drawImage(f, 0, 0, 64, 64, 0, 0, 64, 64); c.drawImage(f, 384, 448, 64, 64, 64, 0, 64, 64); }); // a light square from one corner, a dark one from the other: a fade shows both its ends
   return cv; };
 export function boardEditor() {
-  let name = fixBoard(prefs.get('board', 'slate')), skin = clean(name === 'custom' ? prefs.get('skin', null) : SKINS[name] || SKINS.slate), raf = 0;
+  let name = boardName(), skin = clean(name === 'custom' ? prefs.get('skin', null) : SKINS[name] || SKINS.slate), raf = 0;
   const press = (box, v) => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(v))));
   const mine = h('button', { type: 'button', class: 'swatch', dataset: { v: 'custom' }, onclick: () => choose('custom') });
   const drawMine = () => mine.replaceChildren(thumb(prefs.get('skin', null) || skin), h('span', null, 'Your board'));

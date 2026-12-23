@@ -235,7 +235,7 @@ export async function render(root, preset) {
       pick: async ch => { const r = await bot.pick(ch, { left: clock.left('op'), oppLeft: clock.left('me'), base: T, inc: inc || 0, oppElo: myR });
         if (r.resign) { setTimeout(() => { if (!ended) mine.finish('win', 'They resigned.', 'oppresign'); }, r.ms); return new Promise(() => {}); }
         return r.move; },
-      delay: () => bot.last ? bot.last.ms : 300,
+      delay: () => bot.last ? bot.last.ms : 300, cost: () => bot.last && bot.last.secs != null ? bot.last.secs : null,
       onMove: g => { const hist = g.ch.history({ verbose: true }), m = hist.at(-1); if (m && hist.length === ui.list.length + 1) ui.push(m.san, g.ch.fen(), [m.from, m.to]); report(g, me); if (!g.over) ui.controlsFor(g.log.some(l => l.by === 'me'), () => [resign()]); },
       onEnd: (res, why, g, kind) => {
         ended = true; bot.end();

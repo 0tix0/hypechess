@@ -66,7 +66,7 @@ export function drawTime5(T, m, rnd, premovable = true) {
   const pPre = sig(dot(T.wPre, x));
   // the "instant" share is learned from their real games, checks included (in a scramble ~40% of check replies
   // come in ≤0.1 s). A move that couldn't be queued in advance is a lightning click, not a true premove.
-  if (rnd() < pPre) return premovable ? 0.06 + 0.05 * rnd() : 0.09 + 0.04 * rnd();
+  if (rnd() < pPre) return premovable ? 0.1 : 0.1 + 0.04 * rnd(); // a premove costs exactly 0.1 s here, as on chess.com
   const pool = T.pool[REGIME(m.clk / m.base)], e = pool[Math.floor(rnd() * pool.length)] || 0;
   const s = Math.max(PRE + 0.01, Math.exp(dot(T.wLen, x) + e)); // the length part was fitted on moves slower than "instant"
   return Math.max(0.05, Math.min(s, Math.max(0.05, m.clk - 0.05)));

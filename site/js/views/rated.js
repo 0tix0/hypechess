@@ -3,7 +3,7 @@
 // the game's seed (same choice the server-side replay would make).
 import { applyToken, replay } from '../shared/replay.js';
 import { gameSocket, again } from '../gamesock.js';
-import { tcOf } from '../shared/config.js';
+import { PREMOVE_S, tcOf } from '../shared/config.js';
 import { h, fx, toast, now, prefs, liveGames, go } from '../util.js';
 import { col, needsPromo, pickPromotion } from '../board.js';
 import { Round, confirmBtn, plainBtn, resultText, winnerOf, reasonWord } from '../round.js';
@@ -34,7 +34,7 @@ export async function render(root, id) {
   const later = (f, ms) => cx.timers.push(setTimeout(() => { if (!cx.dead) f(); }, ms));
   let SANS = [], freeUsed = false, free = false, pend = null, hold = null, watchers = 0;
   const u = ME.user;
-  let G = null, ch = new Chess(), turnAt = 0, over = false, strength = null, botBusy = -1, lastMv = null;
+  let G = null, ch = new Chess(), turnAt = 0, turnLeft = 0, over = false, strength = null, botBusy = -1, lastMv = null;
   const ui = Round(root, { onLive: () => sync(lastMv) });
   const cg = ui.cg, clock = cx.clock = ui.clock;
   const meInfo = () => ({ name: u ? u.name : 'You', href: u ? '/member/' + encodeURIComponent(u.name) : null, flair: u && u.flair ? '/' + flairSrc(u.flair).replace(/^\//, '') : null });
@@ -108,7 +108,7 @@ export async function render(root, id) {
         if (m.ply !== SANS.length + 1) return send({ t: 'sync' });
         const mv = applyToken(ch, m.uci); if (!mv) return send({ t: 'sync' });
         add(mv); sync(); moveSound(mv); setClocks(m.clocks); if (!over) controls();
-        if (!over) { turnAt = now(); clock.start('me'); if (ui.live && !free) cg.playPremove(); }
+        if (!over) { turnAt = now(); turnLeft = clock.t.me; clock.start('me'); if (ui.live && !free) cg.playPremove(); }
       };
       if (m.showIn > 0) later(f, m.showIn); else f();
     } else if (m.t === 'watchers') { if (watchers !== m.n) { watchers = m.n; if (G && !over) metaFor(); } }
@@ -140,7 +140,7 @@ export async function render(root, id) {
     const mv = applyToken(ch, legal ? uci : uci + '!' + botCol()); // with the switch on, legal moves are still normal moves
     if (!mv) { if (free) toast('A king can\'t be taken with a free move.', 'bad'); return sync(); }
     if (!legal) freeUsed = true;
-    add(mv); post(uci, !legal, pre); clock.stop(); sync(); moveSound(mv); clock.start('op'); controls();
+    add(mv); post(uci, !legal, pre); clock.stop(); if (pre) clock.t.me = Math.max(0, turnLeft - PREMOVE_S); sync(); moveSound(mv); clock.start('op'); controls();
   }
   async function showEnd(m) {
     if (m.clocks) setClocks(m.clocks); clock.stop(); cg.set({ movable: { color: undefined, dests: new Map() } }); cg.cancelPremove();

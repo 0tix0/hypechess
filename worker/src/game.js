@@ -14,6 +14,7 @@ import { thinkMs } from '../../site/js/shared/botcore.js';
 import { rate } from '../../site/js/shared/glicko2.js';
 import { applyToken, replay } from '../../site/js/shared/replay.js';
 import { getConfig } from './config.js';
+import { PREMOVE_MS } from '../../site/js/shared/config.js';
 
 const LAG = { 15: [150, 450, 1050, 300], 30: [250, 750, 1750, 400], 60: [350, 1050, 2450, 500], 120: [450, 1350, 3150, 600], 180: [500, 1500, 3500, 700], 182: [500, 1500, 3500, 700], 300: [550, 1650, 3850, 800] };
 const lagOf = s => LAG[s.tcId] || LAG[s.base] || LAG[60]; // gain, start, max, per-move cap (ms)
@@ -105,10 +106,11 @@ export class GameRoom extends DurableObject {
     let charge = 0;
     if (s.started && mine) {
       const elapsed = Math.max(0, t - s.turnStart);
-      const clientThink = m.pre ? 0 : Math.max(0, Math.min(elapsed, +m.think || 0));
+      // a premove costs exactly 0.1 s, like on chess.com, and no move costs less. Only network delay is forgiven (from the quota), so calling a slow move a premove gains nothing
+      const clientThink = m.pre ? PREMOVE_MS : Math.max(0, Math.min(elapsed, +m.think || 0));
       const [gain, , max, cap] = lagOf(s);
       const comp = Math.min(Math.max(0, elapsed - clientThink), s.quota, cap);
-      charge = elapsed - comp; s.quota = Math.min(max, s.quota - comp + gain);
+      charge = Math.max(PREMOVE_MS, elapsed - comp); s.quota = Math.min(max, s.quota - comp + gain);
       if (s.clk.me - charge <= 0) { s.clk.me = 0; return this.flag('me'); }
     }
     const free = !!m.free && s.founder;
