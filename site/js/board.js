@@ -6,7 +6,8 @@ import { play, moveSound } from './sound.js';
 import { endGame } from './winfx.js';
 
 export const col = t => (t === 'w' ? 'white' : 'black');
-export const makeBoard = (el, cfg = {}) => Board(el, { animation: { enabled: prefs.get('anim', 80) > 0, duration: prefs.get('anim', 80) }, coordinates: prefs.get('coords', true), ...cfg });
+export const makeBoard = (el, cfg = {}) => Board(el, { animation: { enabled: prefs.get('anim', 80) > 0, duration: prefs.get('anim', 80) }, coordinates: prefs.get('coords', true), ...cfg,
+  events: { premove: n => play('premove', 2 ** (Math.min(n - 1, 7) / 24)), cancel: () => play('cancel'), illegal: () => play('error'), ...cfg.events } });
 export function boardBox(extra = '') { return h('div', { class: 'board-wrap ' + extra }, h('div', { class: 'cg-board-el' })); }
 
 // ---------- promotion picker (or auto-queen) ----------
@@ -55,13 +56,13 @@ export function playerBar(name, { avatar = null, bot = false, flair = null } = {
 }
 export class Clock {
   constructor(elMe, elOp) { this.el = { me: elMe, op: elOp }; this.t = { me: 0, op: 0 }; this.run = null; this.since = 0; this.raf = 0; this.onFlag = null; }
-  setup(me, op) { this.stop(); this.t = { me, op }; this.t0me = me; this.warned = false; this.draw(); }
+  setup(me, op) { this.stop(); this.t = { me, op }; this.t0me = me; this.warned = false; this.warnAt = prefs.get('lowAt', 5); this.draw(); }
   left(s) { return this.t[s] - (this.run === s ? (now() - this.since) / 1000 : 0); }
   start(s) { this.stop(); this.run = s; this.since = now(); this.loop(); }
   stop() { if (this.run) this.t[this.run] -= (now() - this.since) / 1000; this.run = null; cancelAnimationFrame(this.raf); this.draw(); }
   charge(s, v) { this.t[s] -= v; this.draw(); }
   loop() { this.draw(); if (!this.run) return; if (this.left(this.run) <= 0) { const s = this.run; this.stop(); this.t[s] = 0; this.draw(); this.onFlag && this.onFlag(s); return; } this.raf = requestAnimationFrame(() => this.loop()); }
-  draw() { if (this.run === 'me' && !this.warned && this.left('me') < Math.min(5, this.t0me * 0.2 || 5)) { this.warned = true; play('low'); }
+  draw() { if (this.run === 'me' && !this.warned && this.left('me') < Math.min(this.warnAt || 5, this.t0me * (this.warnAt > 5 ? .4 : .2) || 5)) { this.warned = true; play('low'); }
     const lowAt = Math.min(10, (this.t0me || 60) * 0.34);
     for (const s of ['me', 'op']) { const e = this.el[s]; if (!e) continue; const v = Math.max(0, this.left(s)); e.textContent = clockText(v); e.classList.toggle('low', v < lowAt); e.classList.toggle('running', this.run === s); } }
 }

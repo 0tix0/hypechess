@@ -1,44 +1,71 @@
-// hypechess — low-latency sounds (WebAudio) (AGPL-3.0-or-later; the Lichess standard set is used with Lichess's permission)
-import { prefs } from './util.js';
-const NAMES = { move: 'Move', capture: 'Capture', low: 'LowTime', notify: 'GenericNotify', start: 'GenericNotify', win: 'Victory', loss: 'Defeat', draw: 'Draw', error: 'Error',
-  challenge: 'NewChallenge', chat: 'NewPM', confirm: 'Confirmation' };
-// sounds a set may not have (challenges, chat, confirmations) come from the Lichess standard set, as on Lichess
-const EXTRA = new Set(['challenge', 'chat', 'confirm']);
-// our own sets also have check, castling and promotion, and several takes of each move so fast play never sounds like a machine
-const OWN = new Set(['wood', 'felt', 'stone']), TAKES = { move: 4, capture: 3 }, MORE = { check: 'Check', castle: 'Castle', promote: 'Promote' }, PLAIN = { check: 'move', castle: 'move', promote: 'move' };
-let ctx = null; let buf = {}; let loading = null; const last = {};
-// sound sets: Hypechess's own Wood, Felt and Stone (tools/make-sounds.py; Wood is the default), Lichess standard (used with Lichess's permission: site/sound/standard/PERMISSION.md),, or one of Lichess's free sets (AGPL, by Enigmahack)
-export const SOUND_SETS = [['wood', 'Wood'], ['felt', 'Felt'], ['stone', 'Stone'], ['standard', 'Lichess standard'], ['piano', 'Piano'], ['nes', 'Retro (NES)'], ['futuristic', 'Futuristic'], ['sfx', 'Effects']];
-// one time: everyone moves from the old default (Lichess standard) to our own; after that a choice stays a choice
-try { if (prefs.get('soundMig', 0) < 3) { if (['standard', 'hypechess'].includes(prefs.get('soundSet', 'standard'))) prefs.set('soundSet', 'wood'); prefs.set('soundMig', 3); } } catch (e) {}
-const setName = () => { const s = prefs.get('soundSet', 'wood'); return SOUND_SETS.some(x => x[0] === s) ? s : 'wood'; };
-export function setSoundSet(s) { prefs.set('soundSet', s); buf = {}; loading = null; if (ctx) { const c = ctx; ctx = null; try { c.close(); } catch (e) {} } return init(); }
+// Hypechess — sounds (AGPL-3.0-or-later). Every board material has its own set (tools/make-sounds.py); anything can be changed in Settings.
+import { prefs, kv } from './util.js';
+export const MATERIALS = [['wood', 'Wood'], ['club', 'Club'], ['felt', 'Felt'], ['leather', 'Leather'], ['paper', 'Paper'], ['stone', 'Stone'], ['marble', 'Marble'], ['glass', 'Glass'], ['metal', 'Metal'], ['ice', 'Ice']];
+export const LICHESS = [['standard', 'Lichess'], ['piano', 'Piano'], ['nes', 'Retro'], ['futuristic', 'Futuristic'], ['sfx', 'Effects']]; // standard: used with permission, see its PERMISSION.md; the rest AGPL, by Enigmahack
+export const WINS = [['WinBig', 'Big'], ['WinArcade', 'Arcade'], ['WinBells', 'Bells'], ['WinShort', 'Short']];
+export const EVENTS = [['move', 'Move'], ['capture', 'Capture'], ['check', 'Check'], ['castle', 'Castling'], ['promote', 'Promotion'], ['premove', 'Premove'], ['cancel', 'Premoves cancelled'], ['error', 'Illegal move'], ['low', 'Low on time'], ['start', 'Game start'], ['win', 'Win'], ['loss', 'Loss'], ['draw', 'Draw'], ['chat', 'Chat message'], ['challenge', 'Challenge']];
+const OWN = { move: 'Move', capture: 'Capture', check: 'Check', castle: 'Castle', low: 'LowTime', error: 'Error', premove: 'Premove', cancel: 'Cancel' }, TAKES = { Move: 4, Capture: 3 };
+const TUNE = { loss: 'Loss', draw: 'Draw', start: 'Start', promote: 'Promote', notify: 'Notify', challenge: 'Challenge', chat: 'Chat', confirm: 'Confirm' };
+const LI = { move: 'Move', capture: 'Capture', check: 'Move', castle: 'Move', promote: 'Move', low: 'LowTime', error: 'Error', start: 'GenericNotify', win: 'Victory', loss: 'Defeat', draw: 'Draw' };
+export const isMaterial = k => k in OWN, own = s => MATERIALS.some(m => m[0] === s);
+const BASE = { set: 'auto', win: 'WinBig', climb: true, vary: true, stereo: true, pitch: 0, bass: 0, bright: 100, room: 0, opp: 80, ev: {} };
+// one time: the old choice carries over, except the old defaults, which now follow the board
+try { if (prefs.get('soundMig', 0) < 4) { const s = prefs.get('soundSet', 'standard'); if (!prefs.get('snd', null) && LICHESS.slice(1).some(x => x[0] === s)) prefs.set('snd', { set: s }); prefs.set('soundMig', 4); } } catch (e) {}
+let C = { ...BASE, ...prefs.get('snd', {}) }, ctx = null, bus = null, vol = prefs.get('volume', 70) / 100, moveAt = 0; const packs = {}, files = {}, last = {};
+export const soundPrefs = () => C;
+export function setSound(p) { C = { ...C, ...p }; prefs.set('snd', C); shape(); warm(); }
+export function setEvent(k, p) { setSound({ ev: { ...C.ev, [k]: { ...C.ev[k], ...p } } }); }
+export function resetSound() { C = { ...BASE, ev: {} }; prefs.set('snd', C); shape(); warm(); }
+export function setVolume(v) { vol = v / 100; prefs.set('volume', v); }
+const board = () => document.documentElement.dataset.mat || 'stone', chosen = () => (C.set === 'auto' ? board() : C.set);
+const get = async (dir, f) => { const r = await fetch(new URL(`../sound/${dir}/${f}.mp3?v=6`, import.meta.url)); if (!r.ok) throw new Error(f); return ctx.decodeAudioData(await r.arrayBuffer()); };
+function pack(dir) { // everything one set has, loaded once
+  if (packs[dir]) return packs[dir]; const P = packs[dir] = {}, names = dir === 'tunes' ? [...Object.values(TUNE), C.win] : own(dir) ? Object.values(OWN).flatMap(f => TAKES[f] ? Array.from({ length: TAKES[f] }, (_, i) => f + (i + 1)) : [f]) : [...new Set(Object.values(LI))];
+  names.forEach(n => get(dir, n).then(b => (P[n.replace(/\d$/, '')] ||= []).push(b)).catch(() => {})); return P;
+}
+function warm() {
+  if (!ctx) return; const s = chosen(); pack(s); if (!own(s)) pack('club'); const T = pack('tunes'); if (!T[C.win]) get('tunes', C.win).then(b => { T[C.win] = [b]; }).catch(() => {});
+  for (const [k, e] of Object.entries(C.ev)) { if (own(e.s)) pack(e.s); if (e.s === 'file' && !files[k]) kv.get('snd:' + k).then(a => a && ctx.decodeAudioData(a.slice(0))).then(b => { if (b) files[k] = b; }).catch(() => {}); }
+}
+function shape() { if (!bus) return; bus.low.gain.value = C.bass; bus.top.frequency.value = 900 * 2 ** (C.bright / 100 * 4.4); bus.wet.gain.value = C.room / 100 * .9; }
 function init() {
-  if (ctx) return loading;
-  try { ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); } catch (e) { return null; }
-  const c = ctx, set = setName(), own = OWN.has(set), b = buf = {}, get = async (k, dir, f) => { try { const r = await fetch(new URL(`../sound/${dir}/${f}.mp3?v=5`, import.meta.url)); if (r.ok) (b[k] ||= []).push(await c.decodeAudioData(await r.arrayBuffer())); } catch (e) {} };
-  loading = Promise.all(Object.entries(own ? { ...NAMES, ...MORE } : NAMES).flatMap(([k, f]) => EXTRA.has(k) ? [get(k, 'standard', f)] : own && TAKES[k] ? Array.from({ length: TAKES[k] }, (_, i) => get(k, set, f + (i + 1))) : [get(k, set, f)]));
-  return loading;
+  if (ctx) return; try { ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); } catch (e) { return; }
+  const inn = ctx.createGain(), low = ctx.createBiquadFilter(), top = ctx.createBiquadFilter(), wet = ctx.createGain(), hall = ctx.createConvolver(), n = ctx.sampleRate * 1.1 | 0, ir = ctx.createBuffer(2, n, ctx.sampleRate);
+  low.type = 'lowshelf'; low.frequency.value = 320; top.type = 'lowpass'; for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / n * 7) * .5; } hall.buffer = ir;
+  inn.connect(low).connect(top); top.connect(ctx.destination); top.connect(hall).connect(wet).connect(ctx.destination); bus = { inn, low, top, wet }; shape(); warm();
 }
+addEventListener('hc:mat', warm);
 // browsers only allow audio after a user gesture: unlock on the first one
-['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, () => { init(); if (ctx && ctx.state === 'suspended') ctx.resume(); }, { once: false, passive: true }));
-export const ownSounds = () => OWN.has(setName());
-export function play(name, rate = 1) {
-  const vol = prefs.get('volume', 70) / 100; if (!vol) return;
-  init(); if (!ctx) return; const L = buf[name] || buf[PLAIN[name]]; if (!L) return;
-  let i = Math.floor(Math.random() * L.length); if (L.length > 1 && i === last[name]) i = (i + 1) % L.length; last[name] = i; // never the same take twice in a row
-  const src = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = vol; src.buffer = L[i]; src.playbackRate.value = rate; src.connect(g).connect(ctx.destination); src.start(0);
+['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, () => { init(); if (ctx && ctx.state === 'suspended') ctx.resume(); }, { passive: true }));
+function sound(b, k, { rate = 1, pan = 0, gain = 1, at = 0 }) {
+  const e = C.ev[k] || {}, src = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = vol * gain * (e.v ?? 100) / 100; src.buffer = b; src.playbackRate.value = rate * 2 ** ((C.pitch + (e.p || 0)) / 12);
+  let out = src.connect(g); if (pan && C.stereo && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; out = out.connect(p); } out.connect(bus.inn); src.start(at);
 }
-// play the right sound for a chess.js move object
-// (also takes plain notation such as "Nxf7+"); check, castling and promotion have their own sound in our sets, a normal one in the others
+const pick = (L, k) => { if (!L || !L.length) return null; let i = C.vary ? Math.random() * L.length | 0 : 0; if (C.vary && L.length > 1 && i === last[k]) i = (i + 1) % L.length; last[k] = i; return L[i]; }; // never the same take twice in a row
+export function play(k, o = {}) {
+  if (typeof o === 'number') o = { rate: o }; if (!vol) return; init(); if (!ctx) return; const e = C.ev[k] || {}; if (e.s === 'off') return;
+  if (e.s === 'file' && files[k]) return sound(files[k], k, o);
+  const s = own(e.s) ? e.s : chosen(); if (k === 'win' && !climbs()) o = { ...o, rate: 1 };
+  if (!own(s) && LI[k]) return void (pick(pack(s)[LI[k]], k) && sound(pick(pack(s)[LI[k]], k), k, o));
+  if (k === 'promote') { const b = pick(pack(s).Move, 'move'); b && sound(b, 'move', o); }
+  const b = OWN[k] ? pick(pack(own(s) ? s : 'club')[OWN[k]], k) : pick(pack('tunes')[k === 'win' ? C.win : TUNE[k]], k); if (b) sound(b, k, o);
+}
+export const climbs = () => C.climb;
+// the right sound for a move (a chess.js move, or plain notation such as "Nxf7+"). A premove answers in the same instant as their move:
+// two knocks on top of each other sound like a mistake, so the second one waits until the first can be heard
 export function moveSound(mv) {
-  if (!mv) return; const san = typeof mv === 'string' ? mv : mv.san || '', takes = !!mv.captured || san.includes('x');
-  const k = OWN.has(setName()) ? (/=/.test(san) || mv.promotion ? 'promote' : /[+#]/.test(san) ? 'check' : san.startsWith('O-O') ? 'castle' : '') : '';
-  play(k || (takes ? 'capture' : 'move'));
+  if (!mv) return; init(); const san = typeof mv === 'string' ? mv : mv.san || '', to = mv.to || (mv.last && mv.last[1]), by = mv.color || mv.by, el = document.querySelector('.hb:not(.view)');
+  const k = /=/.test(san) || mv.promotion ? 'promote' : /[+#]/.test(san) ? 'check' : san.startsWith('O-O') ? 'castle' : mv.captured || san.includes('x') ? 'capture' : 'move';
+  const theirs = el && by && el.dataset.me && el.dataset.me !== by, x = to ? 'abcdefgh'.indexOf(to[0]) - 3.5 : 0, pan = x / 3.5 * .45 * (el && el.dataset.o === 'black' ? -1 : 1);
+  let at = 0; if (ctx) { const t = ctx.currentTime; at = moveAt > t - .062 ? moveAt + .062 : t; if (at > t + .2) at = t; moveAt = at; }
+  play(k, { pan, at, gain: theirs ? C.opp / 100 : 1 });
+}
+export async function setFile(k, f) { // a player's own sound: stays in this browser
+  if (f.size > 2e6) throw new Error('That file is over 2 MB.'); init(); const a = await f.arrayBuffer(); let b; try { b = await ctx.decodeAudioData(a.slice(0)); } catch (e) { throw new Error('That file is not a sound this browser can play.'); }
+  if (b.duration > 10) throw new Error('Pick a sound under 10 seconds.'); files[k] = b; await kv.set('snd:' + k, a); setEvent(k, { s: 'file' });
 }
 // a short soft tick for a right answer in the speed drills; it climbs while you keep a streak going
 export function blip(n = 1) {
-  const vol = prefs.get('volume', 70) / 100; if (!vol) return; init(); if (!ctx) return;
-  const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime; o.type = 'triangle'; o.frequency.value = 520 * Math.pow(2, Math.min(n, 14) / 12);
+  if (!vol) return; init(); if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime; o.type = 'triangle'; o.frequency.value = 520 * 2 ** (Math.min(n, 14) / 12);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16 * vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09); o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.1);
 }

@@ -11,7 +11,7 @@ import { CFG, ready as cfgReady } from './config.js';
 import { ME, loadMe, ratingText } from './account.js';
 import { F, isHidden } from './features.js';
 import { fixPiece } from './themes.js';
-import { useBoard } from './skin.js';
+import { useBoard, useLook } from './skin.js';
 import { navIcon } from './icons.js';
 import { startLobby, challengeButton } from './lobbysock.js';
 
@@ -188,7 +188,7 @@ async function cleanup() { await Promise.all([...USED].map(f => import(`./views/
 
 async function boot() {
   const D = document.documentElement;
-  D.dataset.theme = prefs.get('theme', 'dark'); D.dataset.piece = fixPiece(prefs.get('piece', 'hype')); useBoard(prefs.get('board', 'slate'));
+  D.dataset.theme = prefs.get('theme', 'dark'); D.dataset.piece = fixPiece(prefs.get('piece', 'hype')); useBoard(prefs.get('board', 'slate')); useLook();
   cfgReady.then(c => {
     // site-wide defaults apply to anyone who has not picked their own
     if (prefs.get('piece', null) == null) D.dataset.piece = fixPiece(c.look.piece);

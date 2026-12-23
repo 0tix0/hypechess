@@ -1,14 +1,14 @@
 // Hypechess — the end of a game. A win is loud: the losing king falls, the board jumps, and everything lands on a note of the win sound (AGPL-3.0-or-later)
 import { h, prefs } from './util.js';
-import { play, ownSounds } from './sound.js';
+import { play, climbs } from './sound.js';
 const INK = ['#4fd0a0', '#ffd54a', '#ffffff', '#ff7a59', '#5cc4ff'], calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let stop = null;
 // res: win, loss, draw. o: { title, note, loser: 'white'|'black', delta (rating), big }
 export function endGame(cg, res, o = {}) {
   const run = res === 'win' ? prefs.get('winRun', 0) + (o.big === false ? 0 : 1) : res === 'loss' && o.big !== false ? 0 : prefs.get('winRun', 0); prefs.set('winRun', run);
   if (res === 'loss') { cg && cg.topple && o.loser && cg.topple(o.loser); return play('loss'); } if (res === 'draw') return play('draw'); if (res !== 'win') return;
-  if (o.big === false) { play(ownSounds() ? 'promote' : 'win'); return show(cg, { ...o, small: true, rate: 1 }); }
-  const rate = 2 ** (Math.min(run - 1, 5) / 12); play('win', rate); // every win in a row starts one step higher
+  if (o.big === false) { play('promote'); return show(cg, { ...o, small: true, rate: 1 }); }
+  const rate = climbs() ? 2 ** (Math.min(run - 1, 5) / 12) : 1; play('win', rate); // every win in a row starts one step higher
   show(cg, { ...o, rate, note: run > 1 ? `${run} wins in a row` : o.note });
 }
 export function show(cg, { title = 'You win', note = '', loser = null, delta = null, rate = 1, small = false } = {}) {

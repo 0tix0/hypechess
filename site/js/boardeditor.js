@@ -1,7 +1,7 @@
 // Hypechess — pick a board or make your own: texture, colours, fade, strength (AGPL-3.0-or-later)
 import { h, prefs } from './util.js';
 import { BOARDS, SKINS, fixBoard } from './themes.js';
-import { TEXTURES, clean, paint, useBoard } from './skin.js';
+import { TEXTURES, clean, paint, useBoard, useLook, LOOK } from './skin.js';
 const thumb = skin => { const cv = h('canvas', { class: 'bd-th' }); paint(document.createElement('canvas'), skin, 512).then(f => { cv.width = 128; cv.height = 64; const c = cv.getContext('2d'); c.drawImage(f, 0, 0, 64, 64, 0, 0, 64, 64); c.drawImage(f, 384, 448, 64, 64, 64, 0, 64, 64); }); // a light square from one corner, a dark one from the other: a fade shows both its ends
   return cv; };
 export function boardEditor() {
@@ -26,10 +26,15 @@ export function boardEditor() {
   let texKey = '';
   function fill() {
     press(list, name); press(tex, skin.t); press(fade, skin.g); drawMine();
-    for (const i of el.querySelectorAll('input[type=color]')) i.value = skin[i.k] || '#9bc700'; kI.show(); aI.show();
+    for (const i of el.querySelectorAll('input[type=color]')) if (i.k) i.value = skin[i.k] || '#ffd633'; kI.show(); aI.show();
     cols2.hidden = skin.g === 'off'; fAngle.hidden = skin.g !== 'line'; fStrength.hidden = skin.t === 'none';
     const key = [skin.l, skin.d, skin.l2, skin.d2, skin.g, skin.a].join(); if (key !== texKey) { texKey = key; clearTimeout(fill.t); fill.t = setTimeout(() => tex.querySelectorAll('button').forEach(b => { const t = thumb({ ...skin, t: b.dataset.v, k: 100 }); b.firstChild.replaceWith(t); }), 60); }
   }
   const el = h('div', { class: 'bd-ed' }, list, h('h3', null, 'Make your own'), F('Texture', tex), fStrength, F('Colours', cols), F('Fade', fade, cols2), fAngle, F('Highlight', h('div', { class: 'bd-cols' }, hl)));
+  // everything around the squares
+  const more = h('div'); const draw = () => { const L = useLook(), sl = (t, k, a, b, u) => { const o = h('b', null, L[k] + u), i = h('input', { type: 'range', min: a, max: b, value: L[k], oninput: () => { o.textContent = i.value + u; useLook({ [k]: +i.value }); } }); return h('label', { class: 'sp-r' }, h('span', null, t), i, o); }, co = (t, k) => { const i = h('input', { type: 'color', value: L[k], 'aria-label': t, oninput: () => useLook({ [k]: i.value }) }); return h('label', { class: 'bd-col' }, i, h('span', null, t)); };
+    more.replaceChildren(h('h3', null, 'Details'), F('Shape', sl('Piece size', 'men', 70, 110, '%'), sl('Corners', 'r', 0, 30, ''), sl('Frame', 'frame', 0, 16, '')), F('Colours', h('div', { class: 'bd-cols' }, co('Premoves', 'pre'), co('Arrows', 'arrow'), co('Frame', 'frameC'))),
+      F('Where a piece can go', h('div', { class: 'seg seg-sm' }, ...[['dot', 'Dots'], ['ring', 'Rings'], ['fill', 'Squares'], ['off', 'Nothing']].map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(L.dots === v), onclick: () => { useLook({ dots: v }); draw(); } }, t)))),
+      h('label', { class: 'sp-c' }, h('input', { type: 'checkbox', checked: L.shadow, onchange: e => useLook({ shadow: e.target.checked }) }), 'Shadow under the pieces'), h('button', { type: 'button', class: 'button button-empty', onclick: () => { useLook({ ...LOOK }); draw(); } }, 'Back to normal')); }; draw(); el.append(more);
   fill(); return el;
 }

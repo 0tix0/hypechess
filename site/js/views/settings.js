@@ -3,7 +3,8 @@ import { h, prefs, toast, go } from '../util.js';
 import { ME, loadMe, api, logout, changePassword } from '../account.js';
 import { PIECES, fixPiece } from '../themes.js';
 import { boardEditor } from '../boardeditor.js';
-import { play, SOUND_SETS, setSoundSet } from '../sound.js';
+import { play } from '../sound.js';
+import { soundPanel } from '../soundpanel.js';
 import { avatarEl, shrink, flagOf } from './user.js';
 
 const SECTIONS = [['profile', 'Profile'], ['board', 'Board and pieces'], ['sound', 'Sound'], ['password', 'Password'], ['account', 'Account']];
@@ -82,19 +83,7 @@ function board(panel) {
   let pv = null; setTimeout(() => import('../board.js').then(b => { pv = b.makeBoard(preview.firstChild, { fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R', viewOnly: true, coordinates: true }); }), 0);
 }
 
-function sound(panel) {
-  const vol = h('input', { type: 'range', min: 0, max: 100, value: prefs.get('volume', 70) });
-  const val = h('b', null, `${vol.value}%`);
-  vol.oninput = () => { val.textContent = `${vol.value}%`; }; vol.onchange = () => { prefs.set('volume', +vol.value); play('move'); };
-  const test = (t, k) => h('button', { class: 'button button-empty', type: 'button', onclick: () => play(k) }, t);
-  const cur = prefs.get('soundSet', 'wood');
-  const sets = h('div', { class: 'bots' }, ...SOUND_SETS.map(([k, t]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === cur), onclick: async e => {
-    sets.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); await setSoundSet(k); play('move'); } }, t)));
-  panel.replaceChildren(h('div', { class: 'set-form' }, h('h2', null, 'Sound'),
-    h('span', { class: 'set-label' }, 'Sound set'), sets, h('p', { class: 'set-help', style: 'margin:6px 0 18px' }, 'Wood, Felt and Stone are Hypechess\'s own. Piano, Retro, Futuristic and Effects are Lichess\'s free sound sets (by Enigmahack).'),
-    field('Volume', h('div', { class: 'row' }, vol, val), 'Set it to 0 to turn sounds off.'),
-    h('span', { class: 'set-label' }, 'Listen'), h('div', { class: 'row' }, test('Move', 'move'), test('Capture', 'capture'), test('Check', 'check'), test('Castle', 'castle'), test('Promotion', 'promote'), test('Game start', 'start'), test('Win', 'win'), test('Loss', 'loss'), test('Draw', 'draw'), test('Low time', 'low'))));
-}
+const sound = panel => panel.replaceChildren(h('div', { class: 'set-form' }, h('h2', null, 'Sound'), soundPanel()));
 
 function password(panel) {
   const cur = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', required: true });

@@ -36,13 +36,14 @@ const mix = (a, b, t) => { const x = rgb(a), y = rgb(b); return '#' + x.map((v, 
 // letters and numbers take the other square's colour, pushed away until they can be read
 const readable = (on, from) => { const to = lum(on) > .5 ? '#000000' : '#ffffff'; let c = from; for (let t = 0; t < 1 && Math.abs(lum(c) - lum(on)) < .36; t += .1) c = mix(from, to, t); return c; };
 export const plain = s => `conic-gradient(${s.d} 0 25%, ${s.l} 0 50%, ${s.d} 0 75%, ${s.l} 0) 0 0 / 25% 25%`;
+const SOUNDS = { none: 'club', linen: 'felt' }, material = m => { document.documentElement.dataset.mat = m; dispatchEvent(new Event('hc:mat')); }; // what the board sounds like (sound.js)
 let turn = 0;
 export async function useSkin(skin) {
   const D = document.documentElement, st = D.style, s = clean(skin), my = ++turn;
   st.setProperty('--on-light', readable(s.l, s.d)); st.setProperty('--on-dark', readable(s.d, s.l));
   if (s.h) st.setProperty('--last', s.h + '73'); else st.removeProperty('--last');
   if (D.dataset.board !== 'skin') st.setProperty('--board-img', plain(s).split(' 0 0 /')[0]); // plain squares until the picture is ready
-  D.dataset.board = 'skin';
+  D.dataset.board = 'skin'; material(SOUNDS[s.t] || s.t);
   const cv = await paint(document.createElement('canvas'), s); if (my !== turn) return;
   st.setProperty('--board-img', `url(${cv.toDataURL('image/jpeg', .93)})`); st.setProperty('--board-size', 'cover');
 }
@@ -50,5 +51,13 @@ export async function useSkin(skin) {
 export function useBoard(name, own = prefs.get('skin', null)) {
   name = fixBoard(name); const D = document.documentElement, s = name === 'custom' ? own || SKINS.slate : SKINS[name];
   if (s) return useSkin(s);
-  turn++; for (const p of ['--on-light', '--on-dark', '--last', '--board-img', '--board-size']) D.style.removeProperty(p); D.dataset.board = name; return Promise.resolve();
+  turn++; for (const p of ['--on-light', '--on-dark', '--last', '--board-img', '--board-size']) D.style.removeProperty(p); D.dataset.board = name; material(/^wal|^wood/.test(name) ? 'wood' : 'club'); return Promise.resolve();
+}
+
+// how the board behaves around the squares: corners, frame, piece size, hints and colours
+export const LOOK = { r: 4, frame: 0, frameC: '#3a3632', men: 100, dots: 'dot', shadow: false, pre: '#e24a3a', arrow: '#f59a23' };
+export function useLook(p) {
+  const L = { ...LOOK, ...prefs.get('look', {}), ...p }, D = document.documentElement, st = D.style; if (p) prefs.set('look', L);
+  st.setProperty('--hb-r', num(L.r, 0, 30, 4) + 'px'); st.setProperty('--hb-f', num(L.frame, 0, 16, 0) + 'px'); st.setProperty('--men', num(L.men, 70, 110, 100) + '%');
+  for (const [k, v] of [['--hb-fc', 'frameC'], ['--pre', 'pre'], ['--arrow', 'arrow']]) st.setProperty(k, HEX.test(L[v]) ? L[v] : LOOK[v]); D.dataset.dots = L.dots; D.dataset.menshadow = L.shadow ? '1' : ''; return L;
 }

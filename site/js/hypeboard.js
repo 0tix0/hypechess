@@ -9,7 +9,7 @@ const FILES = 'abcdefgh', NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook
 const other = c => (c === 'white' ? 'black' : 'white'), colour = p => (p[0] === 'w' ? 'white' : 'black');
 const X = s => FILES.indexOf(s[0]), Y = s => +s[1] - 1, SQ = (x, y) => FILES[x] + (y + 1), on = (x, y) => x >= 0 && x < 8 && y >= 0 && y < 8;
 const el = (tag, cls, parent) => { const e = document.createElement(tag); e.className = cls; if (parent) parent.append(e); return e; };
-const BRUSH = { green: '#3fa66b', red: '#e0553f', blue: '#3b87d9', paleBlue: '#3b87d980', yellow: '#f0a92e', orange: '#f59a23' };
+const BRUSH = { green: '#3fa66b', red: '#e0553f', blue: '#3b87d9', paleBlue: '#3b87d980', yellow: '#f0a92e', orange: 'var(--arrow, #f59a23)' };
 const EMPTY = new Map();
 
 export function read(fen) { // 'rnbq…' -> Map(square -> 'wK')
@@ -96,15 +96,15 @@ export function Board(root, config = {}) {
     const [x1, y1] = mid(a), [x2, y2] = mid(b), dx = x2 - x1, dy = y2 - y1, hop = Math.abs(dx * dy) === 20000, H = wide * 1.55, W = wide * 1.35, h = wide / 2;
     const pts = (px, py, ux, uy, len) => [[0, h], [len - H, h], [len - H, W], [len, 0], [len - H, -W], [len - H, -h], [0, -h]].map(([l, s]) => `${(px + ux * l - uy * s).toFixed(1)},${(py + uy * l + ux * s).toFixed(1)}`);
     if (hop) { const v = Math.abs(dy) > Math.abs(dx), ux = v ? 0 : Math.sign(dx), uy = v ? Math.sign(dy) : 0, kx = v ? x1 : x2, ky = v ? y2 : y1, n = pts(kx, ky, v ? Math.sign(dx) : 0, v ? 0 : Math.sign(dy), 100), sx = x1 + ux * 34, sy = y1 + uy * 34, l = 200 - 34 + h;
-      const bar = [[0, h], [l, h], [l, -h], [0, -h]].map(([d, s]) => `${(sx + ux * d - uy * s).toFixed(1)} ${(sy + uy * d + ux * s).toFixed(1)}`); return `<path fill="${c}" d="M${bar.join('L')}ZM${n.join('L').replace(/,/g, ' ')}Z" fill-rule="nonzero"/>`; }
-    const len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len; return `<polygon fill="${c}" points="${pts(x1 + ux * 34, y1 + uy * 34, ux, uy, len - 34).join(' ')}"/>`;
+      const bar = [[0, h], [l, h], [l, -h], [0, -h]].map(([d, s]) => `${(sx + ux * d - uy * s).toFixed(1)} ${(sy + uy * d + ux * s).toFixed(1)}`); return `<path style="fill:${c}" d="M${bar.join('L')}ZM${n.join('L').replace(/,/g, ' ')}Z" fill-rule="nonzero"/>`; }
+    const len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len; return `<polygon style="fill:${c}" points="${pts(x1 + ux * 34, y1 + uy * 34, ux, uy, len - 34).join(' ')}"/>`;
   }
   function ink() {
     const L = [...S.drawable.autoShapes || [], ...S.drawable.shapes || [], ...draw && draw.to ? [shape(draw)] : []], key = S.orientation + JSON.stringify(L); if (key === shapeKey) return; shapeKey = key;
     svg.innerHTML = L.map(s => { const c = BRUSH[s.brush] || BRUSH.green;
       if (s.customSvg) return `<svg x="${cx(s.orig) * 100}" y="${cy(s.orig) * 100}" width="100" height="100" viewBox="0 0 100 100" overflow="visible">${s.customSvg.html}</svg>`;
       if (s.dest && s.dest !== s.orig) return `<g opacity=".82">${arrow(s.orig, s.dest, c, s.modifiers && s.modifiers.lineWidth ? s.modifiers.lineWidth * 1.9 : 22)}</g>`;
-      return `<rect x="${cx(s.orig) * 100}" y="${cy(s.orig) * 100}" width="100" height="100" fill="${c}" opacity=".62"/>`; }).join('');
+      return `<rect x="${cx(s.orig) * 100}" y="${cy(s.orig) * 100}" width="100" height="100" style="fill:${c}" opacity=".62"/>`; }).join('');
   }
   function all(quiet) { pieces(quiet); if (S.selected && !shown.has(S.selected)) S.selected = undefined; squares(); ink(); }
 
@@ -124,9 +124,10 @@ export function Board(root, config = {}) {
   }
   function tryMove(a, b, quiet) {
     const t = aim(a, b), to = can(a, t) ? t : b; if (!can(a, to)) return false;
-    if (mine(a)) play(a, to, { premove: false }, quiet); else { queue.push([a, to]); S.selected = undefined; all(quiet); }
+    if (mine(a)) play(a, to, { premove: false }, quiet); else { queue.push([a, to]); S.selected = undefined; all(quiet); say('premove', queue.length); }
     return true;
   }
+  const say = (n, v) => { const f = S.events[n]; if (f) f(v); };
   const clearQueue = () => { if (!queue.length) return false; queue = []; S.selected = undefined; return true; };
 
   // ---------- hands ----------
@@ -143,7 +144,7 @@ export function Board(root, config = {}) {
   const shape = d => ({ orig: d.from, dest: d.to !== d.from ? d.to : undefined, brush: d.brush });
   function down(ev) {
     if (S.viewOnly || ev.isPrimary === false || (drag && ev.button !== 2)) return; const b = root.getBoundingClientRect(), s = under(b, ev.clientX, ev.clientY); if (!s) return;
-    if (ev.button === 2) { ev.preventDefault(); if (drag) { letGo(true); S.selected = undefined; all(); return; } if (clearQueue()) { all(); return; }
+    if (ev.button === 2) { ev.preventDefault(); if (drag) { letGo(true); S.selected = undefined; all(); return; } if (clearQueue()) { all(); say('cancel'); return; }
       if (S.drawable.enabled) { draw = { b, from: s, to: s, brush: ev.shiftKey ? 'green' : ev.altKey ? 'blue' : ev.ctrlKey ? 'red' : 'orange' }; ink(); } return; }
     if (ev.button) return; if (draw) { draw = null; ink(); } ev.preventDefault(); const a = document.activeElement; if (a && a !== document.body && /INPUT|TEXTAREA/.test(a.tagName)) a.blur();
     if (S.drawable.enabled && S.drawable.shapes && S.drawable.shapes.length) S.drawable.shapes = [];
@@ -164,7 +165,7 @@ export function Board(root, config = {}) {
     if (s && s !== d.from && ev.type !== 'pointercancel') {
       d.e.classList.remove('held'); drag = null; hover = ''; root.classList.remove('hold'); d.e.style.transition = 'none';
       if (tryMove(d.from, s, true)) { d.e.style.zIndex = ''; return; }
-      drag = d; if (S.check && mine(d.from)) { const k = marks.querySelector('.check'); if (k) { k.classList.remove('shake'); void k.offsetWidth; k.classList.add('shake'); } }
+      drag = d; if (S.check && mine(d.from)) { say('illegal'); const k = marks.querySelector('.check'); if (k) { k.classList.remove('shake'); void k.offsetWidth; k.classList.add('shake'); } }
     }
     letGo(true); if (s !== d.from) S.selected = undefined; squares();
   }
@@ -187,12 +188,12 @@ export function Board(root, config = {}) {
       if (!S.movable.color || S.movable.free) queue = []; else for (let i = 0, p = new Map(pos); i < queue.length; i++) { const x = p.get(queue[i][0]); if (!x || colour(x) !== S.movable.color) { queue = []; break; } step(p, ...queue[i]); }
       if (turned) { letGo(false); still = true; for (const [s, e] of alive) { e.style.transition = 'none'; e.style.transform = spot(s); } }
       if (turned || 'coordinates' in c || !coords.firstChild) letters();
-      root.classList.toggle('view', S.viewOnly); all(); still = false;
+      root.classList.toggle('view', S.viewOnly); root.dataset.o = S.orientation; if (S.movable.color === 'both') root.dataset.me = ''; else if (S.movable.color) root.dataset.me = S.movable.color[0]; all(); still = false;
     },
     // the opponent has moved: play the first queued move if it is legal now
     playPremove() {
       if (!queue.length) return false; const [a, b] = queue[0], L = S.movable.dests && S.movable.dests.get(a);
-      if (S.turnColor !== S.movable.color || !L || !L.includes(b)) { clearQueue(); all(); return false; }
+      if (S.turnColor !== S.movable.color || !L || !L.includes(b)) { clearQueue(); all(); say('cancel'); return false; }
       queue.shift(); play(a, b, { premove: true }); return true;
     },
     cancelPremove() { if (clearQueue()) all(); },

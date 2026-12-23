@@ -1,4 +1,4 @@
-wood/, felt/, stone/: Hypechess, made by tools/make-sounds.py, AGPL-3.0-or-later.
+wood/ club/ felt/ leather/ paper/ stone/ marble/ glass/ metal/ ice/ tunes/: Hypechess, made by tools/make-sounds.py, AGPL-3.0-or-later.
 piano/, nes/, futuristic/, sfx/: Lichess sound sets by Enigmahack, AGPL-3.0-or-later. https://github.com/lichess-org/lila/tree/master/public/sound
 standard/: Lichess, used with permission, not covered by the AGPL. See standard/PERMISSION.md.
 tools/sounds/ source recordings: Kenney (kenney.nl), CC0.
