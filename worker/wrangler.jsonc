@@ -11,6 +11,8 @@
     "ORIGINS": "https://hypechess.pro,https://www.hypechess.pro,https://hypechess.pages.dev",
     "OWNER_NAME": ""
   },
+  // the puzzle files, so the server can check a solve without fetching its own site
+  "assets": { "directory": "../site/data/pz", "binding": "PZ", "run_worker_first": true },
   "d1_databases": [
     { "binding": "DB", "database_name": "hypechess", "database_id": "6f8ebd24-0e2f-4910-b0f1-ec01b4aa787c" }
   ],

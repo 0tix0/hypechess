@@ -9,22 +9,14 @@ import { requireUser } from './auth.js';
 import { rate } from '../../site/js/shared/glicko2.js';
 
 const START = { r: 1500, rd: 500, vol: 0.09 };
-// ---- the puzzle files, read from the site (kept in memory for a while; the edge cache keeps them a day) ----
-// /data/pz/r<bucket>.json = [[id, fen, moves, rating, themeIdx '3.15', openingIdx], ...], bucket = rating rounded down to 50
+// ---- the puzzle files (kept in memory for a while) ----
+// /c/<bucket>/<n>.json = [[id, fen, moves, rating, themeIdx '3.15', openingIdx], ...]
 const FILES = new Map();
-// The Worker answers on hypechess.pro itself, and asking your own domain for a file can fail, so the Pages address
-// comes first. Only good answers are cached.
+// the files ship with the Worker (assets in wrangler.jsonc): a Worker asking its own site for a file gets a 522 from Cloudflare
 async function readFile(env, path) {
-  let why = '';
-  for (const base of [env.FILES || 'https://hypechess.pages.dev', env.ORIGIN || 'https://hypechess.pro']) {
-    try {
-      const r = await fetch(new URL(path, base), { cf: { cacheTtlByStatus: { '200-299': 86400, '300-599': 0 }, cacheEverything: true } });
-      if (r.ok) return await r.text(); if (r.status === 404) return '';
-      why += ' ' + r.status;
-    } catch (e) { why += ' ' + String(e && e.message || e).slice(0, 90); }
-  }
-  console.error('puzzle file', path, why);
-  throw new HttpError(503, `Puzzles are unavailable right now. Try again in a minute. (${why.trim()})`);
+  const r = await env.PZ.fetch(new Request('https://files' + path));
+  if (r.ok) return r.text(); if (r.status === 404) return '';
+  console.error('puzzle file', path, r.status); throw new HttpError(503, 'Puzzles are unavailable right now. Try again in a minute.');
 }
 function pzFile(env, path) {
   let t = FILES.get(path);
@@ -35,18 +27,12 @@ function pzFile(env, path) {
   }
   return t;
 }
-// the puzzle as the database has it, or null. near = the rating the browser shows, only used to know which file to open.
-async function findPuzzle(env, id, near, at) {
-  if (at) { // its own small file
-    const txt = await pzFile(env, `/data/pz/c/${at}.json`), row = txt && JSON.parse(txt).find(x => x[0] === id); if (!row) return null;
-    const M = JSON.parse(await pzFile(env, '/data/pz/map.json'));
-    return { id, fen: row[1], moves: row[2].split(' '), rating: row[3], themes: String(row[4]).split('.').map(k => M.themes[+k]).filter(Boolean).join(' ') };
-  }
-  const b = Math.floor(near / 50) * 50, txt = await pzFile(env, `/data/pz/r${b}.json`);
-  const i = txt.indexOf('["' + id + '"'); if (i < 0) return null;
-  const row = JSON.parse(txt.slice(i, txt.indexOf(']', i) + 1));
-  const idx = JSON.parse(await pzFile(env, '/data/pz/index.json'));
-  return { id: row[0], fen: row[1], moves: row[2].split(' '), rating: row[3], themes: String(row[4]).split('.').map(k => idx.themes[+k]).filter(Boolean).join(' ') };
+// the puzzle as the database has it, or null. at = '<bucket>/<n>', the file it lives in.
+async function findPuzzle(env, id, at) {
+  if (!at) return null;
+  const txt = await pzFile(env, `/c/${at}.json`), row = txt && JSON.parse(txt).find(x => x[0] === id); if (!row) return null;
+  const M = JSON.parse(await pzFile(env, '/map.json'));
+  return { id, fen: row[1], moves: row[2].split(' '), rating: row[3], themes: String(row[4]).split('.').map(k => M.themes[+k]).filter(Boolean).join(' ') };
 }
 // does this list of the player's moves solve it? The first move in the database is the opponent's; then the
 // player and the opponent take turns. Like Lichess, any move that mates counts as right.
@@ -76,7 +62,7 @@ export async function puzzleResult(req, env) {
   const id = String(b.id || ''), near = Number(b.rating);
   if (!/^[A-Za-z0-9]{5,8}$/.test(id) || !Number.isFinite(near) || near < 300 || near > 3400) return bad('Bad puzzle result.');
   await limit(env, 'pz:' + s.id, 400, 3600); // far more than anyone solves by hand in an hour
-  const at = /^\d{3,4}\/\d{1,3}$/.test(b.at || '') ? b.at : null, pz = await findPuzzle(env, id, near, at); if (!pz) return bad('Unknown puzzle.');
+  const at = /^\d{3,4}\/\d{1,3}$/.test(b.at || '') ? b.at : null, pz = await findPuzzle(env, id, at); if (!pz) return bad('Unknown puzzle.');
   // a solve only counts with the moves that solve it; anything else is a miss
   const pr = pz.rating, win = b.win === true && solves(pz, b.line);
   const seen = await env.DB.prepare('SELECT win FROM puzzle_log WHERE user_id = ? AND pid = ?').bind(s.id, id).first();
