@@ -42,3 +42,18 @@ f=sum(nrm(np.maximum(0,nrm(gf(R.normal(size=B),s,mode='wrap'))-.9)) for s in((.7
 t=np.arange(S)+.5; e=lambda k:np.exp(-(k/5.5)); yy,xx=np.meshgrid(t,t,indexing='ij')
 # glass: one diagonal reflection per square
 d=(xx+yy)/S; gl=np.where(d<.92,1,0); gl=gf(gl.astype(float),1.2)*(16-10*d)+e(yy)*34+e(xx)*18-e(S-yy)*20-e(S-xx)*14-4; save('glass',np.tile(gl,(8,8)),90)
+
+# ice: a frozen lake. Straight fracture lines that branch, white frost along them, small trapped bubbles, one soft shine across
+def ice(n=1000):
+    from PIL import ImageDraw
+    im=Image.new('L',(n*2,n*2),0); d=ImageDraw.Draw(im); q=np.random.default_rng(23)
+    def crack(x,y,a,L,w):
+        for _ in range(int(L/46)):
+            nx,ny=x+np.cos(a)*46,y+np.sin(a)*46; d.line((x,y,nx,ny),fill=int(150+60*w/3),width=max(1,int(w))); x,y=nx,ny; a+=q.normal()*.13
+            if q.random()<.13 and w>1: crack(x,y,a+q.choice([-1,1])*q.uniform(.5,1.1),L*q.uniform(.25,.5),w*.6)
+    for _ in range(26): crack(q.uniform(0,2*n),q.uniform(0,2*n),q.uniform(0,6.3),q.uniform(500,1500),q.uniform(2,4))
+    c=np.asarray(im.resize((n,n),Image.LANCZOS),float)/255; frost=gf(c,5)*np.clip(1+noise((n,n),6)*.7,0,3); b=np.zeros((n,n))
+    yy,xx=np.mgrid[-9:10,-9:10]
+    for _ in range(150): x,y,r=q.integers(12,n-12),q.integers(12,n-12),q.uniform(1.5,6); e=np.hypot(xx,yy); b[y-9:y+10,x-9:x+10]+=np.exp(-((e-r)/1.0)**2)*q.uniform(.4,1)
+    return c*46+frost*60+b*9+fbm((n,n),(80,26),(1,.4))*3.2
+o=cuts(ice(),lambda d:R.integers(0,4)); yy,xx=np.meshgrid(t,t,indexing='ij'); sh=np.exp(-(((xx+yy)/S-.55)/.16)**2)*9; save('ice',seam(o-5+np.tile(sh,(8,8)),9),82)

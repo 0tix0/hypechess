@@ -4,6 +4,7 @@
 const S = (name, t, k, l, d, g = 'off', l2 = l, d2 = d, a = 135) => ({ name, t, k, l, d, g, l2, d2, a });
 export const SKINS = {
   slate: S('Slate', 'stone', 100, '#dfe6ec', '#7092ac'),
+  frost: S('Frost', 'ice', 100, '#e4f3f4', '#5b9fae', 'line', '#d5e6f2', '#4a7fa6', 160),
   moss: S('Moss', 'paper', 70, '#ecebdc', '#6e9470'),
   oak: S('Oak', 'wood', 90, '#ecd3a8', '#a9764a'),
   walnuts: S('Dark walnut', 'wood', 100, '#cfa67c', '#6b4530'),
