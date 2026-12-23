@@ -26,7 +26,7 @@ function step(pos, from, to) {
 }
 // squares a piece could go to later, whatever stands in the way now: lines may open and your own piece may have been taken
 const LINES = { R: [[1, 0], [-1, 0], [0, 1], [0, -1]], B: [[1, 1], [1, -1], [-1, 1], [-1, -1]] }, HOPS = [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]];
-function ahead(pos, from) {
+export function ahead(pos, from) {
   const p = pos.get(from), x = X(from), y = Y(from), out = [], add = (a, b) => on(a, b) && out.push(SQ(a, b)); if (!p) return out;
   const k = p[1], w = p[0] === 'w';
   if (k === 'P') { const d = w ? 1 : -1; add(x, y + d); if (y === (w ? 1 : 6)) add(x, y + 2 * d); add(x - 1, y + d); add(x + 1, y + d); }

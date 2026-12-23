@@ -5,8 +5,8 @@ import { h, link } from '../util.js';
 const CREDITS = [
   ['chess.js', 'move rules', 'BSD-2-Clause', 'https://github.com/jhlywa/chess.js'],
   ['Stockfish 17.1', 'engine (via stockfish.js)', 'GPL-3.0', 'https://stockfishchess.org'],
-  ['Maia-3', 'bots and clones', 'AGPL-3.0', 'https://huggingface.co/UofTCSSLab/Maia3-5M'],
-  ['ONNX Runtime Web', 'runs Maia-3', 'MIT', 'https://github.com/microsoft/onnxruntime'],
+  ['Maia-3', 'bots, and the base of our clone engine', 'AGPL-3.0', 'https://huggingface.co/UofTCSSLab/Maia3-5M'],
+  ['ONNX Runtime Web', 'runs Maia-3 and our clone engine', 'MIT', 'https://github.com/microsoft/onnxruntime'],
   ['Lichess puzzles', 'puzzles', 'CC0-1.0', 'https://database.lichess.org/#puzzles'],
   ['Kenney impact and casino sounds', 'recordings our own move sounds are made from', 'CC0', 'https://kenney.nl'],
   ['Lichess sounds', 'sounds', 'AGPL-3.0-or-later; standard set with permission', 'https://github.com/lichess-org/lila/tree/master/public/sound'],

@@ -1,3 +1,4 @@
+// Paused: still written for the old clone (persona5.js, see git history); move it to persona6.js before using it again.
 // Ready-made clones for the site: node --import ./hook.mjs build.mjs <lichess name> "<shown name>" <title> [k]
 // k < 1 squeezes old games into the one-year window (players who rarely play now).
 import { M, SF, games, J } from './lib.mjs'; import fs from 'fs';

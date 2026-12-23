@@ -39,7 +39,7 @@ export { MIN_GAMES };
 // only the games a build at this speed will read (sent to the build worker instead of every game)
 export function trimForBuild(games, cls) {
   const ok = games.filter(usable).sort((a, b) => a.end - b.end);
-  return ok.filter(g => speedOf(g) === cls).slice(-MAX_GAMES).concat(ok.filter(g => speedOf(g) !== cls).slice(-3000));
+  return ok.filter(g => speedOf(g) === cls).slice(-10000).concat(ok.filter(g => speedOf(g) !== cls).slice(-3000));
 }
 // seeded randomness so the same games always give the same persona
 function rng(s) { return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }

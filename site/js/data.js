@@ -136,7 +136,7 @@ async function ccSyncRun(user, onProgress, months = 0) {
 // Lichess sends a player's games as one stream (about 20 a second, newest first), so we read the newest ones of
 // the last year and keep them here: next time only games played since then are asked for.
 export const SITE_NAME = { cc: 'chess.com', lc: 'Lichess', li: 'imported' };
-const LI_MAX = 1000, YEAR = 365 * 86400e3;
+const LI_MAX = 1500, YEAR = 365 * 86400e3;
 const LI_HOW = { mate: 'checkmated', resign: 'resigned', outoftime: 'timeout', timeout: 'abandoned', stalemate: 'stalemate', draw: 'agreed', insufficientMaterialClaim: 'insufficient' };
 function liRecord(g, me) {
   if (g.variant !== 'standard' || !g.clock || !g.moves || !LI_HOW[g.status]) return null; // correspondence, variants, aborted

@@ -12,15 +12,17 @@ The model runs entirely in your browser, on your own device, in a background thr
 
 ## Clones: playing like one specific person
 
-A clone is a bot built from one player's real games. Hypechess reads their public games and builds a profile of how they play:
+A clone is a bot built from one player's real games on Chess.com or Lichess. It runs on our own engine: Maia-3, trained further by us on real hyperbullet, bullet, blitz and rapid games. Unlike the original, it sees both clocks and the rhythm of the last few moves, because people play differently with five seconds left than with five minutes.
 
-- **Their openings**, position by position: what they actually played and how often.
-- **Their level**, by finding the rating at which the human model best predicts their moves.
-- **Their style**: whether they capture, check, trade, retreat or bring the queen out early more or less than a typical player at their level.
-- **Their mistakes by clock**: how often they go wrong with plenty of time, and how much more often when their clock runs low.
-- **Their speed**: how long they really take per move in the opening, the middlegame and scrambles, including how often they premove.
+From the player's games, Hypechess learns:
 
-The clone then plays in that style and waits as long as that person would. The profile is tested on the player's most recent games, which it never saw while learning, and the result is shown on the clone page.
+- **Their openings**, position by position: what they actually play, with newer games counting most.
+- **Their style**: how their choices differ from other players at their level.
+- **Their mistakes by clock**: how careful they are with plenty of time, and in a scramble.
+- **Their speed**: how long they really take per move at each stage of the game.
+- **Their premoves**: how often they premove. The clone decides on a premove while you are thinking, without knowing your move, so its premoves can go wrong like a person's.
+
+The clone plays every time format. If the player has few games at one speed, it uses their games from the closest speed. Before you play, it is tested on the player's newest games, and the result is shown on the clone page.
 
 ## Training bots that aim at your weaknesses
 

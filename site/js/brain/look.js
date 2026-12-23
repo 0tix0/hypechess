@@ -1,7 +1,7 @@
 // Hypechess — a quick look ahead for clones (AGPL-3.0-or-later)
 // The human-move model knows which moves look natural but never checks what happens next, so on its own it hangs
 // pieces far more often than the real player. This asks Stockfish what each candidate move costs, and the clone then
-// avoids costly moves exactly as much as the real player does (fitted per player, see persona5.js).
+// avoids costly moves exactly as much as the real player does (fitted per player, see persona6.js).
 export const LOOK_NODES = 20000, LOOK_K = 10;
 const win = (kind, v) => kind === 'mate' ? (v > 0 ? 1 : 0) : 1 / (1 + Math.exp(-0.00368208 * Math.max(-2000, Math.min(2000, v))));
 export class Look {

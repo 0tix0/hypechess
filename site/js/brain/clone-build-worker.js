@@ -1,24 +1,14 @@
-// hypechess — builds a clone (persona) off the page (AGPL-3.0-or-later)
-// Running here instead of on the page means: the page never freezes, the build keeps full speed in a
-// background tab (browsers slow down timers on hidden pages, not workers), and switching player or speed
-// stops it instantly (the page simply terminates this worker). Several Maia workers share the model work.
-// The modules are loaded with import() rather than import statements: in a worker, the site's security
-// policy checks import statements against worker-src (this site only), which blocks chess.js from jsdelivr.
-const mods = Promise.all([import('./persona5.js'), import('./maia.js')]);
-
+// Hypechess — builds a clone off the page (AGPL-3.0-or-later)
+// Here the page never freezes, the build keeps full speed in a background tab, and changing player or speed stops it at once (the page ends
+// this worker). Several copies of the engine share the work.
+import { buildPersona, savePersona } from './persona6.js';
+import { HypePool } from './hype.js';
+import { Look } from './look.js';
 onmessage = async e => {
-  const { name, cls, games, workers } = e.data;
-  let pool = null, lastF = -1;
+  const { name, cls, games, workers } = e.data, M = new HypePool(workers), eye = new Look(Math.max(1, Math.min(3, workers))); let last = -1;
   try {
-    const [{ buildPersona5, savePersona5 }, { MaiaPool }] = await mods;
-    pool = new MaiaPool(workers);
-    const P = await buildPersona5(name, games, (text, f) => {
-      if (f - lastF < 0.004 && f < 1) return; lastF = f; // a progress message every ~0.4% is plenty
-      postMessage({ t: 'progress', text, f });
-    }, { cls, M: pool });
-    await savePersona5(P);
-    postMessage({ t: 'done', P });
-  } catch (err) {
-    postMessage({ t: 'error', error: String(err && err.message || err) });
-  } finally { if (pool) pool.terminate(); }
+    const heads = await (await fetch(new URL('../../models/hype-1.json', import.meta.url))).json();
+    const P = await buildPersona(name, games, (text, f) => { if (f - last < .004 && f < 1) return; last = f; postMessage({ t: 'progress', text, f }); }, { cls, M, eye, heads });
+    await savePersona(P); postMessage({ t: 'done', P });
+  } catch (x) { postMessage({ t: 'error', error: String(x && x.message || x) }); } finally { M.terminate(); eye.end(); }
 };

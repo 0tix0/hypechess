@@ -33,15 +33,16 @@
 <p>At the core is Maia-3, a neural network from the University of Toronto that was trained on millions of human games to predict the move a player of a given rating would make in a position. Instead of asking "what is the best move?", it asks "what would a 1500-rated player most likely play here?". That makes its mistakes human mistakes: missed tactics, natural-looking but inaccurate moves, and the habits players at each level really have.</p>
 <p>The model runs entirely in your browser, on your own device, in a background thread so the board stays smooth.</p>
 <h2>Clones: playing like one specific person</h2>
-<p>A clone is a bot built from one player's real games. Hypechess reads their public games and builds a profile of how they play:</p>
+<p>A clone is a bot built from one player's real games on Chess.com or Lichess. It runs on our own engine: Maia-3, trained further by us on real hyperbullet, bullet, blitz and rapid games. Unlike the original, it sees both clocks and the rhythm of the last few moves, because people play differently with five seconds left than with five minutes.</p>
+<p>From the player's games, Hypechess learns:</p>
 <ul>
-<li><strong>Their openings</strong>, position by position: what they actually played and how often.</li>
-<li><strong>Their level</strong>, by finding the rating at which the human model best predicts their moves.</li>
-<li><strong>Their style</strong>: whether they capture, check, trade, retreat or bring the queen out early more or less than a typical player at their level.</li>
-<li><strong>Their mistakes by clock</strong>: how often they go wrong with plenty of time, and how much more often when their clock runs low.</li>
-<li><strong>Their speed</strong>: how long they really take per move in the opening, the middlegame and scrambles, including how often they premove.</li>
+<li><strong>Their openings</strong>, position by position: what they actually play, with newer games counting most.</li>
+<li><strong>Their style</strong>: how their choices differ from other players at their level.</li>
+<li><strong>Their mistakes by clock</strong>: how careful they are with plenty of time, and in a scramble.</li>
+<li><strong>Their speed</strong>: how long they really take per move at each stage of the game.</li>
+<li><strong>Their premoves</strong>: how often they premove. The clone decides on a premove while you are thinking, without knowing your move, so its premoves can go wrong like a person's.</li>
 </ul>
-<p>The clone then plays in that style and waits as long as that person would. The profile is tested on the player's most recent games, which it never saw while learning, and the result is shown on the clone page.</p>
+<p>The clone plays every time format. If the player has few games at one speed, it uses their games from the closest speed. Before you play, it is tested on the player's newest games, and the result is shown on the clone page.</p>
 <h2>Training bots that aim at your weaknesses</h2>
 <p>The regular Hypechess bots are built for improvement rather than realism. They use an engine to list moves that are objectively sound, then choose among them the move most likely to make <strong>you</strong> go wrong, based on a model of your play:</p>
 <ul>
