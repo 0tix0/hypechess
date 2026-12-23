@@ -19,23 +19,23 @@ const none = { color: undefined, dests: new Map() }, per = x => (x * 100).toFixe
 // ---------- the box on the Bullet page ----------
 export async function leakBox(el, cx) {
   await (ME.ready || loadMe()); const id = myId(); if (cx.dead) return;
-  if (!id) return el.replaceChildren(h('h2', null, 'Your leaks'), h('p', { class: 'lk-p' }, 'Add your chess.com or Lichess name on ', h('a', { href: '/blunders' }, 'Blunders'), ' to see what costs you points in 30-second games.'));
-  el.replaceChildren(h('h2', null, 'Your leaks'), h('p', { class: 'lk-p' }, 'Getting your games…'));
-  let M, B, games; try { [M, B, games] = await Promise.all([loadPoints(), loadLeaks(id), loadGames(id)]); } catch (e) { if (!cx.dead) el.replaceChildren(h('h2', null, 'Your leaks'), h('p', { class: 'lk-p' }, e.message)); return; }
-  if (cx.dead) return; const n30 = games.filter(is30).length; if (n30 < 20) return el.replaceChildren(h('h2', null, 'Your leaks'), h('p', { class: 'lk-p' }, `This needs 20 games of 30 seconds. You have ${n30}.`));
+  if (!id) return el.replaceChildren(h('h2', null, 'Your weaknesses'), h('p', { class: 'lk-p' }, 'Add your chess.com or Lichess name on ', h('a', { href: '/blunders' }, 'Blunders'), ' to see what costs you points in 30-second games.'));
+  el.replaceChildren(h('h2', null, 'Your weaknesses'), h('p', { class: 'lk-p' }, 'Getting your games…'));
+  let M, B, games; try { [M, B, games] = await Promise.all([loadPoints(), loadLeaks(id), loadGames(id)]); } catch (e) { if (!cx.dead) el.replaceChildren(h('h2', null, 'Your weaknesses'), h('p', { class: 'lk-p' }, e.message)); return; }
+  if (cx.dead) return; const n30 = games.filter(is30).length; if (n30 < 20) return el.replaceChildren(h('h2', null, 'Your weaknesses'), h('p', { class: 'lk-p' }, `This needs 20 games of 30 seconds. You have ${n30}.`));
   const draw = (i, n) => {
-    if (cx.dead) return; const R = rank(M, B), busy = i != null && i < n, st = h('p', { class: 'lk-p' }, busy ? `Reading your games: ${i} of ${n}` : ''); if (!R.L.length) return el.replaceChildren(h('h2', null, 'Your leaks'), st);
+    if (cx.dead) return; const R = rank(M, B), busy = i != null && i < n, st = h('p', { class: 'lk-p' }, busy ? `Reading your games: ${i} of ${n}` : ''); if (!R.L.length) return el.replaceChildren(h('h2', null, 'Your weaknesses'), st);
     const block = busy && !B.block ? null : planBlock(M, B), E = effect(B), bad = R.L.filter(x => x.cost < -.004).slice(0, 7), mx = Math.max(...bad.map(x => -x.cost), .01);
     if (!busy) saveLeaks(id, B);
-    el.replaceChildren(h('div', { class: 'lk-h' }, h('h2', null, 'Your leaks', info('What a leak is', 'Every move you make changes your chance of winning, through the board and through the clock. A leak is where you lose more than players 300 points above you do in the same spot.', 'Points per 100 games. One win is one point. Estimated from real 30-second games.')), h('span', null, `last ${R.n} games of 30 seconds`)), busy ? st : '',
-      h('div', { class: 'lk-l' }, ...bad.map(x => { const nm = leakName(x.i), on = block && block.on.includes(x.i); return h(x.moments ? 'a' : 'div', { class: 'lk-r' + (on ? ' on' : ''), href: x.moments ? '/bullet/leaks/' + x.i : null }, h('span', { class: 'lk-n' }, h('b', null, nm.what), h('small', null, nm.how)), h('span', { class: 'lk-b' }, h('i', { style: `width:${(100 * -x.cost / mx).toFixed(0)}%` })), h('span', { class: 'lk-c' }, per(x.cost))); })),
-      block ? h('div', { class: 'lk-f' }, h('a', { class: 'button big', href: '/bullet/leaks' }, 'Train the top two'), h('p', { class: 'lk-p' }, block.early ? 'With 100 games read, it also checks whether training worked.' : working(E))) : '');
+    el.replaceChildren(h('div', { class: 'lk-h' }, h('h2', null, 'Your weaknesses', info('What counts as a weakness', 'Every move you make changes your chance of winning, through the board and through the clock. A weakness is where you lose more than players 300 points above you do in the same spot.', 'Points per 100 games. One win is one point. Estimated from real 30-second games.')), h('span', null, `last ${R.n} games of 30 seconds`)), busy ? st : '',
+      h('div', { class: 'lk-l' }, ...bad.map(x => { const nm = leakName(x.i), on = block && block.on.includes(x.i); return h(x.moments ? 'a' : 'div', { class: 'lk-r' + (on ? ' on' : ''), href: x.moments ? '/bullet/weaknesses/' + x.i : null }, h('span', { class: 'lk-n' }, h('b', null, nm.what), h('small', null, nm.how)), h('span', { class: 'lk-b' }, h('i', { style: `width:${(100 * -x.cost / mx).toFixed(0)}%` })), h('span', { class: 'lk-c' }, per(x.cost))); })),
+      block ? h('div', { class: 'lk-f' }, h('a', { class: 'button big', href: '/bullet/weaknesses' }, 'Train the top two'), h('p', { class: 'lk-p' }, block.early ? 'With 100 games read, it also checks whether training worked.' : working(E))) : '');
   };
   draw(0, 1); await readGames(M, id, B, games, { on: draw, stop: () => cx.dead }); draw();
 }
 function working(E) {
   if (!E || !E.on || E.n < 10) return `Training these for ${BLOCK} games, then checking your real games to see if it worked. ${E ? E.n : 0} played.`;
-  const t = `Trained leaks ${per(E.on.was)} → ${per(E.on.now)}, the rest ${per(E.off.was)} → ${per(E.off.now)}, after ${E.n} games.`;
+  const t = `Trained weaknesses ${per(E.on.was)} → ${per(E.on.now)}, the rest ${per(E.off.was)} → ${per(E.off.now)}, after ${E.n} games.`;
   return t + (E.works === true ? ' It is working.' : E.works === false ? ' No gain, so something else comes next.' : ' Too early to say.');
 }
 
@@ -44,7 +44,7 @@ export async function session(root, cx, only) {
   await (ME.ready || loadMe()); const id = myId(); if (cx.dead) return; if (!id) return void (location.href = '/blunders');
   const boardEl = h('div', { class: 'cg-board-el' }), wrap = h('div', { class: 'board-wrap' }, boardEl), cover = h('div', { class: 'bl-cover' }, h('b', null, 'Getting your games…')), bar = () => { const pic = h('span', { class: 'gc-pic' }), nm = h('b'), r = h('small'), c = h('span', { class: 'clock r-clock', role: 'timer' }); return { el: h('div', { class: 'lk-bar' }, pic, h('span', { class: 'gc-n' }, nm, r), c), c, set(n, rt, pid) { nm.textContent = n; r.textContent = rt || ''; pic.replaceChildren(n[0].toUpperCase()); if (pid) picture(pid).then(u => { if (u && nm.textContent === n) pic.replaceChildren(h('img', { src: u, alt: '' })); }); } }; };
   const top = bar(), bot = bar(), title = h('h1', null, ''), line = h('p', { class: 'dl-line' }), say = h('div', { class: 'bl-say', 'aria-live': 'polite' }), cmp = h('div', { class: 'lk-cmp' }), dots = h('div', { class: 'spd-day' });
-  root.replaceChildren(h('div', { class: 'play-grid bl lk' }, h('div', { class: 'board-col' }, top.el, wrap, bot.el), h('div', { class: 'bl-side' }, h('div', { class: 'box lk-side' }, h('a', { href: '/bullet' }, 'Your leaks'), title, line, dots, cmp, say)))); wrap.append(cover);
+  root.replaceChildren(h('div', { class: 'play-grid bl lk' }, h('div', { class: 'board-col' }, top.el, wrap, bot.el), h('div', { class: 'bl-side' }, h('div', { class: 'box lk-side' }, h('a', { href: '/bullet' }, 'Your weaknesses'), title, line, dots, cmp, say)))); wrap.append(cover);
   const cg = makeBoard(boardEl, { drawable: { enabled: false }, movable: { free: false } }), clock = new Clock(bot.c, top.c); cg.set({ fen: START, movable: none });
   let M, B, games; try { [M, B, games] = await Promise.all([loadPoints(), loadLeaks(id), loadGames(id)]); } catch (e) { return cover.replaceChildren(h('b', null, e.message)); } if (cx.dead) return;
   const byId = new Map(games.map(g => [String(g.id), g])); if (!rank(M, B).L.length) { await readGames(M, id, B, games, { want: 40, on: (i, n) => cover.replaceChildren(h('b', null, 'Reading your games'), h('span', null, `${i} of ${n}`)), stop: () => cx.dead }); if (cx.dead) return; }
@@ -95,8 +95,8 @@ export async function session(root, cx, only) {
   }
   function end(empty) {
     if (done.length) markActivity('bullet').catch(() => {}); cover.hidden = false; cg.set({ movable: none }); const k = done.filter(Boolean).length;
-    cover.replaceChildren(h('b', null, empty ? 'Nothing left to replay here today' : `Held ${k} of ${done.length}`), h('span', null, empty ? 'New moments come from your next games.' : 'Go play. Your next real games show if it carried over.'), h('div', { class: 'row' }, empty ? null : h('button', { class: 'button big button-empty', onclick: () => { done.length = 0; deal(); } }, 'More'), h('a', { class: 'button big', href: '/bullet' }, 'Your leaks')));
+    cover.replaceChildren(h('b', null, empty ? 'Nothing left to replay here today' : `Held ${k} of ${done.length}`), h('span', null, empty ? 'New moments come from your next games.' : 'Go play. Your next real games show if it carried over.'), h('div', { class: 'row' }, empty ? null : h('button', { class: 'button big button-empty', onclick: () => { done.length = 0; deal(); } }, 'More'), h('a', { class: 'button big', href: '/bullet' }, 'Your weaknesses')));
   }
-  if (!leaks.length) return end(true); title.textContent = leaks.length > 1 ? 'Top two leaks' : leakName(leaks[0]).what; pips();
+  if (!leaks.length) return end(true); title.textContent = leaks.length > 1 ? 'Top two weaknesses' : leakName(leaks[0]).what; pips();
   cover.replaceChildren(h('b', null, leaks.map(full).join(' and ')), h('span', null, 'Ten moments from your own games. Play eight moves from each and keep the chances you had.'), h('button', { class: 'button big', onclick: deal }, 'Start'));
 }

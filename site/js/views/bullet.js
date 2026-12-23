@@ -20,7 +20,7 @@ const U = m => m.from + m.to + (m.promotion || ''), mv = (c, u) => c.move({ from
 
 export async function render(root, which, arg) {
   cleanup(); const cx = cur = { dead: false, raf: 0, ts: [], key: null };
-  if (which === 'daily') return daily(root, cx); if (which === 'leaks') return session(root, cx, arg); if (which && DRILLS[which]) return drill(root, cx, which); if (which) return go('/bullet', true);
+  if (which === 'daily') return daily(root, cx); if (which === 'weaknesses' || which === 'leaks') return session(root, cx, arg); if (which && DRILLS[which]) return drill(root, cx, which); if (which) return go('/bullet', true);
   const D = await loadRuns(), P = profile(D), day = await kv.get('drillDay', {}); if (cx.dead) return; const set = todaysSet(D), done = day.d === today() ? day.done || [] : [];
   // ---------- the overview: how fast you are, and at what ----------
   const row = ([k, d]) => { const o = D[k], r = o && ratingOf(k, o.best), sp = o && SPOT[k] && slowest(o.tags);
