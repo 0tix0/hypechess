@@ -4,16 +4,15 @@
 import { applyToken, replay } from '../shared/replay.js';
 import { gameSocket, again } from '../gamesock.js';
 import { PREMOVE_S, tcOf } from '../shared/config.js';
-import { h, fx, toast, now, prefs, liveGames, go } from '../util.js';
+import { h, toast, now, prefs, liveGames, go } from '../util.js';
 import { col, needsPromo, pickPromotion } from '../board.js';
 import { Round, confirmBtn, plainBtn, resultText, winnerOf, reasonWord } from '../round.js';
 import { flairSrc } from '../config.js';
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 import { Chess, dests, START } from '../chesslib.js';
-import { Eng, analyseGame } from '../engine.js';
-import { analyse } from '../chesslib.js';
-import { gameAccuracy, oneFix, label } from '../accuracy.js';
-import { openingName, bookCandidates } from '../openingbook.js';
+import { Eng } from '../engine.js';
+import { postGame, ratingLine } from '../postgame.js';
+import { bookCandidates } from '../openingbook.js';
 import { strengthOf, choose } from '../shared/botcore.js';
 import { moveSound, play } from '../sound.js';
 import { endGame } from '../winfx.js';
@@ -155,10 +154,9 @@ export async function render(root, id) {
     const post = ui.post;
     ui.after(h('button', { class: 'button', onclick: () => newRated(G.tc || G.base, G.botR, G.me === 'w' ? 'b' : 'w') }, 'Rematch'),
       h('a', { class: 'button button-empty', href: '/play' }, 'New opponent'),
-      res !== 'abort' && SANS.length > 1 && !freeUsed ? h('a', { class: 'button review-btn', href: '/review/bot/' + encodeURIComponent(id) }, 'Game Review') : null);
-    const r = m.rating;
-    if (r) post.replaceChildren(h('p', { class: 'postgame' }, h('span', { class: 'res' }, `${r.after}${r.provisional ? '?' : ''} `), h('b', { class: r.delta >= 0 ? 'good' : 'bad' }, (r.delta >= 0 ? '+' : '') + r.delta)));
-    if (res !== 'abort') endGame(cg, res, { title: ch.isCheckmate() ? 'Checkmate' : 'You win', loser: res === 'draw' ? null : col(res === 'win' ? botCol() : G.me), delta: r ? r.delta : null, note: r ? 'rating' : '', big: SANS.length > 9 }); loadMe();
+      res !== 'abort' && SANS.length > 1 && !freeUsed ? h('a', { class: 'button button-empty review-btn', href: '/review/bot/' + encodeURIComponent(id) }, 'Game Review') : null);
+    const r = m.rating; if (r) post.replaceChildren(ratingLine(r));
+    if (res !== 'abort') endGame(cg, res, { title: ch.isCheckmate() ? 'Checkmate' : 'You win', loser: res === 'draw' ? null : col(res === 'win' ? botCol() : G.me), delta: r && !(r.provisional && Math.abs(r.delta) > 40) ? r.delta : null, note: r ? 'rating' : '', big: SANS.length > 9 }); loadMe();
     if (res === 'abort') return;
     const hs = huntSummary(hunts, !!persona); if (hs) post.append(h('p', { class: 'muted small' }, hs));
     const st = await markActivity('game'); if (st.milestone) toast(`${st.milestone}-day streak!`, 'ok');
@@ -167,15 +165,7 @@ export async function render(root, id) {
     const hist = ch.history({ verbose: true }); if (hist.length < 6) return;
     const g = { id: 'rated:' + id, site: 'bot', c: G.me, tc: String(G.base), san: hist.map(x => x.san), clk: hist.map(() => null), s: res === 'win' ? 1 : res === 'draw' ? 0.5 : 0, how: m.reason };
     import('../blunders.js').then(m => m.keepGame({ ...g, opp: botName(G.botR), end: Math.floor(Date.now() / 1000) })).catch(() => {});
-    post.append(h('p', { class: 'muted small' }, 'Analysing…'));
-    const e = await analyseGame(g, 30000); if (cx.dead) return;
-    const a = analyse(g, e), acc = gameAccuracy(e.ev, true), fix = oneFix(a), op = await openingName(a.fens);
-    const cnt = {}; for (const x of a.moves) { const [k] = label(x); cnt[k] = (cnt[k] || 0) + 1; }
-    post.lastChild.remove();
-    post.append(h('div', { class: 'acc-row' }, h('span', null, 'Accuracy'), h('b', null, fx(G.me === 'w' ? acc.w : acc.b, 0)), h('span', { class: 'muted small' }, 'Bot ' + fx(G.me === 'w' ? acc.b : acc.w, 0)),
-      h('span', null, 'Blunders · Mistakes'), h('b', null, `${cnt.blunder || 0} · ${cnt.mistake || 0}`), h('span')),
-      op ? h('p', { class: 'muted small' }, `${op.eco} ${op.name}`) : null,
-      fix ? h('p', { class: 'fixbox' }, h('b', null, 'Fix: '), `move ${fix.n}, ${fix.san}`) : h('p', { class: 'good' }, 'No blunders.'));
+    await postGame(ui, g, { dead: () => cx.dead });
   }
   // someone else's game: watch it instead
   fetch('/api/game/' + encodeURIComponent(id)).then(r => r.ok ? r.json() : r.status === 404 ? { none: true } : null).then(j => { if (cx.dead || !j) return;

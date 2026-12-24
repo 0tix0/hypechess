@@ -127,20 +127,20 @@ export class GameRoom extends DurableObject {
     const s = this.s, ply = s.moves.length, last = this.ch.history({ verbose: true }).at(-1); // (empty right after a free move)
     const legal = this.ch.moves({ verbose: true });
     const ms = thinkMs(s.seed, { ply, legal: legal.length, recapture: !!(last && last.captured && legal.some(x => x.to === last.to)), clockMs: s.clk.bot, baseS: s.base, R: s.botR });
-    s.botThink = ms; s.botDue = Date.now() + ms;
+    s.botOut = s.started && ms >= s.clk.bot; // it needs longer than it has: its clock runs out on this move
+    s.botThink = s.botOut ? s.clk.bot : ms; s.botDue = Date.now() + s.botThink;
     // the player's clock starts when the bot's think time is up; if the browser never delivers the bot
     // move, the player's own clock runs out (no stalling by withholding it)
     await this.save();
-    await this.ctx.storage.setAlarm(s.botDue + (s.started ? s.clk.me : FIRST_MOVE_MS) + 50);
-    this.send({ t: 'botTurn', ply, dueIn: ms, clocks: { me: s.clk.me, bot: s.clk.bot } });
+    await this.ctx.storage.setAlarm(s.botOut ? s.botDue + 20 : s.botDue + (s.started ? s.clk.me : FIRST_MOVE_MS) + 50);
+    this.send({ t: 'botTurn', ply, dueIn: s.botThink, clocks: { me: s.clk.me, bot: s.clk.bot } });
   }
   async botMove(m) {
     const s = this.s;
     // only a plain legal move: a '!' token is a founder free move, and the player must not be able to send one in the bot's name
-    if (typeof m.uci !== 'string' || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(m.uci) || m.ply !== s.moves.length || !s.botDue) return;
+    if (typeof m.uci !== 'string' || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(m.uci) || m.ply !== s.moves.length || !s.botDue || s.botOut) return;
     const mv = this.apply(m.uci); if (!mv) return this.send(this.pub());
     s.clk.bot -= s.botThink;
-    if (s.clk.bot <= 0) { s.clk.bot = 0; s.moves.pop(); this.ch = replay(Chess, s.moves).ch; return this.flag('bot'); }
     if (s.inc) s.clk.bot += s.inc * 1000;
     s.clocksLog.push(s.clk.bot);
     s.turnStart = s.started ? s.botDue : Math.max(Date.now(), s.botDue);
@@ -156,6 +156,7 @@ export class GameRoom extends DurableObject {
     const s = this.s, t = Date.now();
     if (!s.started) return this.end('abort', 'No first move');
     if (this.turn() === 'me' && t >= s.turnStart + s.clk.me) { s.clk.me = 0; return this.flag('me'); }
+    if (this.turn() === 'bot' && s.botOut) { if (t >= s.botDue) { s.clk.bot = 0; return this.flag('bot'); } return this.ctx.storage.setAlarm(s.botDue + 20); }
     if (this.turn() === 'bot' && s.botDue && t >= s.botDue + s.clk.me) { s.clk.me = 0; return this.end('loss', 'Disconnected'); }
     await this.ctx.storage.setAlarm(this.turn() === 'me' ? s.turnStart + s.clk.me + 50 : s.botDue + s.clk.me + 50);
   }

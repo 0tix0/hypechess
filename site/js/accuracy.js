@@ -113,10 +113,10 @@ export function practical(g, a, model) {
 }
 // the single most useful thing to fix: the biggest practical loss that was findable (not a premove
 // gamble in a lost position), preferring real blunders
-export function oneFix(a) {
-  if (!a) return null;
+export const oneFix = a => fixes(a, 1)[0] || null;
+export function fixes(a, n = 3) {
+  if (!a) return [];
   const c = a.moves.filter(m => m.loss >= 0.1 && m.best && m.best !== m.uci && m.before > 0.15 && m.n > 3);
-  if (!c.length) return null;
   c.sort((x, y) => (y.lPrac ?? y.loss) + y.loss - ((x.lPrac ?? x.loss) + x.loss));
-  return c[0];
+  return c.slice(0, n).sort((x, y) => x.n - y.n);
 }

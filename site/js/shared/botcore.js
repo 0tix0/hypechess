@@ -29,19 +29,21 @@ export function strengthOf(R, knob = 0) {
   if (knob) { s.T = Math.max(0, s.T * (1 - 0.15 * knob)); s.slip = Math.max(0, s.slip * (1 - 0.2 * knob)); s.nodes = Math.round(s.nodes * (1 + 0.25 * knob)); }
   return s;
 }
-// how long the bot takes on this move (ms). ctx: {ply, legal, recapture, clockMs, baseS, R}
+// How long the bot takes on this move (ms). ctx: {ply, legal, recapture, clockMs, baseS, R}
+// It paces itself like a person at that level: quick opening, slower middlegame, then it hurries as its
+// clock drains. A hand needs time to move a piece, so in a long game its clock can really run out.
 export function thinkMs(seed, ctx) {
-  const r = rng(seed, ctx.ply, 1);
-  const base = ctx.baseS, left = ctx.clockMs / 1000;
-  let mu = base * (ctx.ply < 14 ? 0.007 : 0.016) * (1.15 - ctx.R / 5000);
-  if (ctx.legal <= 2) mu *= 0.3;
-  if (ctx.recapture) mu *= 0.45;
-  if (left < base * 0.3) mu = Math.min(mu, base * 0.01);
-  if (left < base * 0.15) mu = Math.min(mu, base * 0.006, 0.25); // scramble: near-premove speed
+  const r = rng(seed, ctx.ply, 1), base = ctx.baseS, left = ctx.clockMs / 1000, skill = Math.max(0, Math.min(1, (ctx.R - 800) / 1700));
+  const hand = 0.44 - 0.2 * skill, low = left < Math.max(4, Math.min(12, base * 0.2)); // the fastest it can drag a piece; when it is in a hurry
+  if (low && r() < 0.12 + 0.28 * skill) return 100; // a premove
+  let mu = base * (ctx.ply < 14 ? 0.0095 : 0.024) * (1.12 - 0.32 * skill);
+  if (ctx.ply >= 14) mu *= Math.max(0.2, Math.min(1.1, left / (base * 0.5)));
+  if (ctx.legal <= 2) mu *= 0.35; else if (ctx.recapture) mu *= 0.45;
+  if (r() < 0.05 - 0.03 * skill) mu *= 2.4; // now and then it freezes
   // log-normal around mu
-  let u = r(); let v = r(); if (u < 1e-9) u = 1e-9;
-  const z = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-  return Math.round(Math.max(100, Math.min(left * 1000 * 0.3, mu * Math.exp(0.55 * z) * 1000)));
+  const u = Math.max(1e-9, r()), z = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r());
+  const ms = Math.max(hand * (0.75 + 0.5 * r()), mu * Math.exp(0.5 * z)) * 1000;
+  return Math.round(Math.max(100, left > 3 ? Math.min(ms, left * 400) : ms));
 }
 // choose the bot's move. opts: {ply, low, legal: [uci…] (sorted), book: [uci…] (candidates from the book,
 // possibly repeated for weight), lines: [{uci, cp}] (engine lines, best first), strength}

@@ -1,14 +1,13 @@
 // hypechess — Play: quick pairing lobby and bot games (AGPL-3.0-or-later)
 import { TCS } from '../shared/config.js';
-import { h, fx, kv, prefs, rnd, toast, now, go, bus } from '../util.js';
+import { h, kv, prefs, rnd, toast, now, go, bus } from '../util.js';
 import { Live, makeBoard, col } from '../board.js';
 import { Round, confirmBtn, resultText, winnerOf, reasonWord, icon } from '../round.js';
 import { LOBBY, challengeDialog, flairUrl, watchHref } from '../lobbysock.js';
 import { Chess, START, dests } from '../chesslib.js';
-import { analyse } from '../chesslib.js';
-import { Eng, analyseGame } from '../engine.js';
-import { gameAccuracy, practical, clockModel, oneFix, label } from '../accuracy.js';
-import { bookMove, bookCandidates, openingName } from '../openingbook.js';
+import { Eng } from '../engine.js';
+import { postGame } from '../postgame.js';
+import { bookMove, bookCandidates } from '../openingbook.js';
 import { strengthOf } from '../shared/botcore.js';
 import { hunterPick, steerBook, huntSummary } from '../brain/hunter.js';
 import { Maia } from '../brain/maia.js';
@@ -28,7 +27,7 @@ const meName = () => (prefs.get('me', null) || {}).user || 'You';
 // ---------- Play: a board that is ready to go. Move a piece and the game starts ----------
 const LEVELS = [['P', 'New player'], ['N', 'Casual player'], ['B', 'Club player'], ['R', 'Strong player'], ['Q', 'Engine, aims at your weak openings']];
 const TC_WORD = { 15: '15 sec', 30: '30 sec', 60: '1 min', 120: '2 min', 121: '2 | 1', 180: '3 min', 182: '3 | 2', 300: '5 min', 600: '10 min', 910: '15 | 10' };
-const men = p => h('i', { class: 'man', style: `background-image:url(/piece/${document.documentElement.dataset.piece || 'hype'}/${p}.svg)` });
+export const men = p => h('i', { class: 'man', style: `background-image:url(/piece/${document.documentElement.dataset.piece || 'hype'}/${p}.svg)` });
 let home = null;
 function leaveHome() { if (home) removeEventListener('keydown', home); home = null; }
 
@@ -157,10 +156,10 @@ export async function game(root, poolId = '30', botR = '1200', colour) {
     if (res !== 'abort') { const hs = huntSummary(bot.whys, !!persona); if (hs) post.append(h('p', { class: 'muted small' }, hs)); }
     const histV = gm.ch.history();
     ui.after(
-      res !== 'abort' && histV.length > 1 ? h('button', { class: 'button review-btn', onclick: () => import('./review.js').then(m => m.openReview({ white: me === 'w' ? { name: meName() } : { name: botName(R) }, black: me === 'w' ? { name: botName(R) } : { name: meName() },
-        moves: histV, clocks: gm.log.map(l => l.left), tc: P.base, result: res === 'draw' ? '½-½' : (res === 'win') === (me === 'w') ? '1-0' : '0-1', reason: why, orient: me, back: '/play' })) }, 'Game Review') : null,
       h('button', { class: 'button', onclick: () => game2(me === 'w' ? 'b' : 'w') }, 'Rematch'),
-      h('a', { class: 'button button-empty', href: '/play' }, 'New opponent'));
+      h('a', { class: 'button button-empty', href: '/play' }, 'New opponent'),
+      res !== 'abort' && histV.length > 1 ? h('button', { class: 'button button-empty review-btn', onclick: () => import('./review.js').then(m => m.openReview({ white: me === 'w' ? { name: meName() } : { name: botName(R) }, black: me === 'w' ? { name: botName(R) } : { name: meName() },
+        moves: histV, clocks: gm.log.map(l => l.left), tc: P.base, result: res === 'draw' ? '½-½' : (res === 'win') === (me === 'w') ? '1-0' : '0-1', reason: why, orient: me, back: '/play' })) }, 'Game Review') : null);
     if (res === 'abort') return;
     const hist = gm.ch.history({ verbose: true });
     const g = { id: 'bot:' + start, site: 'bot', c: me, tc: String(P.base), san: hist.map(m => m.san), clk: hist.map((m, i) => gm.log[i] ? +gm.log[i].left.toFixed(2) : null),
@@ -169,36 +168,11 @@ export async function game(root, poolId = '30', botR = '1200', colour) {
     if (st.milestone) toast(`${st.milestone}-day streak!`, 'ok');
     const rec = { t: start, pool: P.id, botR: R, res, moves: hist.length, c: me };
     const list = await kv.get('botgames', []); list.push(rec); await kv.set('botgames', list.slice(-500));
-    post.replaceChildren(h('p', { class: 'muted small' }, 'Analysing…'));
-    if (hist.length < 6) { post.replaceChildren(); return; }
-    // quick engine pass: Accuracy, clock-adjusted accuracy and the one move to fix
-    const e = await analyseGame(g, 30000);
-    if (gm !== live) return;
-    const a = analyse(g, e);
-    const acc = gameAccuracy(e.ev, true);
-    const model = clockModel(S.games && S.games.length ? S.games : []);
-    const prac = practical(g, a, model);
-    rec.acc = me === 'w' ? acc.w : acc.b; rec.accClock = prac; await kv.set('botgames', (await kv.get('botgames', [])).map(x => x.t === rec.t ? rec : x));
-    const fix = oneFix(a);
-    const op = await openingName(a.fens);
-    const counts = {}; for (const m of a.moves) { const [k] = label(m); counts[k] = (counts[k] || 0) + 1; }
-    post.replaceChildren(
-      h('div', { class: 'acc-row' },
-        h('span', null, 'Accuracy'), h('b', null, fx(rec.acc, 0)), h('span', { class: 'muted small' }, `Bot ${fx(me === 'w' ? acc.b : acc.w, 0)}`),
-        h('span', null, 'Blunders · Mistakes'), h('b', null, `${counts.blunder || 0} · ${counts.mistake || 0}`), h('span')),
-      op ? h('p', { class: 'muted small' }, `${op.eco} ${op.name}`) : null,
-      fix ? fixBox(fix, cg, me) : h('p', { class: 'good' }, 'No blunders. Clean game.'));
+    if (hist.length < 6) return;
+    import('../blunders.js').then(m => m.keepGame(g)).catch(() => {});
+    const mine = live, out = await postGame(ui, g, { dead: () => mine !== live }); if (!out) return;
+    rec.acc = out.acc; await kv.set('botgames', (await kv.get('botgames', [])).map(x => x.t === rec.t ? rec : x));
   }
   function game2(c) { go(`/play/game/${P.id}/${R}/${c}`); }
 }
 
-function fixBox(m, cg, me) {
-  const ch = new Chess(m.fen); let bestSan = m.best;
-  try { bestSan = ch.move({ from: m.best.slice(0, 2), to: m.best.slice(2, 4), promotion: m.best[4] || 'q' }).san; } catch (e) {}
-  const show = () => cg.set({ fen: m.fen, lastMove: undefined, orientation: me === 'w' ? 'white' : 'black', drawable: { autoShapes: [
-    { orig: m.uci.slice(0, 2), dest: m.uci.slice(2, 4), brush: 'red' }, { orig: m.best.slice(0, 2), dest: m.best.slice(2, 4), brush: 'green' }] } });
-  return h('div', { class: 'fixbox' },
-    h('p', null, h('b', null, 'Fix: '), `move ${m.n}, ${m.san} → ${bestSan}`, m.myClk != null ? h('span', { class: 'muted' }, ` (${fx(m.myClk, 1)}s left)`) : null),
-    h('div', { class: 'row' },
-      h('button', { class: 'button small', onclick: show }, 'Show')));
-}

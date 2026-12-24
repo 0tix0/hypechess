@@ -461,12 +461,6 @@ button.me-chip { background: none; border: 0; cursor: pointer; font: inherit; co
 .mm-item { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 4px; color: var(--clear) !important; text-decoration: none !important; text-align: left; background: none; border: 0; font: inherit; cursor: pointer; }
 .mm-item:hover { background: var(--box2); } .mm-item b { font-weight: 500; } .mm-item span { font-size: 12px; color: var(--dim); }
 .mm-out { border-top: 1px solid var(--line); margin-top: 4px; border-radius: 0 0 4px 4px; } .mm-out b { color: var(--bad); }
-/* clone: speeds + gliding progress */
-.clone-speeds { margin: 8px 0 2px; }
-.clone-speeds button small { color: var(--font-dim, #999); font-size: 12px; }
-.clone-speeds button:disabled { opacity: .4; cursor: not-allowed; }
-.clone-bar i { transition: width .45s cubic-bezier(.2,.8,.2,1); }
-.clone-msg { min-height: 1.4em; font-variant-numeric: tabular-nums; }
 
 /* ---------- game screen (round.js): Lichess round layout ---------- */
 .round { --bsz: calc(min(780px, 100vh - 48px, (100vw - var(--rail)) - 620px) * var(--board-scale)); display: grid; gap: 0 16px; align-items: stretch;
