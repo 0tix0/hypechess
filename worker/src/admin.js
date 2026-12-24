@@ -28,13 +28,14 @@ export async function overview(req, env) {
     db.prepare(`SELECT COUNT(*) AS n FROM reports WHERE status = 'open'`).first(),
     db.prepare(`SELECT day, COUNT(*) AS n FROM activity WHERE day >= ? GROUP BY day ORDER BY day`).bind(new Date(Date.now() - 13 * DAY).toISOString().slice(0, 10)).all(),
   ]);
-  const [inGame, lastHour] = await Promise.all([
+  const [inGame, lastHour, parts] = await Promise.all([
     db.prepare('SELECT COUNT(*) AS n FROM live_games WHERE started_at > ?').bind(now() - 30 * 60e3).first(),
     db.prepare('SELECT COUNT(*) AS n FROM users WHERE last_seen > ?').bind(now() - 3600e3).first(),
+    db.prepare('SELECT part, SUM(n) AS n, SUM(CASE WHEN day >= ? THEN n ELSE 0 END) AS w FROM used WHERE day >= ? GROUP BY part ORDER BY w DESC').bind(new Date(Date.now() - 6 * DAY).toISOString().slice(0, 10), new Date(Date.now() - 29 * DAY).toISOString().slice(0, 10)).all(),
   ]);
   // rough free-plan usage: ~4 database writes and ~5 Durable Object requests per game, ~25 API calls per active player
   const est = { d1Writes: games.n * 4 + active.n * 5, d1WritesLimit: 100000, doRequests: games.n * 5, doLimit: 100000, workerRequests: games.n * 3 + active.n * 25, workerLimit: 100000 };
-  return json({ inGame: inGame.n, lastHour: lastHour.n, users: users.n, newUsers: newUsers.n, gamesToday: games.n, ratedToday: rated.n, activeToday: active.n, openReports: open.n, activity: week.results, usage: est });
+  return json({ inGame: inGame.n, lastHour: lastHour.n, users: users.n, newUsers: newUsers.n, gamesToday: games.n, ratedToday: rated.n, activeToday: active.n, openReports: open.n, activity: week.results, parts: parts.results, usage: est });
 }
 export async function reports(req, env, url) {
   await requireMod(req, env);
