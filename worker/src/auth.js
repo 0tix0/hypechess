@@ -80,7 +80,7 @@ async function dropOldGuests(env) {
   if (!old.length) return; const q = old.map(() => '?').join(',');
   await env.DB.batch([...['sessions', 'auth_events', ...OWNED].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id IN (${q})`).bind(...old)), env.DB.prepare(`DELETE FROM users WHERE id IN (${q})`).bind(...old)]);
 }
-const OWNED = ['avatars', 'games', 'live_games', 'ratings', 'activity', 'puzzle_ratings', 'puzzle_log', 'puzzle_best', 'reset_tokens'];
+const OWNED = ['avatars', 'games', 'live_games', 'ratings', 'activity', 'puzzle_ratings', 'puzzle_log', 'puzzle_best', 'reset_tokens', 'saves', 'recovery'];
 
 // ---- password accounts ----
 export async function salt(req, env, url) {
@@ -229,7 +229,7 @@ export async function exportData(req, env) {
   const u = await env.DB.prepare('SELECT name, email, chesscom, role, flair, created_at FROM users WHERE id = ?').bind(s.id).first();
   const r = await env.DB.prepare('SELECT * FROM ratings WHERE user_id = ?').bind(s.id).all();
   const g = await env.DB.prepare('SELECT id, pool, tc, colour, bot_r, moves, clocks, result, reason, rated, r_before, r_after, created_at FROM games WHERE user_id = ? ORDER BY created_at').bind(s.id).all();
-  return json({ user: u, ratings: r.results, games: g.results }, 200, { 'content-disposition': 'attachment; filename="hypechess-export.json"' });
+  return json({ user: u, ratings: r.results, games: g.results, training: (await env.DB.prepare('SELECT k, v, at FROM saves WHERE user_id = ?').bind(s.id).all()).results }, 200, { 'content-disposition': 'attachment; filename="hypechess-export.json"' });
 }
 export async function deleteAccount(req, env) {
   const s = await requireUser(req, env); const b = await body(req);
@@ -300,6 +300,32 @@ export async function reset(req, env) {
     env.DB.prepare('INSERT INTO auth_events (user_id, kind, ip, at) VALUES (?, ?, ?, ?)').bind(row.user_id, 'reset_done', ipPrefix(req), now()),
   ]);
   return json({ ok: true }, 200, { 'set-cookie': await startSession(req, env, row.user_id) });
+}
+// ---- recovery code: the way back into an account without an email ----
+// Shown once, kept only as a hash. Asking for a new one replaces it, and using it uses it up.
+const ABC = '23456789abcdefghjkmnpqrstuvwxyz', plain = c => String(c || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+export async function newRecovery(req, env) {
+  const s = await requireUser(req, env); if (s.guest) return bad('Create an account first.', 403);
+  await limit(env, 'recnew:' + s.id, 6, 3600); const had = await env.DB.prepare('SELECT at FROM recovery WHERE user_id = ?').bind(s.id).first();
+  // replacing a code (or making one long after signing up) needs the password: an open browser is not enough to take the account
+  const u = await env.DB.prepare('SELECT pw, created_at FROM users WHERE id = ?').bind(s.id).first(), b = await body(req);
+  if (u.pw && (had || now() - u.created_at > 15 * 60e3) && !(await checkPassword(String(b.old || ''), u.pw, (await keys(env)).pepper))) return bad('That password is wrong.', 401);
+  const code = [...crypto.getRandomValues(new Uint8Array(400))].filter(x => x < 248).slice(0, 20).map(x => ABC[x % 31]).join('');
+  await env.DB.prepare('INSERT INTO recovery (user_id, hash, at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET hash = excluded.hash, at = excluded.at').bind(s.id, await sha256('rec:' + s.id + ':' + code), now()).run();
+  return json({ code: code.match(/.{5}/g).join('-') });
+}
+export async function recover(req, env) {
+  await ipBanned(req, env); await limit(env, 'recip:' + ipPrefix(req), 8, 3600);
+  const b = await body(req), n = String(b.name || '').trim().toLowerCase().slice(0, 40), code = plain(b.code); await limit(env, 'recname:' + n, 12, 3600);
+  if (!/^[0-9a-f]{64}$/.test(b.hash || '') || !/^[A-Za-z0-9_-]{16,32}$/.test(b.salt || '')) return bad('Bad password data.');
+  const u = await env.DB.prepare('SELECT u.id, u.closed, u.banned_until, u.ban_reason, r.hash FROM users u LEFT JOIN recovery r ON r.user_id = u.id WHERE u.name_lc = ?').bind(n).first();
+  if (!u || u.closed || !u.hash || code.length !== 20 || !safeEqual(u.hash, await sha256('rec:' + u.id + ':' + code))) return bad('That name and code do not belong together.', 401);
+  if (isBanned(u)) return bad(banText(u), 403);
+  const pw = await hashPassword(b.hash, (await keys(env)).pepper);
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET pw = ?, salt_c = ? WHERE id = ?').bind(pw, b.salt, u.id), env.DB.prepare('DELETE FROM recovery WHERE user_id = ?').bind(u.id), env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
+    env.DB.prepare('INSERT INTO auth_events (user_id, kind, ip, at) VALUES (?, ?, ?, ?)').bind(u.id, 'recovered', ipPrefix(req), now()) ]);
+  return json({ ok: true }, 200, { 'set-cookie': await startSession(req, env, u.id) });
 }
 // players can add or change their email from Profile (needed for resets)
 export async function setEmail(req, env) {

@@ -1,5 +1,6 @@
 import { startBar } from './running.js';
 import { startFeel, swap } from './feel.js';
+import { startSaves, used } from './saves.js';
 import { flairSrc } from './config.js';
 // hypechess — app shell and router (AGPL-3.0-or-later)
 // Sections: Play (home) · Train · Clone · Analysis, plus profiles, About and Settings.
@@ -36,34 +37,24 @@ const ROUTES = {
   'friend': ['play', v('friend')],
   'puzzles/themes': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'themes'))],
   'play/rated': ['play', v('rated')],
-  'play/replay': ['play', () => load('convert').then(m => root => m.render(root, 'replay'))],
-  'train/daily': ['train', v('daily')],
-  'train/recap': ['train', () => load('drills').then(m => root => m.render(root, 'recap')), true],
-  'train/won': ['train', () => load('convert').then(m => root => m.render(root, 'won')), true],
-  'train/mates': ['train', () => load('convert').then(m => root => m.render(root, 'mates')), true],
-  'train/speedrun': ['train', () => load('openings').then(m => root => m.render(root, 'drill')), true],
   'analysis': ['analysis', v('home'), true],
   'analysis/review': ['analysis', () => load('review').then(m => (root, id) => m.render(root, 'cc', id)), true],
   'analysis/import': ['analysis', v('review', 'importPage')],
   'review': ['analysis', v('review')],
-  'analysis/insights': ['analysis', v('dash'), true],
-  'analysis/openings': ['analysis', () => load('openings').then(m => root => m.render(root, 'tree')), true],
-  'players': [null, v('players')],
   'profile': [null, () => Promise.resolve(() => go(ME.user ? '/member/' + encodeURIComponent(ME.user.name) : '/login', true))],
   'settings': [null, v('settings')],
   'game': [null, v('gameview')],
-  'playbook': [null, v('playbook')],
   'about': [null, v('about')],
   'login': [null, v('login')],
   'signup': [null, () => load('login').then(m => root => m.render(root, 'up'))],
   'member': [null, v('user')],
-  'forgot': [null, v('reset', 'forgot')],
-  'reset': [null, v('reset')],
+  'recover': [null, v('login', 'recoverPage')],
   'admin': [null, v('admin')],
 };
 // old links keep working
-const LEGACY = { 'train/fix': 'blunders', fix: 'blunders',  '@': 'member', members: 'member', dash: 'analysis/insights', games: 'analysis', 'analysis/games': 'analysis', review: 'analysis/review', 'drills/fix': 'train/fix', 'drills/recap': 'train/recap', drills: 'train/fix',
-  'convert/won': 'train/won', 'convert/mates': 'train/mates', convert: 'train/won', 'openings/tree': 'analysis/openings', 'openings/drill': 'train/speedrun', openings: 'analysis/openings', start: 'analysis', 'play/clone': 'clone' };
+const LEGACY = { 'train/fix': 'blunders', fix: 'blunders', '@': 'member', members: 'member', games: 'analysis', dash: 'analysis', 'analysis/games': 'analysis', 'analysis/insights': 'analysis', 'analysis/openings': 'analysis', openings: 'analysis', start: 'analysis', review: 'analysis/review',
+  drills: 'train', daily: 'train', bots: 'play', convert: 'train', playbook: 'train', players: 'play', 'play/replay': 'play', 'play/clone': 'clone', forgot: 'recover', reset: 'recover',
+  'train/daily': 'train', 'train/recap': 'train', 'train/won': 'train', 'train/mates': 'train', 'train/speedrun': 'train' };
 const NAV = [['play', 'Play', 'play'], ['train', 'Train', 'train'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis']];
 const UNDER = { blunders: 'train', bullet: 'train', puzzles: 'train' }; // pages that belong to a menu item
 
@@ -90,7 +81,7 @@ function header() {
     const close = () => { menu.hidden = true; chip.setAttribute('aria-expanded', 'false'); };
     menu.addEventListener('click', e => { if (e.target.closest('a')) close(); });
     closeMenu = close;
-    const chip = h('button', { class: 'me-chip', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => { menu.hidden = !menu.hidden; chip.setAttribute('aria-expanded', String(!menu.hidden)); } }, u.avatar ? h('img', { class: 'avatar sm', src: `/api/avatar/${encodeURIComponent(u.name)}?v=${u.avatar}`, alt: '' }) : h('span', { class: 'avatar sm letter' }, u.name[0].toUpperCase()), u.flair ? h('img', { class: 'flair', src: flairSrc(u.flair), alt: '' }) : '', u.name, r && F.ratings ? h('span', { class: 'rt' }, ratingText(r)) : '', h('span', { class: 'caret' }, '▾'));
+    const chip = h('button', { class: 'me-chip', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => { menu.hidden = !menu.hidden; chip.setAttribute('aria-expanded', String(!menu.hidden)); } }, u.avatar ? h('img', { class: 'avatar sm', src: `/api/avatar/${encodeURIComponent(u.name)}?v=${u.avatar}`, alt: '' }) : h('span', { class: 'avatar sm letter' }, u.name[0].toUpperCase()), u.flair ? h('img', { class: 'flair', src: flairSrc(u.flair), alt: '' }) : '', h('span', { class: 'mc-n' }, u.name), r && F.ratings ? h('span', { class: 'rt' }, ratingText(r)) : '', h('span', { class: 'caret' }, '▾'));
     acct.replaceChildren(chip, menu);
   };
   bus.on('me', () => { drawAcct();
@@ -114,7 +105,7 @@ async function openPlayer(main, name) {
     try { await loadUser({ sync: true, onProgress: t => { const m = $('#bootmsg'); if (m) m.textContent = t; } }); }
     catch (e) { if (my !== seq) return; pageEnd(my); main.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Could not load ' + name), h('p', null, e.message), h('a', { class: 'button', href: '/analysis' }, 'Try another name'))); return; }
   }
-  if (my === seq) go('/analysis', true); // unless they went somewhere else meanwhile
+  playerKey = S.site + ':' + S.user.toLowerCase(); if (my === seq) go('/analysis', true); // unless they went somewhere else meanwhile
 }
 
 const TITLES = { train: 'Train', blunders: 'Fix your blunders', 'bullet/finish': 'Finish it', friend: 'Play a friend', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', bullet: 'Bullet trainer', analysis: 'Analysis', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'Licences', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
@@ -156,7 +147,7 @@ export async function route() {
   }
   if (isHidden(key)) { go('/', true); return; } // paused features (see features.js)
   await (ME.ready || loadMe()); if (my !== seq) return;
-  const top = key.split('/')[0];
+  const top = key.split('/')[0]; { const u = { '': 'play', play: 'play', bullet: 'drill', train: args[0] === 'today' ? 'today' : 'train' }[top] || top; if (['play', 'train', 'today', 'drill', 'blunders', 'puzzles', 'clone', 'analysis', 'review'].includes(u)) used(u); }
   // each public page names its own address for search engines (index.html ships with the home page's)
   { const c = document.querySelector('link[rel="canonical"]'); if (c) c.href = 'https://hypechess.pro/' + path; }
   document.title = (TITLES[key] || TITLES[top] ? (TITLES[key] || TITLES[top]) + ' · Hypechess' : 'Hypechess');
@@ -210,7 +201,9 @@ async function boot() {
   bus.on('rerender', () => { if (/^\/analysis(\/(games|insights|openings))?\/?$/.test(location.pathname)) route(); });
   Eng.init();
   initTexts();
-  loadMe(); startFeel(); startBar(); startLobby();
+  loadMe(); startFeel(); startBar(); startLobby(); startSaves();
+  // training arrived from another device: pages that show it are drawn again
+  bus.on('saves', () => { if (/^\/(train|blunders|play)?\/?$/.test(location.pathname)) route(); });
   if (S.user) player();
   route(); // Play renders at once; Analysis and Train wait for the player's games
 }

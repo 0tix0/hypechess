@@ -1,0 +1,60 @@
+// Hypechess — your training goes where your account goes (AGPL-3.0-or-later)
+// Everything is kept in this browser first and works without a connection. With an account, the parts that took you effort
+// (name, streak, today's squares, drills, blunder boxes, weaknesses) are also kept online and merged between devices:
+// nothing you did on one device is lost because of another.
+import { kv, prefs, bus, liveGames } from './util.js';
+import { ME, api } from './account.js';
+import { DRILLS } from './drills.js';
+import { boxes } from './leaks.js';
+import { S, setUser } from './data.js';
+
+const ours = k => /^(me|streak|day|drills|(blunders2|weak2):[a-z0-9:_-]{1,40})$/.test(k), on = () => ME.user && !ME.user.guest;
+const read = async k => (k === 'me' ? prefs.get('me', null) : kv.get(k, null)), write = async (k, v) => { if (k === 'me') { prefs.set('me', v); if (v && v.user && !S.user) setUser(v.site, v.user); return; } quiet.add(k); try { await kv.set(k, v); } finally { quiet.delete(k); } if (k.startsWith('weak2:') && boxes[k.slice(6)]) Object.assign(await boxes[k.slice(6)], v); };
+const quiet = new Set(), dirty = new Set(); let timer = 0, busy = null, last = 0;
+
+// ---------- one part, two devices ----------
+const by = (a, b, f) => ((f(a) ?? 0) >= (f(b) ?? 0) ? a : b);
+const MERGE = {
+  me: (a, b) => (a && a.user ? a : b),
+  day: (a, b) => (a.d === b.d ? by(a, b, x => x.done) : by(a, b, x => Date.parse(x.d))),
+  streak: (a, b) => { const x = a.lastDay === b.lastDay ? by(a, b, s => s.current) : (a.lastDay || '') > (b.lastDay || '') ? a : b, days = [...new Set([...(a.days || []), ...(b.days || [])])].sort().slice(-61); return { ...x, best: Math.max(a.best || 0, b.best || 0), days }; },
+  drills: (a, b) => { const out = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const x = a[k], y = b[k]; if (!x || !y) { out[k] = x || y; continue; } const low = DRILLS[k] && DRILLS[k].low, runs = [...new Map([...y.runs, ...x.runs].map(r => [r.at || JSON.stringify(r), r])).values()].sort((p, q) => (p.at || 0) - (q.at || 0)).slice(-30), B = [x.best, y.best].filter(v => v != null); out[k] = { ...by(x, y, o => (o.runs.at(-1) || {}).at), best: B.length ? (low ? Math.min(...B) : Math.max(...B)) : null, runs }; } return out; },
+  blunders2: (a, b) => { const C = new Map(); for (const c of [...(b.cards || []), ...(a.cards || [])]) { const o = C.get(c.id); C.set(c.id, o ? by(c, o, x => (x.n || 0) * 1e14 + (x.due || 0)) : c); } const cards = [...C.values()].sort((x, y) => y.end - x.end).slice(0, 600), keep = new Set(cards.map(c => c.gid)), games = {}; for (const [k, g] of Object.entries({ ...b.games, ...a.games })) if (keep.has(k)) games[k] = g; return { ...b, ...a, cards, games, done: { ...b.done, ...a.done } }; },
+  weak2: (a, b) => ({ ...b, ...a, g: { ...b.g, ...a.g }, seen: { ...b.seen, ...a.seen }, block: a.block || b.block, past: (a.past || []).length >= (b.past || []).length ? a.past : b.past }),
+};
+const merge = (k, a, b) => (a == null ? b : b == null ? a : MERGE[k.split(':')[0]](a, b));
+
+// ---------- packed small: a few hundred positions are some 50 kB ----------
+const through = async (bytes, T) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(T)).arrayBuffer());
+async function pack(v) { const t = new TextEncoder().encode(JSON.stringify(v)); if (!window.CompressionStream) return 'j' + JSON.stringify(v); const z = await through(t, new CompressionStream('gzip')); let s = ''; for (let i = 0; i < z.length; i += 8192) s += String.fromCharCode(...z.subarray(i, i + 8192)); return 'g' + btoa(s); }
+async function unpack(s) { if (s[0] === 'j') return JSON.parse(s.slice(1)); const b = atob(s.slice(1)), z = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) z[i] = b.charCodeAt(i); return JSON.parse(new TextDecoder().decode(await through(z, new DecompressionStream('gzip')))); }
+
+const at = () => prefs.get('savedAt', {}), setAt = (k, t) => prefs.set('savedAt', { ...at(), [k]: t });
+async function take(k, row) { // a copy from the account: merge it in. true: ours changed
+  const theirs = await unpack(row.v), mine = await read(k), both = merge(k, mine, theirs), s = JSON.stringify(both); setAt(k, row.at); if (s !== JSON.stringify(theirs)) dirty.add(k); if (s === JSON.stringify(mine)) return false; await write(k, both); return true;
+}
+export function sync() { return busy ||= (async () => {
+  if (!on()) return; const who = ME.user.name.toLowerCase(), was = prefs.get('savedFor', null); let changed = false;
+  // this browser holds somebody else's training (they signed out here): theirs is safe in their account, so it makes room
+  if (was && was !== who) { for (const k of await kv.keys()) if (ours(k)) await kv.del(k); for (const k in boxes) delete boxes[k]; prefs.set('me', null); prefs.set('savedAt', {}); prefs.set('syncedTo', 0); changed = true; }
+  if (was !== who) { prefs.set('savedFor', who); prefs.set('savedAt', {}); prefs.set('syncedTo', 0); }
+  const { rows } = await api('/save?since=' + prefs.get('syncedTo', 0)); last = Date.now();
+  for (const r of rows) if (ours(r.k)) { try { changed = await take(r.k, r) || changed; } catch (e) { console.error('save', r.k, e); } prefs.set('syncedTo', Math.max(prefs.get('syncedTo', 0), r.at)); }
+  for (const k of ['me', ...await kv.keys()]) if (ours(k) && !at()[k] && await read(k)) dirty.add(k); // never sent yet
+  if (changed) bus.emit('saves');
+})().catch(e => { if (e.status !== 401) console.warn('sync', e.message); }).finally(() => { busy = null; if (dirty.size) soon(1500); }); }
+async function send(k, tries = 0) {
+  const v = await read(k); if (v == null) return; try { const r = await api('/save', { k, v: await pack(v), base: at()[k] || 0 }); setAt(k, r.at); }
+  catch (e) { if (e.status === 409 && e.data && tries < 3) { await take(k, e.data); dirty.delete(k); return send(k, tries + 1); } if (e.status && e.status < 500 && e.status !== 429) return; dirty.add(k); throw e; }
+}
+export async function flush() { clearTimeout(timer); timer = 0; if (busy) await busy; if (!on() || prefs.get('savedFor', null) !== ME.user.name.toLowerCase()) return; for (const k of [...dirty]) { dirty.delete(k); await send(k); } }
+const soon = (ms = 5000) => { if (timer || !on()) return; timer = setTimeout(() => { timer = 0; if (liveGames.n > 0) return soon(8000); flush().catch(() => soon(30000)); }, ms); }; // never while a game is being played
+
+export function startSaves() {
+  bus.on('kv', k => { if (ours(k) && !quiet.has(k)) { dirty.add(k); soon(); } });
+  bus.on('me', () => { if (on()) sync(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (dirty.size) flush().catch(() => {}); } else if (Date.now() - last > 3e5) sync(); });
+  if (on()) sync();
+}
+// which parts of the site get used, counted once a day per browser; no name, no id
+export function used(part) { const d = new Date().toISOString().slice(0, 10), u = prefs.get('used', {}); if (u.d !== d) { u.d = d; u.p = []; } if (u.p.includes(part)) return; u.p.push(part); prefs.set('used', u); fetch('/api/used', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ p: [part] }), keepalive: true }).catch(() => {}); }

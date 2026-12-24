@@ -52,13 +52,9 @@ export async function setEmail(email, password) {
   const { salt } = await api('/auth/salt?name=' + encodeURIComponent(ME.user.name));
   return api('/account/email', { email, old: password ? await clientHash(password, salt) : '' });
 }
-export async function logout(all = false) { await api(all ? '/auth/logout-all' : '/auth/logout', {}); ME.user = null; await loadMe(); }
+export async function recoveryCode(password) { let old = ''; if (password) { const { salt } = await api('/auth/salt?name=' + encodeURIComponent(ME.user.name)); old = await clientHash(password, salt); } return (await api('/account/recovery', { old })).code; }
+export async function recover(name, code, password) { const s2 = newSalt(); await api('/auth/recover', { name, code, salt: s2, hash: await clientHash(password, s2) }); return loadMe(); }
+export async function logout(all = false) { await import('./saves.js').then(m => m.flush()).catch(() => {}); await api(all ? '/auth/logout-all' : '/auth/logout', {}); ME.user = null; await loadMe(); }
 export const POOL = { 15: 'hyper', 30: 'hyper', 60: 'bullet', 120: 'bullet', 180: 'blitz', 182: 'blitz', 300: 'blitz' };
 export const POOL_NAME = { hyper: 'Hyperbullet', bullet: 'Bullet', blitz: 'Blitz' };
 export function ratingText(r) { if (!r) return '1500?'; return Math.round(r.r) + (r.rd > 110 ? '?' : ''); }
-export async function forgotPassword(who) { return api('/auth/forgot', { who }); }
-export async function resetPassword(token, password) {
-  const s2 = newSalt();
-  await api('/auth/reset', { token, salt: s2, hash: await clientHash(password, s2) });
-  return loadMe();
-}

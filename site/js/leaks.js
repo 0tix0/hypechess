@@ -9,7 +9,7 @@ export const leakName = i => (i < 5 ? KINDS[i] : 'Too slow: ' + SLOW[i - 5]); //
 export const NODES = 6000, BLOCK = 150;                                                        // games per training block
 export const is30 = g => /^30(\+0)?$/.test(String(g.tc)) && g.clk && g.san && g.san.length >= 12;
 const key = id => 'weak2:' + id.toLowerCase();
-const boxes = {}; export const loadLeaks = id => (boxes[id.toLowerCase()] ||= kv.get(key(id), {}).then(b => ({ g: {}, block: null, past: [], pace: 1, seen: {}, ...b }))); // one copy per player, shared by every page
+export const boxes = {}; export const loadLeaks = id => (boxes[id.toLowerCase()] ||= kv.get(key(id), {}).then(b => ({ g: {}, block: null, past: [], pace: 1, seen: {}, ...b }))); // one copy per player, shared by every page
 export const saveLeaks = (id, B) => kv.set(key(id), B);
 export const score = r => (r.top ? (r.top.mate != null ? (r.top.mate > 0 ? 3000 : -3000) : r.top.cp) : null);
 

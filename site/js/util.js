@@ -74,6 +74,7 @@ export const kv = {
   async set(k, v) {
     try { const db = await open(); await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
     catch (e) { mem.set(k, v); }
+    bus.emit('kv', k);
   },
   async del(k) { try { const db = await open(); await new Promise(res => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = res; }); } catch (e) { mem.delete(k); } },
   async keys(prefix = '') {

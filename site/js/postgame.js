@@ -35,6 +35,7 @@ function fixPanel(ui, g, F) {
   const cg = ui.cg, rank = Rank(F.length, { cls: 'pg-k' }), say = h('p', { class: 'pg-s', 'aria-live': 'polite' }), btn = h('button', { class: 'button', onclick: () => start() }, F.length === 1 ? 'Fix the move that cost you' : `Fix ${F.length} moves`), el = h('div', { class: 'pg-f' }, rank, say, btn);
   let i = 0, tries = 0, t = 0; const none = { color: undefined, dests: new Map() }, say2 = (b, s, c = '') => { say.className = 'pg-s ' + c; say.replaceChildren(h('b', null, b), s ? ' ' + s : ''); };
   function start() {
+    import('./saves.js').then(m => m.used('fix'));
     clearTimeout(t); btn.hidden = true; tries = 0; const m = F[i], ch = new Chess(m.fen);
     ui.view((m.n - 1) * 2 + (g.c === 'b' ? 1 : 0)); say2(`Move ${m.n}.`, `You played ${m.san}. What was better?`); look(m, ch);
     ui.boardEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });

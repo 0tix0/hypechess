@@ -1,10 +1,11 @@
 // Hypechess — Analysis: your last games one click from a review, and what is costing you points (AGPL-3.0-or-later)
 // Everything on the first screen comes straight from the results and the clocks, so it is there at once: no engine, no waiting.
 import { h, s, fint, toast, prefs, bus, sleep, tick, liveGames, go } from '../util.js';
-import { S, view, loadUser, saveLocal, importPgn, mergeGames, setUser, setTc, playerId, isLi, nameOf, baseOf, SITE_NAME } from '../data.js';
+import { S, view, loadUser, saveLocal, importPgn, mergeGames, setUser, setTc, baseOf } from '../data.js';
 import { analyse, TAG } from '../chesslib.js';
 import { analyseGame, Pool } from '../engine.js';
 import { clockText } from '../board.js';
+import { whoBox, lookup, face } from '../who.js';
 
 const TCN = b => { b = +b; return b < 60 ? b + ' sec' : b % 60 ? (b / 60).toFixed(1) + ' min' : b / 60 + ' min'; };
 const V = { p: 1, n: 3, b: 3, r: 5, q: 9 };
@@ -24,10 +25,11 @@ export async function render(root) {
   const ALL = view(), G = ALL.slice(-300), base = +S.tc || null;
 
   // ---------- who, and which time control ----------
-  const inp = h('input', { class: 'input', value: S.user, 'aria-label': 'Username', autocomplete: 'off', spellcheck: 'false', onfocus: e => e.target.select() });
-  const site = h('select', { class: 'select', 'aria-label': 'Site' }, h('option', { value: 'cc' }, 'chess.com'), h('option', { value: 'lc' }, 'Lichess')); site.value = S.site === 'lc' ? 'lc' : 'cc';
   const sync = h('button', { class: 'button button-empty', type: 'button', onclick: async () => { sync.disabled = true; sync.textContent = 'Updating…'; try { await loadUser({ sync: true, onProgress: t => { sync.textContent = t; } }); } catch (e) { toast(e.message, 'bad'); } bus.emit('rerender'); } }, 'Get new games');
-  const form = h('form', { class: 'an-who', onsubmit: e => { e.preventDefault(); const id = playerId(inp.value, site.value); if (id) go('/u/' + encodeURIComponent(id)); } }, inp, site, sync, h('a', { class: 'button button-empty', href: '/analysis/import' }, 'Paste a PGN'));
+  const uid = (S.site === 'lc' ? 'li:' : '') + S.user, pic = h('span'), other = h('div', { class: 'an-other', hidden: true }), more = h('div', { class: 'an-more2' }), top = h('div', { class: 'an-top' });
+  const swapWho = () => { other.hidden = !other.hidden; if (!other.hidden) other.replaceChildren(whoBox({ focus: true, placeholder: 'Whose games?', pick: id => go('/u/' + encodeURIComponent(id)) })); };
+  const drawWho = p => pic.replaceChildren(face(p || { name: S.user }, 'lg')); drawWho(null); lookup(uid).then(p => { if (p && pic.isConnected) drawWho(p); }).catch(() => {});
+  const form = h('div', { class: 'an-who' }, top, other, more); more.append(sync, h('a', { class: 'button button-empty', href: '/analysis/import' }, 'Paste a PGN')); top.append(pic, h('b', { class: 'an-nm' }, S.user), h('button', { class: 'linkish', type: 'button', onclick: swapWho }, 'Someone else'));
   const seg = h('div', { class: 'chips' }, ...tcs.map(b => h('button', { class: 'chip', 'aria-pressed': String(S.tc === b), onclick: () => { prefs.set('tcSet', true); shown = 20; setTc(b); render(root); } }, TCN(b), h('i', null, fint(counts.get(b))))), h('button', { class: 'chip', 'aria-pressed': String(S.tc === 'all'), onclick: () => { prefs.set('tcSet', true); shown = 20; setTc('all'); render(root); } }, 'All', h('i', null, fint(S.games.length))));
   if (!ALL.length) return root.replaceChildren(h('div', { class: 'an' }, h('div', { class: 'an-head' }, form, seg), h('div', { class: 'box empty' }, h('p', null, 'No games here yet.'))));
 
@@ -70,9 +72,11 @@ export async function render(root) {
   function rows() { const f = KIND[filt.kind], t = filt.q.trim().toLowerCase(), M = ALL.filter(g => f(g) && (!t || g.opp.toLowerCase().includes(t))).reverse();
     list.replaceChildren(...M.slice(0, shown).map(row), M.length ? '' : h('p', { class: 'muted an-none' }, 'No games match.'), M.length > shown ? h('button', { class: 'an-more', onclick: () => { shown += 40; rows(); } }, `Show more of ${fint(M.length)}`) : ''); }
   rows();
-  const sum = h('p', { class: 'an-sum' }, h('b', null, S.user), rNow ? ` ${rNow}` : '', h('span', null, ` ${pc(W.length + G.filter(g => g.s === 0.5).length / 2, G.length)}% score in the last ${G.length}`), today.length ? h('span', null, ` · today ${today.length} game${today.length > 1 ? 's' : ''}`, dT ? h('em', { class: dT > 0 ? 'good' : 'bad' }, ` ${dT > 0 ? '+' : ''}${dT}`) : '') : '');
+  const score = pc(W.length + G.filter(g => g.s === 0.5).length / 2, G.length), num = (v, t, cls = '') => h('span', { class: 'an-n' }, h('b', { class: 'n ' + cls }, v), t);
+  top.replaceChildren(pic, h('div', { class: 'an-id' }, h('b', { class: 'an-nm' }, S.user), h('button', { class: 'linkish', type: 'button', onclick: swapWho }, 'Someone else')),
+    h('div', { class: 'an-ns' }, rNow ? num(String(rNow), S.tc === 'all' ? 'rating' : TCN(S.tc)) : null, num(score + '%', `score, last ${G.length}`), today.length ? num((dT > 0 ? '+' : dT < 0 ? '−' : '') + Math.abs(dT ?? 0), `today, ${today.length} game${today.length > 1 ? 's' : ''}`, dT > 0 ? 'good' : dT < 0 ? 'bad' : '') : null), rated.length > 9 ? spark(rated.map(g => g.r)) : '');
   root.replaceChildren(h('div', { class: 'an' }, h('div', { class: 'an-head' }, form, seg), h('div', { class: 'an-grid' },
-    h('section', { class: 'box an-games' }, h('div', { class: 'an-gh' }, h('div', null, sum, rated.length > 9 ? spark(rated.map(g => g.r)) : ''), h('div', { class: 'an-f' }, kind, q)), list),
+    h('section', { class: 'box an-games' }, h('div', { class: 'an-gh' }, h('h2', null, 'Games'), h('div', { class: 'an-f' }, kind, q)), list),
     h('div', { class: 'an-side2' }, workBox, mistakes, raceBox, endBox))));
   drawMistakes();
 

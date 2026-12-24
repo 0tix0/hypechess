@@ -101,6 +101,10 @@ function password(panel) {
     try { await changePassword(cur.value, nw.value); cur.value = nw.value = nw2.value = ''; toast('Password changed', 'ok'); }
     catch (err) { msg.textContent = err.message; } finally { btn.disabled = false; }
   } }, h('h2', null, 'Password'), field('Current password', cur), field('New password', nw, 'At least 8 characters.'), field('Repeat new password', nw2), msg, h('div', { class: 'set-actions' }, btn)));
+  const old = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', required: true }), rec = h('div', { class: 'set-rec' });
+  rec.append(h('form', { onsubmit: async e => { e.preventDefault(); try { const [{ recoveryCode }, { showCode }] = await Promise.all([import('../account.js'), import('./login.js')]); showCode(rec, await recoveryCode(old.value)); } catch (x) { toast(x.message, 'bad'); } } },
+    h('h2', null, 'Recovery code'), h('p', { class: 'muted' }, 'Forgot your password? This code lets you set a new one. Making a new code cancels the old one.'), field('Your password', old), h('div', { class: 'set-actions' }, h('button', { class: 'button', type: 'submit' }, 'Get a new code'))));
+  panel.append(rec);
 }
 
 function account(panel) {

@@ -58,7 +58,8 @@ export async function render(root, which) {
   const pz = h('section', { class: 'tr-pz' }, h('a', { class: 'tr-big tile', href: '/puzzles' }, mini('8/8/8/8/8/8/8/8 w - - 0 1', 'w'), h('div', { class: 'tr-t' }, h('h2', null, 'Puzzles'), h('p', null, ' '))));
   import('./puzzles.js').then(m => m.peekPuzzle()).then(p => { if (!p || cx.dead) return pz.remove(); pz.replaceChildren(h('a', { class: 'tr-big tile', href: '/puzzles' }, mini(p.fen, p.side, p.last), h('div', { class: 'tr-t' }, h('h2', null, 'Puzzles'), h('p', null, `${p.side === 'w' ? 'White' : 'Black'} to move. Picked for your level.`), h('div', { class: 'tr-pr' }, h('b', { class: 'n' }, p.mine), h('span', null, 'your puzzle rating')), h('span', { class: 'button' }, 'Solve it')))); }).catch(() => pz.remove());
 
-  root.replaceChildren(h('div', { class: 'train' }, head, h('div', { class: 'tr-two' }, fix, pz), leaks, speed, real));
+  const keep = ME.user && ME.user.guest && (day.done || Object.values(B.cards).some(c => c.n)) ? h('p', { class: 'tr-keep' }, 'This is only saved in this browser. ', h('a', { href: '/signup?next=/train' }, 'Create an account'), ' and it follows you everywhere.') : '';
+  root.replaceChildren(h('div', { class: 'train' }, head, keep, h('div', { class: 'tr-two' }, fix, pz), leaks, speed, real));
   if (!id) return;
   try {
     const games = await loadGames(id); if (cx.dead) return; const F = fromGames(games, B, groupOf);
@@ -84,7 +85,7 @@ async function today(root, cx) {
   const end = async () => {
     if (used && used.cleanup) used.cleanup(); const st = await getStreak(); if (cx.dead) return; const r = Rank(SQUARES, { done: SQUARES, cls: 'xl' });
     await swap(() => root.replaceChildren(h('div', { class: 'tr-end' }, h('h1', null, 'That’s today done'), r, h('p', null, st.current > 1 ? h('span', null, h('b', { class: 'n' }, st.current), ' days in a row') : 'Come back tomorrow to start a run.'), h('div', { class: 'row' }, h('a', { class: 'button big', href: '/' }, 'Play a game'), h('a', { class: 'button big button-empty', href: '/train' }, 'More training')))));
-    play('win'); r.wave();
+    play('win'); r.wave(); import('../saves.js').then(m => m.used('daydone'));
   };
   step();
 }

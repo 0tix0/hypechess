@@ -209,7 +209,7 @@ export async function render(root, preset) {
       if (vid !== liveView || !P) { if (castId) { openCast(castId); endCast(); } return; }
       if (castId) openCast(castId);
     }
-    const began = Date.now(), me = mePick, T = T0, inc = inc0, tcNow = tc;
+    import('../saves.js').then(m => m.used('clone-game')); const began = Date.now(), me = mePick, T = T0, inc = inc0, tcNow = tc;
     const pool = POOL[T];
     const myR = ME.user && ME.user.ratings && pool && ME.user.ratings[pool] ? ME.user.ratings[pool].r : P.rating;
     const B = bot = new ClonePlayer6(P, { base: T0, borrowed: P.cls !== speedOfTc(tc) }); let ended = false;

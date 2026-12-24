@@ -7,6 +7,7 @@ import { ensureSchema } from './schema.js';
 import * as A from './auth.js';
 import * as M from './admin.js';
 import * as PR from './profile.js';
+import * as SV from './saves.js';
 import { getConfig, saveConfig } from './config.js';
 import { TCS, publicView } from '../../site/js/shared/config.js';
 import { G2 } from '../../site/js/shared/glicko2.js';
@@ -39,6 +40,10 @@ export default {
       if (p === '/api/auth/password' && m === 'POST') return await A.changePassword(req, env);
       if (p === '/api/auth/forgot' && m === 'POST') return await A.forgot(req, env);
       if (p === '/api/auth/reset' && m === 'POST') return await A.reset(req, env);
+      if (p === '/api/auth/recover' && m === 'POST') return await A.recover(req, env);
+      if (p === '/api/account/recovery' && m === 'POST') return await A.newRecovery(req, env);
+      if (p === '/api/save') return m === 'POST' ? await SV.put(req, env) : await SV.list(req, env, url);
+      if (p === '/api/used' && m === 'POST') return await SV.used(req, env);
       if (p === '/api/account/email' && m === 'POST') return await A.setEmail(req, env);
       if (p === '/api/auth/lichess') return await A.lichessStart(req, env);
       if (p === '/api/auth/lichess/callback') return await A.lichessCallback(req, env, url);
