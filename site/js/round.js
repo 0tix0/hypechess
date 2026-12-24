@@ -106,7 +106,7 @@ export function Round(root, opts = {}) {
       for (const j of rows[i]) { const m = j == null ? null : ui.list[j]; out.push(m ? h('span', { class: 'r-m' + (j + 1 === ui.at ? ' cur' : ''), onclick: () => ui.view(j + 1) }, m.san) : h('span', { class: 'r-m empty' })); }
     }
     movesEl.replaceChildren(...out);
-    const cur = movesEl.querySelector('.cur'); if (ui.at === ui.list.length) movesEl.scrollTop = movesEl.scrollHeight; else if (cur) cur.scrollIntoView({ block: 'nearest' });
+    const cur = movesEl.querySelector('.cur'); if (ui.at === ui.list.length) { movesEl.scrollTop = movesEl.scrollHeight; movesEl.scrollLeft = movesEl.scrollWidth; } else if (cur) cur.scrollIntoView({ block: 'nearest' });
   }
   const onKey = e => {
     if (!grid.isConnected) return removeEventListener('keydown', onKey);

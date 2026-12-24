@@ -31,7 +31,7 @@ export const SPOT = { hang: t => `spotting free ${PC[t]}`, retake: t => `taking 
 // the slowest spot in this drill if it is clearly slower than the rest: { tag, ms, rest }
 export function slowest(tags, min = 4) {
   const L = Object.entries(tags || {}).filter(x => x[1][0] >= min); if (L.length < 2) return null; const [t, [n, ms]] = L.sort((a, b) => b[1][1] / b[1][0] - a[1][1] / a[1][0])[0], o = L.slice(1), rest = o.reduce((a, x) => a + x[1][1], 0) / o.reduce((a, x) => a + x[1][0], 0);
-  return ms / n > rest * 1.12 ? { tag: t, ms: ms / n, rest } : null;
+  return ms / n > rest * 1.12 && ms / n - rest > 80 ? { tag: t, ms: ms / n, rest } : null;
 }
 export async function saveRun(k, run, tags = {}, missed = null) { const D = await loadRuns(), o = D[k] || { best: null, runs: [] }, rec = o.best == null || (DRILLS[k].low ? run.v < o.best : run.v > o.best); if (rec) o.best = run.v; o.runs = [...o.runs, run].slice(-30);
   o.tags ||= {}; for (const t in o.tags) o.tags[t] = o.tags[t].map(x => x * 0.85); for (const [t, [n, ms]] of Object.entries(tags)) { const c = o.tags[t] || [0, 0]; o.tags[t] = [c[0] + n, c[1] + ms]; } // older runs fade out

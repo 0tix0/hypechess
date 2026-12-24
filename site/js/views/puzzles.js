@@ -2,7 +2,7 @@
 // Rated puzzles, one after another, and a themes page. Puzzles come from the Lichess puzzle database (CC0), cut into
 // small files (tools/build-puzzles.py): /data/pz/c/<rating>/<n>.json = [[id, fen, moves, rating, themeIdx '3.15', openingIdx], ...],
 // so one puzzle needs one ~7 KB file, and the next one is fetched while you think.
-import { h, prefs, toast, sleep, rnd } from '../util.js';
+import { h, prefs, toast, sleep, tick, rnd } from '../util.js';
 import { api, ME, loadMe } from '../account.js';
 import { makeBoard, col, flipBtn } from '../board.js';
 import { Chess, dests } from '../chesslib.js';
@@ -60,7 +60,7 @@ async function weakSpots(I) {
     const { pairs, analysedCount } = await import('../ctx.js');
     if (analysedCount() >= 10) {
       const n = {};
-      for (const [, a] of await pairs()) for (const m of a.moves) if (m.loss >= 0.2) for (const t of m.tags || []) for (const th of TAG_THEMES[t] || []) n[th] = (n[th] || 0) + 1;
+      let k = 0; for (const [, a] of await pairs()) { if (++k % 8 === 0) await tick(); for (const m of a.moves) if (m.loss >= 0.2) for (const t of m.tags || []) for (const th of TAG_THEMES[t] || []) n[th] = (n[th] || 0) + 1; }
       out.themes = Object.entries(n).sort((x, y) => y[1] - x[1]).slice(0, 4).map(x => x[0]).filter(t => I.themes.includes(t));
     }
   } catch (e) { /* no analysis yet */ }
@@ -181,7 +181,8 @@ function frame(root, side) {
 }
 
 async function rated(root, I, st, set = null) {
-  const me = st.rating, spots = await weakSpots(I);
+  const me = st.rating, spots = { themes: [], openings: [] }; // your weak spots are worked out while you solve; the first puzzle never waits for them
+  const spotting = weakSpots(I).then(v => { Object.assign(spots, v); if (picked.isConnected) drawPicked(); }).catch(() => {}); await Promise.race([spotting, sleep(60)]);
   const qTheme = new URLSearchParams(location.search).get('theme');
   let offset = prefs.get('pzLevel', 0), focus = qTheme && I.themes.includes(qTheme) ? qTheme : prefs.get('pzFocus', 'you'), cur = null, failed = false, autoNext = !set && prefs.get('pzAuto', true);
   const session = []; let run = 0;

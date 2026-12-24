@@ -38,7 +38,7 @@ function fixPanel(ui, g, F) {
     import('./saves.js').then(m => m.used('fix'));
     clearTimeout(t); btn.hidden = true; tries = 0; const m = F[i], ch = new Chess(m.fen);
     ui.view((m.n - 1) * 2 + (g.c === 'b' ? 1 : 0)); say2(`Move ${m.n}.`, `You played ${m.san}. What was better?`); look(m, ch);
-    ui.boardEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    ui.root.classList.add('fixing'); if (innerWidth < 761) scrollTo({ top: 0, behavior: 'smooth' });
   }
   const look = (m, ch) => cg.set({ fen: m.fen, turnColor: col(g.c), check: ch.inCheck() ? col(g.c) : false, lastMove: undefined, movable: { free: false, color: col(g.c), dests: dests(ch), events: { after: (o, d) => tryMove(m, o, d) } }, drawable: { autoShapes: tries > 1 ? [{ orig: m.best.slice(0, 2), dest: m.best.slice(2, 4), brush: 'green' }] : [] } });
   async function tryMove(m, o, d) {
@@ -47,7 +47,7 @@ function fixPanel(ui, g, F) {
     if (!ok && o + d !== m.uci.slice(0, 4)) { const e = await Eng.go(ch.fen(), { nodes: 60000 }), w = e.top ? 1 - win(e.top) : .5; ok = m.before - w <= .07; }
     if (!el.isConnected) return;
     if (ok) {
-      ring(cg, x.to); i++; await rank.fill(); say2(`${x.san}.`, i < F.length ? '' : 'All fixed. They are in your blunders for tomorrow.', 'good');
+      ring(cg, x.to); i++; await rank.fill(); say2(`${x.san}.`, i < F.length ? '' : 'All fixed. They are in your blunders for tomorrow.', 'good'); if (i >= F.length) setTimeout(() => ui.root.classList.remove('fixing'), 1400);
       if (i < F.length) t = setTimeout(() => el.isConnected && start(), 650); return;
     }
     play('error'); jolt(ui.boardEl); ring(cg, x.to, 'bad'); rank.miss(); tries++; say2(o + d === m.uci.slice(0, 4) ? 'That is what you played.' : `Not ${x.san}.`, tries > 1 ? 'Play the arrow.' : 'Look again.', 'bad'); t = setTimeout(() => el.isConnected && look(m, new Chess(m.fen)), 620);

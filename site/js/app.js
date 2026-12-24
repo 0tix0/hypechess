@@ -204,7 +204,8 @@ async function boot() {
   loadMe(); startFeel(); startBar(); startLobby(); startSaves();
   // training arrived from another device: pages that show it are drawn again
   bus.on('saves', () => { if (/^\/(train|blunders|play)?\/?$/.test(location.pathname)) route(); });
-  if (S.user) player();
+  // thousands of games take a moment to read: pages that don't show them come first
+  if (S.user) { if (/^\/(analysis|review|u)\b/.test(location.pathname)) player(); else setTimeout(() => (window.requestIdleCallback || (f => f()))(player, { timeout: 4000 }), 2500); }
   route(); // Play renders at once; Analysis and Train wait for the player's games
 }
 boot();

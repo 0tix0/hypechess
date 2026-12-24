@@ -70,7 +70,7 @@ export async function render(root) {
 
   const you = h('aside', { class: 'r-side hm-you' });
   root.replaceChildren(h('div', { class: 'round home' }, you, h('div', { class: 'r-board' }, h('div', { class: 'board-wrap' }, boardEl), hint),
-    h('section', { class: 'panel hm-go' }, h('h1', null, 'Play'), h('div', { class: 'pn' }, tcs), h('div', { class: 'pn' }, foes, note), h('div', { class: 'pn' }, sides), h('div', { class: 'pn dock' }, goBtn), h('div', { class: 'pn' }, people))));
+    h('section', { class: 'panel hm-go' }, h('h1', null, 'Play'), h('div', { class: 'pn' }, tcs), h('div', { class: 'pn pn-f' }, foes, note), h('div', { class: 'pn pn-s' }, sides), h('div', { class: 'pn dock' }, goBtn), h('div', { class: 'pn' }, people))));
   ready(); import('../you.js').then(m => m.youCard(you)).catch(e => console.error(e));
   // the keyboard works too: Enter plays, 1 to 5 picks the level
   home = e => { if (!goBtn.isConnected) return leaveHome(); if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (e.target.closest && e.target.closest('input, select, textarea, button, a, .modal-veil'))) return; if (e.key === 'Enter') { e.preventDefault(); goBtn.click(); } else if (foes.children[+e.key - 1]) foes.children[+e.key - 1].click(); };

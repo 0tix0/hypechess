@@ -182,7 +182,7 @@ export async function render(root, preset) {
       if (!isLi(name) && counts[src].n < 1000) { tell('Older games', 'there are few from this year'); try { games = await syncPlayer(name, (t, f, n) => { if (now(my)) tell(fint(n), 'games so far'); }, { months: 48 }); } catch (e) { /* this year's are enough */ } if (!now(my)) return; }
       if (shown >= 64) resetBar(); setBar(.3);
       const j = buildJob(name, src, trimForBuild(games, src));
-      const sub = x => { if (!now(my)) return; setBar(.3 + .69 * x.f); const pc = Math.round(100 * x.f) + '%'; if (x.early && !P) { P = x.early; go.disabled = false; line.textContent = opens(P); newName(); } tell(pc, P ? 'It keeps learning while you play.' : 'learning how they play'); };
+      const sub = x => { if (!now(my)) return; setBar(.3 + .69 * x.f); const pc = Math.round(100 * x.f) + '%'; if (x.early && !P) { P = x.early; kv.set('cloneEarly', P); /* so a game against it survives a refresh */ go.disabled = false; line.textContent = opens(P); newName(); } tell(pc, P ? 'It keeps learning while you play.' : 'learning how they play'); };
       const off = () => j.subs.delete(sub);
       j.subs.add(sub); sub(j); detach = off;
       let p; try { p = await j.p; } finally { off(); if (detach === off) detach = null; }
@@ -247,7 +247,7 @@ export async function render(root, preset) {
   const kept = keptClone();
   if (kept && kept.gone) { dropClone(); toast('Your clone game ran out of time while you were away.', 'bad'); }
   else if (kept && (!preset || playerId(preset).toLowerCase() === kept.name.toLowerCase())) {
-    const [p, meta] = await Promise.all([loadPersona(kept.name, kept.cls), kv.get('clonemeta:' + kept.name.toLowerCase(), null)]); if (vid !== liveView) return;
+    const [p0, meta, soon] = await Promise.all([loadPersona(kept.name, kept.cls), kv.get('clonemeta:' + kept.name.toLowerCase(), null), kv.get('cloneEarly', null)]), p = p0 || (soon && soon.name.toLowerCase() === kept.name.toLowerCase() && soon.cls === kept.cls ? soon : null); if (vid !== liveView) return;
     if (p && meta) { name = kept.name; counts = meta; last = meta.last || ''; cls = speedOfTc(kept.tc); tc = kept.tc; person(); lookup(name).then(x => { if (x && vid === liveView) { player = x; drawHead(); } }).catch(() => {}); setTimes(); show(p, true); const k = keptClone(); if (k && !k.gone) return play(k); }
     dropClone();
   }

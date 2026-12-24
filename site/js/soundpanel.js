@@ -1,6 +1,6 @@
 // Hypechess — sound settings. Simple by default: pick a feel and a win sound. Everything else is under "Advanced" (AGPL-3.0-or-later)
 import { h, prefs, toast } from './util.js';
-import { MATERIALS, LICHESS, WINS, EVENTS, isMaterial, soundPrefs, setSound, setEvent, resetSound, setVolume, setFile, play } from './sound.js';
+import { MATERIALS, LICHESS, WINS, EVENTS, isMaterial, soundPrefs, setSound, setEvent, resetSound, setVolume, setFile, play, chord } from './sound.js';
 const FEEL = [['Normal', { pitch: 0, bass: 0, bright: 100, room: 0 }], ['Deep', { pitch: -4, bass: 6, bright: 70, room: 0 }], ['Crisp', { pitch: 3, bass: -6, bright: 100, room: 0 }], ['Soft', { pitch: -1, bass: 2, bright: 35, room: 5 }], ['Hall', { pitch: -1, bass: 2, bright: 85, room: 55 }]];
 export function soundPanel(lichess = true) {
   const root = h('div', { class: 'sp' });
@@ -20,6 +20,7 @@ export function soundPanel(lichess = true) {
       F('Volume', null, range('All sounds', prefs.get('volume', 70), 0, 100, '%', setVolume)),
       F('Sound', C.set === 'auto' ? `Each board sounds like what it is made of. Yours is ${mat[1].toLowerCase()}.` : null, seg([['auto', 'Match my board'], ...MATERIALS, ...(lichess ? LICHESS.slice(0, 1) : [])], C.set, k => { setSound({ set: k }); later('move'); })),
       F('When you win', null, seg(WINS, C.win, k => { setSound({ win: k }); later('win'); })),
+      F('Buttons and progress', 'The quiet knocks and notes when you press, choose and finish things.', seg([[true, 'On'], [false, 'Off']], prefs.get('uiSound', true), v => { prefs.set('uiSound', v); if (v) setTimeout(chord, 60); })),
       h('details', { class: 'more', open: !!open }, h('summary', null, 'Advanced'),
         F('Tone', null, seg(FEEL.map(([t]) => [t, t]), feel && feel[0], t => { setSound(FEEL.find(f => f[0] === t)[1]); play('move'); })),
         F('Warn me when I have', null, seg([[3, '3 seconds'], [5, '5 seconds'], [10, '10 seconds'], [20, '20 seconds']], prefs.get('lowAt', 5), v => { prefs.set('lowAt', v); play('low'); })),
