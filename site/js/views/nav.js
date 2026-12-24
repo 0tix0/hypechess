@@ -5,8 +5,8 @@ export const SECTIONS = {
   clone: [],
   bullet: [],
   blunders: [],
-  puzzles: [['puzzles', 'Puzzles'], ['puzzles/themes', 'Your themes']],
-  train: [['train/daily', 'Daily 5'], ['train/fix', 'Blunders'], ['train/recap', 'Recaptures'], ['train/won', 'Won positions'], ['train/mates', 'Mates'], ['train/speedrun', 'Openings']],
+  puzzles: [],
+  train: [],
   analysis: [],
 };
 export function tabs(section, active) {

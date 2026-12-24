@@ -65,7 +65,7 @@ export class Clock {
   loop() { this.draw(); if (!this.run) return; if (this.left(this.run) <= 0) { const s = this.run; this.stop(); this.t[s] = 0; this.draw(); this.onFlag && this.onFlag(s); return; } this.raf = requestAnimationFrame(() => this.loop()); }
   draw() { if (this.run === 'me' && !this.warned && this.left('me') < Math.min(this.warnAt || 5, this.t0me * (this.warnAt > 5 ? .4 : .2) || 5)) { this.warned = true; play('low'); }
     const lowAt = Math.min(10, (this.t0me || 60) * 0.34);
-    for (const s of ['me', 'op']) { const e = this.el[s]; if (!e) continue; const v = Math.max(0, this.left(s)); e.textContent = clockText(v); e.classList.toggle('low', v < lowAt); e.classList.toggle('running', this.run === s); } }
+    for (const s of ['me', 'op']) { const e = this.el[s]; if (!e) continue; const v = Math.max(0, this.left(s)); e.textContent = clockText(v); e.style.setProperty('--f', Math.max(0, Math.min(1, v / (this.t0me || v || 1))).toFixed(4)); e.classList.toggle('low', v < lowAt); e.classList.toggle('running', this.run === s); } }
 }
 
 // ---------- a live game on a board vs a scripted/engine opponent ----------

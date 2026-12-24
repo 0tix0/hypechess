@@ -42,12 +42,6 @@ export function profile(D) {
   const skill = Object.fromEntries(Object.keys(SKILLS).map(s => [s, S[s] ? Math.round(S[s].reduce((a, b) => a + b, 0) / S[s].length) : null])), v = Object.values(skill), have = v.filter(x => x != null);
   return { skill, have: have.length, all: have.length === v.length ? Math.round(v.length / v.reduce((a, x) => a + 1 / x, 0)) : null };
 }
-// today's five minutes: warm up, the three that matter most, then your weakest skill and a clock drill
-export function todaysSet(D) {
-  const P = profile(D).skill, weak = Object.keys(DRILLS).filter(k => !['mouse', 'hang', 'retake', 'premove', 'finish', 'scramble'].includes(k)).sort((a, b) => (P[DRILLS[a].skill] ?? 0) - (P[DRILLS[b].skill] ?? 0))[0];
-  const odd = new Date().getDate() % 2; return ['mouse', 'hang', 'retake', odd ? 'flow' : 'premove', weak, odd ? 'finish' : 'scramble'];
-}
-
 // ---------- the same five skills in your real games, from the clocks: this is what the training is for ----------
 const med = a => (a.length ? a.sort((x, y) => x - y)[a.length >> 1] : null), dest = san => (/([a-h][1-8])(?=[=+#]|$)/.exec(san) || [])[1];
 function measure(G, hung) {

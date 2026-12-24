@@ -1,7 +1,8 @@
 import { startBar } from './running.js';
+import { startFeel, swap } from './feel.js';
 import { flairSrc } from './config.js';
 // hypechess — app shell and router (AGPL-3.0-or-later)
-// Sections: Play (home) · Train · Analysis · Players · Profile, plus About and Settings.
+// Sections: Play (home) · Train · Clone · Analysis, plus profiles, About and Settings.
 import { initTexts, editButton } from './textedit.js';
 import { h, $, prefs, toast, bus, go } from './util.js';
 import { S, loadUser, setTc, tcLabel, setUser, playerId, isLi, nameOf } from './data.js';
@@ -26,6 +27,7 @@ const ROUTES = {
   'play/live': ['play', v('live')],
   'play/watch': ['play', v('live', 'watch')],
   'clone': ['clone', v('clone')],
+  'train': ['train', v('train')],
   'puzzles': ['puzzles', v('puzzles')],
   'puzzles/storm': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'storm'))],
   'puzzles/streak': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'streak'))],
@@ -60,9 +62,10 @@ const ROUTES = {
   'admin': [null, v('admin')],
 };
 // old links keep working
-const LEGACY = { train: 'blunders', 'train/fix': 'blunders', fix: 'blunders',  '@': 'member', members: 'member', dash: 'analysis/insights', games: 'analysis', 'analysis/games': 'analysis', review: 'analysis/review', 'drills/fix': 'train/fix', 'drills/recap': 'train/recap', drills: 'train/fix',
+const LEGACY = { 'train/fix': 'blunders', fix: 'blunders',  '@': 'member', members: 'member', dash: 'analysis/insights', games: 'analysis', 'analysis/games': 'analysis', review: 'analysis/review', 'drills/fix': 'train/fix', 'drills/recap': 'train/recap', drills: 'train/fix',
   'convert/won': 'train/won', 'convert/mates': 'train/mates', convert: 'train/won', 'openings/tree': 'analysis/openings', 'openings/drill': 'train/speedrun', openings: 'analysis/openings', start: 'analysis', 'play/clone': 'clone' };
-const NAV = [['play', 'Play', 'play'], ['blunders', 'Blunders', 'blunders'], ['bullet', 'Bullet', 'bullet'], ['puzzles', 'Puzzles', 'puzzles'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis']];
+const NAV = [['play', 'Play', 'play'], ['train', 'Train', 'train'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis']];
+const UNDER = { blunders: 'train', bullet: 'train', puzzles: 'train' }; // pages that belong to a menu item
 
 function header() {
   const gear = h('a', { class: 'gear', href: '/settings', title: 'Settings', 'aria-label': 'Settings' }, navIcon('settings'));
@@ -114,22 +117,15 @@ async function openPlayer(main, name) {
   if (my === seq) go('/analysis', true); // unless they went somewhere else meanwhile
 }
 
-const TITLES = { blunders: 'Fix your blunders', 'bullet/finish': 'Finish it', friend: 'Play a friend', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', bullet: 'Bullet trainer', analysis: 'Analysis', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'Licences', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
+const TITLES = { train: 'Train', blunders: 'Fix your blunders', 'bullet/finish': 'Finish it', friend: 'Play a friend', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', bullet: 'Bullet trainer', analysis: 'Analysis', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'Licences', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
 let seq = 0;
 let userReady = Promise.resolve();
-// page changes feel like real pages: a loading bar runs, the old page dims, the new one settles in
-const PG = { bar: null, t0: 0, first: true };
+// a page change is one quick motion (feel.js). The bar at the top only shows when something is slow to arrive
+const PG = { bar: null, t: 0, first: true };
 function pageStart() {
-  if (PG.first) return; const b = PG.bar || (PG.bar = document.body.appendChild(h('div', { id: 'pg-bar' })));
-  PG.t0 = performance.now(); b.className = ''; void b.offsetWidth; b.className = 'run'; $('#main').classList.add('pg-out');
-  const my = seq; setTimeout(() => { if (my === seq && $('#main').classList.contains('pg-out')) pageEnd(my); }, 1200); // pages that redirect or bail out early
+  clearTimeout(PG.t); if (PG.first) return; PG.t = setTimeout(() => { const b = PG.bar || (PG.bar = document.body.appendChild(h('div', { id: 'pg-bar' }))); b.className = ''; void b.offsetWidth; b.className = 'run'; }, 260);
 }
-async function pageEnd(my) {
-  if (PG.first) { PG.first = false; return; }
-  const wait = 180 - (performance.now() - PG.t0); if (wait > 0) await new Promise(r => setTimeout(r, wait)); // never a jarring instant swap
-  if (my !== seq) return;
-  const m = $('#main'); m.classList.remove('pg-out', 'pg-in'); void m.offsetWidth; m.classList.add('pg-in'); if (PG.bar) PG.bar.className = 'done';
-}
+function pageEnd(my) { PG.first = false; if (my !== seq) return; clearTimeout(PG.t); if (PG.bar && PG.bar.className === 'run') PG.bar.className = 'done'; }
 // open tabs pick up a new site version on their next page change (a real reload), never in the middle of a game
 const VER = { v: null, at: 0 };
 const getVer = () => fetch('/version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(t => t && t.trim()).catch(() => null);
@@ -168,22 +164,25 @@ export async function route() {
   document.body.dataset.section = section || key.split('/')[0] || 'play';
   document.body.classList.toggle('in-game', /^play\/(game|live|rated|watch)$/.test(key)); // phones: the menu bar makes room for the board
   const navKey = section || ({ member: 'profile', settings: 'profile', game: 'profile' })[key.split('/')[0]] || key.split('/')[0];
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.k === navKey));
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.k === (UNDER[navKey] || navKey)));
   const main = $('#main');
   try {
-    await cleanup();
-    let root = main;
-    if (section) { root = h('div'); main.replaceChildren(h('div', { class: 'page' }, tabs(section, key === 'train' ? 'train/daily' : key === 'play/game' ? '' : key), root)); }
-    if (needsPlayer && S.user) { root.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Loading ' + S.user + '…'))); await userReady; if (my !== seq) return; }
-    if (needsPlayer && !S.user) { const m = await import('./views/start.js'); if (my === seq) await m.render(root); return; }
-    const fn = await loader();
-    if (my !== seq) return; // a newer navigation started while this one loaded
-    const shown = fn(root, ...args.map(decodeURIComponent));
-    await Promise.race([shown, new Promise(r => setTimeout(r, 900))]); // long loaders show their own progress
+    if (needsPlayer && !S.user) { const m = await import('./views/start.js'); if (my !== seq) return; await swap(async () => { await cleanup(); const r = h('div'); main.replaceChildren(r); await m.render(r); }); pageEnd(my); return; }
+    if (needsPlayer) { const t = setTimeout(() => { if (my === seq) main.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Getting ' + S.user + '’s games…'))); }, 250); await player(); clearTimeout(t); if (my !== seq) return; }
+    const fn = await loader(); if (my !== seq) return; // a newer navigation started while this one loaded
+    let shown = null;
+    await swap(async () => {
+      await cleanup(); if (my !== seq) return; let root = main;
+      if (section) { root = h('div'); main.replaceChildren(h('div', { class: 'page' }, tabs(section, key === 'play/game' ? '' : key), root)); }
+      window.scrollTo({ top: 0 }); shown = Promise.resolve(fn(root, ...args.map(decodeURIComponent))); shown.catch(() => {});
+      await Promise.race([shown, new Promise(r => setTimeout(r, 160))]); // long loaders show their own progress
+    });
     pageEnd(my); await shown;
-    window.scrollTo({ top: 0 });
   } catch (e) { console.error(e); pageEnd(my); main.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Something went wrong'), h('pre', null, String(e && e.message || e)), h('a', { class: 'button', href: '/' }, 'Back to Play'))); }
 }
+// the games of the player being analysed, loaded once per name
+let playerKey = ''; function player() { const k = S.site + ':' + S.user.toLowerCase(); if (k !== playerKey || (!S.games.length && !PLAYER.busy)) { playerKey = k; PLAYER.busy = true; userReady = loadUser({}).then(() => bus.emit('user')).catch(e => toast(e.message, 'bad')).finally(() => { PLAYER.busy = false; }); } return userReady; }
+const PLAYER = { busy: false };
 async function cleanup() { await Promise.all([...USED].map(f => import(`./views/${f}.js`).then(m => m.cleanup?.()).catch(() => {}))); }
 
 async function boot() {
@@ -211,8 +210,8 @@ async function boot() {
   bus.on('rerender', () => { if (/^\/analysis(\/(games|insights|openings))?\/?$/.test(location.pathname)) route(); });
   Eng.init();
   initTexts();
-  loadMe(); startBar(); startLobby();
-  if (S.user) userReady = loadUser({}).then(() => bus.emit('user')).catch(e => toast(e.message, 'bad'));
+  loadMe(); startFeel(); startBar(); startLobby();
+  if (S.user) player();
   route(); // Play renders at once; Analysis and Train wait for the player's games
 }
 boot();

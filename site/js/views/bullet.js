@@ -5,12 +5,10 @@ import { Chess, dests, START } from '../chesslib.js';
 import { moveSound, play, blip } from '../sound.js';
 import { risk, bestGrab, squares, see, idx, name } from '../tactics.js';
 import { bookMove } from '../openingbook.js';
-import { markActivity, today } from '../streak.js';
-import { info } from '../info.js';
-import { DRILLS, SKILLS, SPOT, ratingOf, showValue, loadRuns, saveRun, profile, todaysSet, slowest, fromGames } from '../drills.js';
-import { myId, loadBox, loadGames, groupOf, GROUPS } from '../blunders.js';
-import { ME, loadMe } from '../account.js';
-import { leakBox, session } from './leaks.js';
+import { markActivity } from '../streak.js';
+import { DRILLS, SPOT, showValue, loadRuns, saveRun, slowest } from '../drills.js';
+import { roll, ring, jolt } from '../feel.js';
+import { session } from './leaks.js';
 
 let cur = null;
 export function cleanup() { if (!cur) return; const c = cur; cur = null; c.dead = true; cancelAnimationFrame(c.raf); c.ts.forEach(clearTimeout); if (c.stop) c.stop(); removeEventListener('keydown', c.key); }
@@ -20,42 +18,22 @@ const U = m => m.from + m.to + (m.promotion || ''), mv = (c, u) => c.move({ from
 
 export async function render(root, which, arg) {
   cleanup(); const cx = cur = { dead: false, raf: 0, ts: [], key: null };
-  if (which === 'daily') return daily(root, cx); if (which === 'weaknesses' || which === 'leaks') return session(root, cx, arg); if (which && DRILLS[which]) return drill(root, cx, which); if (which) return go('/bullet', true);
-  const D = await loadRuns(), P = profile(D), day = await kv.get('drillDay', {}); if (cx.dead) return; const set = todaysSet(D), done = day.d === today() ? day.done || [] : [];
-  // ---------- the overview: how fast you are, and at what ----------
-  const row = ([k, d]) => { const o = D[k], r = o && ratingOf(k, o.best), sp = o && SPOT[k] && slowest(o.tags);
-    return h('a', { class: 'dr', href: '/bullet/' + k }, h('b', null, d.name), h('span', { class: 'dr-l' }, sp ? h('em', null, `Slowest: ${SPOT[k](sp.tag)}, ${(sp.ms / 1000).toFixed(1)}s against ${(sp.rest / 1000).toFixed(1)}s`) : d.short || d.line), o ? h('span', { class: 'dr-t' }, ...o.runs.slice(-8).map(x => h('i', { style: `height:${Math.max(8, Math.min(100, ratingOf(k, x.v) / 26)).toFixed(0)}%` }))) : h('span', { class: 'dr-t' }), h('strong', { class: r ? '' : 'none' }, r ? String(r) : 'New')); };
-  const lk = h('section', { class: 'box lk-box' });
-  root.replaceChildren(h('div', { class: 'bu' }, lk, h('section', { class: 'box bu-s' },
-    h('div', { class: 'bu-h' }, h('h2', null, 'Speed drills', info('Your speed rating', 'Each drill gives a rating from your best run. The overall number is pulled down by your weakest skill.', 'The scale is an estimate of what an 800, 1500, 2000 and 2500 bullet player would manage. It is not a chess rating.')), P.all ? h('strong', null, String(P.all)) : null,
-      h('div', { class: 'bu-d' }, h('div', { class: 'spd-day' }, ...set.map((k, i) => h('i', { class: i < done.length ? 'on' : '', title: DRILLS[k].name }))), h('a', { class: 'button', href: '/bullet/daily' }, done.length >= set.length ? 'Go again' : done.length ? 'Carry on' : 'Today\'s five minutes'))),
-    h('div', { class: 'bu-g' }, ...Object.entries(SKILLS).map(([s1, t]) => h('div', { class: 'bu-c' }, h('h3', null, t), h('p', { class: 'rl', dataset: { s: s1 } }), ...Object.entries(DRILLS).filter(([, d]) => d.skill === s1).map(row)))), h('p', { class: 'spd-src' }))));
-  leakBox(lk, cx).catch(e => console.error(e));
-  // the same skills in their own bullet games
-  await (ME.ready || loadMe()); const id = myId(), src = root.querySelector('.spd-src'); if (cx.dead) return;
-  if (!id) return src.replaceChildren('Add your chess.com or Lichess name on ', h('a', { href: '/blunders' }, 'Blunders'), ' and each skill is measured in your real games too.');
-  try { const [B, games] = await Promise.all([loadBox(id), loadGames(id)]); if (cx.dead) return; const F = fromGames(games, B, groupOf); if (!F) return;
-    for (const el of root.querySelectorAll('.rl')) { const x = F.out[el.dataset.s]; if (x) el.replaceChildren(h('b', null, x.v), ' ' + x.t, x.was ? h('i', { class: x.good ? 'good' : 'bad' }, ` was ${x.was}`) : ''); }
-    src.textContent = `The numbers under each skill are from your last ${F.n} games at ${GROUPS[F.group].name}, against the 150 before. That is the number training should move.`; } catch (e) { /* no connection: the drills work without it */ }
+  if (which === 'weaknesses' || which === 'leaks') return session(root, cx, arg); if (which && DRILLS[which]) return drill(root, cx, which); return go('/train', true);
 }
-// ---------- today's set: one drill after another ----------
-async function daily(root, cx) {
-  const D = await loadRuns(), saved = await kv.get('drillDay', {}); let st = saved.d === today() ? saved : { d: today(), set: todaysSet(D), done: [] }; if (st.done.length >= st.set.length) st = { d: today(), set: todaysSet(D), done: [] };
-  const step = () => { if (cx.dead) return; const k = st.set[st.done.length]; drill(root, cx, k, { i: st.done.length, n: st.set.length, next: async r => { st.done.push(k); await kv.set('drillDay', st); if (st.done.length < st.set.length) step(); else { play('win'); go('/bullet'); } }, name: st.set[st.done.length + 1] && DRILLS[st.set[st.done.length + 1]].name }); };
-  await kv.set('drillDay', st); step();
-}
+// a drill as part of today's training: { rank, next() }
+export function step(root, k, set) { cleanup(); const cx = cur = { dead: false, raf: 0, ts: [], key: null }; return drill(root, cx, k, set); }
 
 // ---------- one drill ----------
 async function drill(root, cx, k, set = null) {
   const d = DRILLS[k], boardEl = h('div', { class: 'cg-board-el' }), wrap = h('div', { class: 'board-wrap' }, boardEl), fuse = h('div', { class: 'fuse' }, h('i')), cover = h('div', { class: 'bl-cover' });
   const big = h('strong', null, d.sec ? String(d.sec) : '0.0'), okEl = h('b', null, '0'), badEl = h('b', null, '0'), combo = h('b', null, '0'), say = h('p', { class: 'dl-say', 'aria-live': 'polite' }), ctl = h('div', { class: 'dl-ctl' }), bars = h('div', { class: 'dl-bars' });
-  root.replaceChildren(h('div', { class: 'play-grid dl' }, h('div', { class: 'board-col' }, fuse, wrap, k === 'premove' ? ctl : null), h('div', { class: 'dl-side box' }, h('div', { class: 'dl-h' }, h('a', { href: '/bullet' }, 'All drills'), set ? h('span', null, `${set.i + 1} of ${set.n}`) : null), h('h1', null, d.name), h('p', { class: 'dl-line' }, d.line), h('div', { class: 'dl-big' }, big), h('div', { class: 'dl-3' }, h('span', null, okEl, 'right'), h('span', null, badEl, 'wrong'), h('span', null, combo, 'in a row')), say, bars, k !== 'premove' ? ctl : null))); wrap.append(cover);
+  root.replaceChildren(h('div', { class: 'play-grid dl' }, h('div', { class: 'board-col' }, fuse, wrap, k === 'premove' ? ctl : null), h('div', { class: 'dl-side box' }, h('div', { class: 'dl-h' }, set ? set.rank : h('a', { href: '/train' }, 'Train')), h('h1', null, d.name), h('p', { class: 'dl-line' }, d.line), h('div', { class: 'dl-big' }, big), h('div', { class: 'dl-3' }, h('span', null, okEl, 'right'), h('span', null, badEl, 'wrong'), h('span', null, combo, 'in a row')), say, bars, k !== 'premove' ? ctl : null))); wrap.append(cover);
   let live = false, ok = 0, bad = 0, run = 0, items = [], t0 = 0, tEnd = 0, gen = 0, Q = null, act = {}, now = -1, missed = [], store = null;
   const cg = makeBoard(boardEl, { animation: { enabled: true, duration: 70 }, movable: { free: false, showDests: k !== 'mouse', events: { after: (o, e, m) => live && act.move && act.move(o, e, m) } }, premovable: { enabled: ['opening', 'finish', 'scramble', 'flow'].includes(k), showDests: true, castle: true }, events: { select: q => live && act.click && act.click(q) }, drawable: { enabled: false } });
   const later = (f, ms) => { const g = gen; cx.ts.push(setTimeout(() => { if (!cx.dead && g === gen) f(); }, ms)); }, flash = c => { wrap.classList.remove('ok', 'bad'); void wrap.offsetWidth; wrap.classList.add(c); };
   const sync = (c, m, me) => cg.set({ fen: c.fen(), orientation: col(me), turnColor: col(c.turn()), lastMove: m ? [m.from, m.to] : undefined, check: c.inCheck() ? col(c.turn()) : false, movable: { free: false, color: col(me), dests: c.turn() === me ? dests(c) : new Map() }, drawable: { autoShapes: [] }, highlight: { lastMove: true, check: true, custom: new Map() } });
   function hit(ms, tag) { ok++; run++; items.push([ms, 1, tag]); if (now >= 0) missed = missed.filter(x => x !== now); okEl.textContent = ok; combo.textContent = run; bars.append(h('i', { style: `height:${Math.min(100, 8 + ms / 25).toFixed(0)}%` })); if (bars.children.length > 60) bars.firstChild.remove(); blip(run); }
-  function wrong(text) { bad++; run = 0; items.push([0, 0]); if (now >= 0 && !missed.includes(now)) missed.push(now); badEl.textContent = bad; combo.textContent = '0'; bars.append(h('i', { class: 'x', style: 'height:100%' })); play('error'); flash('bad'); say.textContent = text || ''; }
+  function wrong(text) { bad++; run = 0; items.push([0, 0]); if (now >= 0 && !missed.includes(now)) missed.push(now); badEl.textContent = bad; combo.textContent = '0'; bars.append(h('i', { class: 'x', style: 'height:100%' })); play('error'); jolt(wrap, .8); say.textContent = text || ''; }
   // deal: ones you missed before come back every few positions, and a third come from your slowest spot
   const tagOf = r => (k === 'hang' ? squares(r[0])[idx(r[2])].toLowerCase() : k === 'retake' ? squares(r[0])[idx(r[2])].toLowerCase() : null);
   const pull = async () => { const L = await load(k); if (!Q || !Q.length) { const sp = store && SPOT[k] && slowest(store.tags), all = shuffle(L.map((_, i) => i)), weak = sp && k !== 'check' && k !== 'mouse' ? all.filter(i => tagOf(L[i]) === sp.tag) : [], back = shuffle(missed.filter(i => i < L.length)).slice(0, 8), seen = new Set(), out = []; let n = 0;
@@ -122,14 +100,14 @@ async function drill(root, cx, k, set = null) {
     if (!live) return; live = false; gen++; cancelAnimationFrame(cx.raf); cg.cancelPremove(); cg.set({ movable: none, highlight: { custom: new Map() } }); const ms = items.filter(x => x[1]).map(x => x[0]).sort((a, b) => a - b), med = ms.length ? ms[ms.length >> 1] : null;
     if (ok + bad === 0) return ready(); const tags = {}; for (const [t, g, tag] of items) if (g && tag) { const c = tags[tag] ||= [0, 0]; c[0]++; c[1] += t; }
     const before = (await loadRuns())[k], { D, rec } = await saveRun(k, { v: +v.toFixed(2), acc: ok / (ok + bad), med, at: Date.now() }, tags, ['hang', 'check', 'retake', 'dodge', 'premove'].includes(k) ? missed : null), sp = SPOT[k] && slowest(tags, 3); markActivity('bullet').catch(() => {}); if (cx.dead) return;
-    const r = ratingOf(k, v), b = ratingOf(k, D[k].best); play(rec ? 'win' : 'draw');
-    cover.hidden = false; cover.replaceChildren(h('strong', { class: 'dl-r' }, String(r)), h('b', null, rec ? (before ? 'New best' : 'First run') : `Best ${b}`), h('span', null, [showValue(k, v), med != null && !['opening', 'finish', 'scramble', 'flow'].includes(k) ? `${(med / 1000).toFixed(2)}s typical` : '', k === 'flow' ? '' : `${Math.round(100 * ok / (ok + bad))}% right`].filter(Boolean).join(' · ')),
+    if (set) set.rank.fill(); else play(rec ? 'win' : 'draw'); const [big1, unit] = d.low ? [v.toFixed(1), d.unit] : [String(Math.round(v)), d.unit], num = h('strong', { class: 'dl-r' }, '0'); roll(num, +big1, { from: 0, ms: 600, text: x => (d.low ? x.toFixed(1) : String(Math.round(x))) });
+    cover.hidden = false; cover.replaceChildren(num, h('span', { class: 'dl-u' }, unit === 's' ? 'seconds' : unit === 's a mate' ? 'seconds a mate' : unit), h('b', { class: rec && before ? 'gold' : '' }, rec ? (before ? 'New best' : 'First run') : `Best ${showValue(k, D[k].best)}`), h('span', null, [med != null && !['opening', 'finish', 'scramble', 'flow'].includes(k) ? `${(med / 1000).toFixed(2)}s typical` : '', k === 'flow' ? '' : `${Math.round(100 * ok / (ok + bad))}% right`].filter(Boolean).join(', ')),
       sp ? h('span', { class: 'dl-sp' }, `Slowest: ${SPOT[k](sp.tag)}, ${(sp.ms / 1000).toFixed(1)}s against ${(sp.rest / 1000).toFixed(1)}s. You'll get more of them.`) : bad && ['hang', 'check', 'retake', 'dodge', 'premove'].includes(k) ? h('span', { class: 'dl-sp' }, `The ${bad} you missed will come back.`) : '',
-      h('div', { class: 'row' }, h('button', { class: 'button big' + (set ? ' button-empty' : ''), onclick: start }, 'Again'), set ? h('button', { class: 'button big', onclick: () => set.next(r) }, set.name ? 'Next: ' + set.name : 'Done') : h('a', { class: 'button button-empty big', href: '/bullet' }, 'All drills')));
+      h('div', { class: 'row' }, h('button', { class: 'button big' + (set ? ' button-empty' : ''), onclick: start }, 'Again'), set ? h('button', { class: 'button big', onclick: () => set.next() }, 'Next') : h('a', { class: 'button button-empty big', href: '/train' }, 'Done')));
   }
   function ready() { cover.hidden = false; cover.replaceChildren(h('b', null, d.name), h('span', null, d.line), h('button', { class: 'button big', onclick: start }, 'Start')); }
   if (cx.key) removeEventListener('keydown', cx.key);
-  cx.key = e => { if (e.ctrlKey || e.metaKey || (e.target.closest && e.target.closest('input, select, textarea'))) return; if (e.key === 'r' || e.key === 'R') { e.preventDefault(); start(); } else if (e.key === 'Escape') go('/bullet'); else if ((e.key === ' ' || e.key === 'Enter') && !live && !cover.hidden) { e.preventDefault(); if (e.target.closest && e.target.closest('button, a')) document.activeElement.blur(); if (set && items.length) { const b = cover.querySelector('.row .button:last-child'); if (b) return b.click(); } start(); } else if (act.keys && act.keys[e.key]) { e.preventDefault(); act.keys[e.key](); } };
+  cx.key = e => { if (e.ctrlKey || e.metaKey || (e.target.closest && e.target.closest('input, select, textarea'))) return; if (e.key === 'r' || e.key === 'R') { e.preventDefault(); start(); } else if (e.key === 'Escape') go('/train'); else if ((e.key === ' ' || e.key === 'Enter') && !live && !cover.hidden) { e.preventDefault(); if (e.target.closest && e.target.closest('button, a')) document.activeElement.blur(); if (set && items.length) { const b = cover.querySelector('.row .button:last-child'); if (b) return b.click(); } start(); } else if (act.keys && act.keys[e.key]) { e.preventDefault(); act.keys[e.key](); } };
   addEventListener('keydown', cx.key);
-  cg.set({ fen: START, movable: none }); if (k === 'mouse') cg.set({ fen: placed('N', 28) }); else if (k !== 'opening' && k !== 'finish') load(k).then(L => { if (!live && !cx.dead) { const f = L[0][0]; cg.set({ fen: f, orientation: col(f.split(' ')[1]) }); } }).catch(() => {}); ready(); if (set && set.i) start();
+  cg.set({ fen: START, movable: none }); if (k === 'mouse') cg.set({ fen: placed('N', 28) }); else if (k !== 'opening' && k !== 'finish') load(k).then(L => { if (!live && !cx.dead) { const f = L[0][0]; cg.set({ fen: f, orientation: col(f.split(' ')[1]) }); } }).catch(() => {}); ready();
 }

@@ -26,6 +26,8 @@ import { loadYou } from '../brain/you.js';
 import { S } from '../data.js';
 import { alreadyPlaying } from '../running.js';
 
+// the first move was already made on the Play board: it is played the moment the game is open
+let opening = null; export const startWith = uci => { opening = uci; };
 let cur = null; // the game on screen; everything belongs to it, so an old game can never touch a new one
 export function cleanup() { if (!cur) return; const c = cur; cur = null; c.dead = true; c.timers.forEach(clearTimeout); if (c.sock) c.sock.close(); if (c.clock) c.clock.stop(); uncount(c); }
 function uncount(c) { if (c.counted) { c.counted = false; liveGames.n = Math.max(0, liveGames.n - 1); } }
@@ -40,7 +42,8 @@ export async function render(root, id) {
   const cg = ui.cg, clock = cx.clock = ui.clock;
   const meInfo = () => ({ name: u ? u.name : 'You', href: u ? '/member/' + encodeURIComponent(u.name) : null, flair: u && u.flair ? '/' + flairSrc(u.flair).replace(/^\//, '') : null });
   ui.players({ name: 'Bot', bot: true }, meInfo());
-  ui.notice('Connecting…');
+  let mine1 = opening; opening = null;
+  if (mine1) { const c = new Chess(); c.move({ from: mine1.slice(0, 2), to: mine1.slice(2, 4) }); cg.set({ fen: c.fen(), lastMove: [mine1.slice(0, 2), mine1.slice(2, 4)] }); } else ui.notice('Connecting…');
   Eng.init();
   liveGames.n++; cx.counted = true;
 
@@ -96,6 +99,7 @@ export async function render(root, id) {
       if (over) { sync(); return showEnd(m); }
       if (m.turn === 'me') { turnAt = now(); if (m.ply > 0) clock.start('me'); }
       else { clock.start('op'); if (m.botDueIn != null) botThink(m.ply, m.botDueIn); }
+      if (first && mine1 && !m.ply && m.turn === 'me') { const u1 = mine1; mine1 = null; controls(); userMove(u1.slice(0, 2), u1.slice(2, 4), { quiet: true }); return; }
       sync(); controls(); if (first && !m.ply) play('start');
       // our move was lost with the connection: play it again on the position it was meant for
       if (again(p, m) && (p.free || m.turn === 'me')) { const mv = applyToken(ch, p.free ? p.uci + '!' + botCol() : p.uci); if (mv) { add(mv); sync(); post(p.uci, p.free, p.pre, p.tries + 1); clock.start('op'); } }
@@ -141,7 +145,7 @@ export async function render(root, id) {
     const mv = applyToken(ch, legal ? uci : uci + '!' + botCol()); // with the switch on, legal moves are still normal moves
     if (!mv) { if (free) toast('A king can\'t be taken with a free move.', 'bad'); return sync(); }
     if (!legal) freeUsed = true;
-    add(mv); post(uci, !legal, pre); clock.stop(); if (pre) clock.t.me = Math.max(0, turnLeft - PREMOVE_S); sync(); moveSound(mv); clock.start('op'); controls();
+    add(mv); post(uci, !legal, pre); clock.stop(); if (pre) clock.t.me = Math.max(0, turnLeft - PREMOVE_S); sync(); if (!(meta && meta.quiet)) moveSound(mv); clock.start('op'); controls();
   }
   async function showEnd(m) {
     if (m.clocks) setClocks(m.clocks); clock.stop(); cg.set({ movable: { color: undefined, dests: new Map() } }); cg.cancelPremove();

@@ -1,0 +1,69 @@
+// Hypechess — who you are: one name for the whole site, and the box you type it in (AGPL-3.0-or-later)
+// Type a name and both chess.com and Lichess are asked at once, so there is nothing to choose first. The same box finds a player to clone.
+import { h, bus, kv, prefs, sleep } from './util.js';
+import { S, setUser, playerId, isLi, nameOf } from './data.js';
+import { ME } from './account.js';
+import { land, roll, calm } from './feel.js';
+import { tap } from './sound.js';
+
+// whose games: the name you gave, else your linked account. '' = only games played on Hypechess
+export function myId() {
+  const p = prefs.get('me', null); if (p && p.user) return (p.site === 'lc' ? 'li:' : '') + p.user;
+  if (ME.user && ME.user.chesscom) return ME.user.chesscom;
+  return '';
+}
+export function setMyId(text, site) {
+  const id = playerId(text, site), was = myId(); prefs.set('me', id ? { site: isLi(id) ? 'lc' : 'cc', user: nameOf(id) } : null);
+  if (id && (!S.user || ((S.site === 'lc' ? 'li:' : '') + S.user).toLowerCase() === was.toLowerCase())) setUser(isLi(id) ? 'lc' : 'cc', nameOf(id));
+  if (id && !isLi(id) && ME.user && !ME.user.guest && ME.user.chesscom !== id) import('./account.js').then(a => a.api('/account/chesscom', { name: id })).then(() => { ME.user.chesscom = id; }).catch(() => {});
+  bus.emit('whoami', id); return id;
+}
+
+// ---------- looking a name up: picture, title and ratings. Found names are kept for a day ----------
+const HITS = new Map();
+const get = async url => { const r = await fetch(url, { signal: AbortSignal.timeout ? AbortSignal.timeout(7000) : undefined }); if (r.status === 404 || r.status === 410) return null; if (!r.ok) throw new Error('busy'); return r.json(); };
+const last = x => (x && x.last ? x.last.rating : null);
+async function ask(id) {
+  const n = encodeURIComponent(nameOf(id).toLowerCase());
+  if (isLi(id)) {
+    const u = await get('https://lichess.org/api/user/' + n); if (!u || !u.id || u.disabled) return null; const f = u.perfs || {}, r = k => (f[k] && f[k].games ? f[k].rating : null);
+    return { id: 'li:' + u.username, name: u.username, site: 'Lichess', title: u.title || '', pic: '', r: { bullet: r('bullet'), blitz: r('blitz'), rapid: r('rapid') }, hyper: r('ultraBullet') };
+  }
+  const [p, s] = await Promise.all([get('https://api.chess.com/pub/player/' + n), get(`https://api.chess.com/pub/player/${n}/stats`).catch(() => null)]); if (!p || !p.username) return null;
+  const name = (p.url || '').split('/').pop() || p.username; return { id: name, name, site: 'chess.com', title: p.title || '', pic: p.avatar || '', r: { bullet: last(s && s.chess_bullet), blitz: last(s && s.chess_blitz), rapid: last(s && s.chess_rapid) } };
+}
+export async function lookup(id) {
+  const k = String(id).toLowerCase(); if (!k) return null; if (HITS.has(k)) return HITS.get(k);
+  const old = await kv.get('who:' + k); if (old && Date.now() - old.at < 864e5) return old.v;
+  const p = ask(id).then(v => { if (v) kv.set('who:' + k, { at: Date.now(), v }); return v; }); HITS.set(k, p); p.catch(() => HITS.delete(k)); return p;
+}
+export const face = (p, cls = '') => h('span', { class: 'face ' + cls }, p && p.pic ? h('img', { src: p.pic, alt: '', onerror: e => e.target.remove() }) : (p && p.name || '?')[0].toUpperCase());
+const RT = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid' };
+
+// ---------- the box ----------
+// pick(id, player): someone was chosen. go: what choosing does, as a word ("Use this")
+export function whoBox({ pick, placeholder = 'Your chess name', value = '', hint = 'chess.com or Lichess, it finds both', focus = false, big = false } = {}) {
+  const inp = h('input', { class: 'who-i', placeholder, value, maxlength: 60, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go', 'aria-label': placeholder });
+  const out = h('div', { class: 'who-hits', 'aria-live': 'polite' }), line = h('p', { class: 'who-hint' }, hint), el = h('form', { class: 'who' + (big ? ' big' : '') }, h('div', { class: 'who-f' }, inp, h('i', { class: 'who-spin' })), out, line);
+  let seq = 0, hits = [], busy = false;
+  const choose = async (p, card) => { if (busy) return; busy = true; tap(1, .3); card && card.classList.add('on'); if (!calm()) await sleep(170); busy = false; pick(p.id, p); };
+  const card = p => {
+    const nums = Object.entries(RT).filter(([k]) => p.r && p.r[k]).map(([k, t]) => { const b = h('b', { class: 'n' }, '0'); requestAnimationFrame(() => roll(b, p.r[k], { from: Math.max(100, p.r[k] - 260), ms: 520 })); return h('span', null, b, t); });
+    const c = h('button', { type: 'button', class: 'who-c key', onclick: () => choose(p, c) }, face(p), h('span', { class: 'who-n' }, h('b', null, p.title ? h('i', null, p.title) : null, p.name), h('small', null, p.site)), h('span', { class: 'who-r' }, ...(nums.length ? nums : [h('span', null, p.r ? 'No rated games' : 'Not checked')]))); return c;
+  };
+  async function look() {
+    const my = ++seq, t = inp.value.trim(); hits = []; el.classList.remove('none');
+    if (t.length < 2) { el.classList.remove('busy'); out.replaceChildren(); line.textContent = hint; return; }
+    el.classList.add('busy'); const id = playerId(t), one = isLi(id) || /chess\.com\//i.test(t) ? [id] : [id, 'li:' + id]; let down = []; const show = [];
+    if (!/^[\w-]{2,30}$/.test(nameOf(id))) { el.classList.remove('busy'); out.replaceChildren(); line.textContent = 'Names have only letters, numbers, - and _.'; return; }
+    await Promise.all(one.map(async (x, i) => { let p = null; try { p = await lookup(x); } catch (e) { p = { id: x, name: nameOf(x), site: isLi(x) ? 'Lichess' : 'chess.com', r: null }; down.push(p.site); }
+      if (my !== seq || !p) return; hits.push([i, p]); hits.sort((a, b) => a[0] - b[0]); const c = card(p); show.push([i, c]); show.sort((a, b) => a[0] - b[0]); out.replaceChildren(...show.map(s => s[1])); land([c], { from: 14 }); tap(1.5 + i * .2, .2); }));
+    if (my !== seq) return; el.classList.remove('busy');
+    if (!hits.length) { out.replaceChildren(); el.classList.add('none'); line.textContent = `Nobody is called “${nameOf(id)}” on ${one.length > 1 ? 'chess.com or Lichess' : isLi(id) ? 'Lichess' : 'chess.com'}.`; }
+    else line.textContent = down.length ? `${down.join(' and ')} isn't answering, so the name couldn't be checked.` : hits.length > 1 ? 'Both exist. Which one is it?' : '';
+  }
+  let t = 0; inp.addEventListener('input', () => { clearTimeout(t); if (inp.value.trim().length < 2) return look(); el.classList.add('busy'); t = setTimeout(look, 320); });
+  el.addEventListener('submit', async e => { e.preventDefault(); clearTimeout(t); if (!inp.value.trim()) return inp.focus(); if (!hits.length) await look(); if (hits.length === 1) choose(hits[0][1], out.firstChild); else if (hits.length) out.firstChild.focus(); });
+  el.addEventListener('keydown', e => { if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const L = [inp, ...out.children], i = L.indexOf(document.activeElement), n = L[i + (e.key === 'ArrowDown' ? 1 : -1)]; if (n) { e.preventDefault(); n.focus(); } });
+  el.input = inp; el.look = look; if (focus && !matchMedia('(pointer: coarse)').matches) requestAnimationFrame(() => inp.focus({ preventScroll: true })); if (value) look(); return el;
+}

@@ -4,8 +4,7 @@
 // Each speed is its own set, because they need different things. In hyperbullet and bullet only mistakes you can see at a
 // glance are kept (something hangs, something is free, mate in one, a fork); a deep tactic can't be found in a second.
 import { kv, prefs, wp, sleep, tick, liveGames } from './util.js';
-import { S, recentGames, playerId, isLi, nameOf } from './data.js';
-import { ME } from './account.js';
+import { S, recentGames, isLi, nameOf } from './data.js';
 import { Chess } from './chesslib.js';
 import { Pool } from './engine.js';
 import { risk, bestGrab, mateIn1, squares, see, idx, attackers, V, colorOf } from './tactics.js';
@@ -14,13 +13,7 @@ const SCAN = 14000, CHECK = 160000;        // engine nodes: a quick look at a mo
 const DAY = 864e5, GAP = [0, DAY, 3 * DAY, 7 * DAY, 21 * DAY, 60 * DAY];
 const win = t => (t ? (t.mate != null ? (t.mate > 0 ? 1 : 0) : wp(t.cp)) : null);
 
-// whose games: your linked account, or the name you typed here. '' = only games played on Hypechess
-export function myId() {
-  const p = prefs.get('me', null); if (p && p.user) return (p.site === 'lc' ? 'li:' : '') + p.user;
-  if (ME.user && ME.user.chesscom) return ME.user.chesscom;
-  return '';
-}
-export function setMyId(text, site) { const id = playerId(text, site); prefs.set('me', id ? { site: isLi(id) ? 'lc' : 'cc', user: nameOf(id) } : null); return id; }
+export { myId, setMyId } from './who.js'; // whose games
 // the four speeds: seconds on the clock at the start of the game, and how long you get per position here
 export const GROUPS = { hyper: { name: '15–30 sec', up: 45, limit: 3 }, bullet: { name: '1–2 min', up: 179, limit: 4 }, blitz: { name: '3–5 min', up: 599, limit: 10 }, rapid: { name: '10 min +', up: Infinity, limit: 25 } };
 export const groupOf = tc => { const b = parseInt(tc, 10) || 60; return Object.keys(GROUPS).find(k => b <= GROUPS[k].up); };

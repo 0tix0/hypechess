@@ -41,6 +41,7 @@ let turn = 0;
 export async function useSkin(skin) {
   const D = document.documentElement, st = D.style, s = clean(skin), my = ++turn;
   st.setProperty('--on-light', readable(s.l, s.d)); st.setProperty('--on-dark', readable(s.d, s.l));
+  st.setProperty('--sq-l', s.l); st.setProperty('--sq-d', s.d); // the same two colours are used for your results around the site
   if (s.h) st.setProperty('--last', s.h + '73'); else st.removeProperty('--last');
   if (D.dataset.board !== 'skin') st.setProperty('--board-img', plain(s).split(' 0 0 /')[0]); // plain squares until the picture is ready
   D.dataset.board = 'skin'; material(SOUNDS[s.t] || s.t);
@@ -58,7 +59,7 @@ export function newLookOnce() { if (prefs.get('lookMig', 0) >= 1) return; if (!S
 export function useBoard(name, own = prefs.get('skin', null)) {
   name = fixBoard(name); const D = document.documentElement, s = name === 'custom' ? own || SKINS.slate : SKINS[name];
   if (s) return useSkin(s);
-  turn++; for (const p of ['--on-light', '--on-dark', '--last', '--board-img', '--board-size']) D.style.removeProperty(p); D.dataset.board = name; material(/^wal|^wood/.test(name) ? 'wood' : 'club'); return Promise.resolve();
+  turn++; for (const p of ['--sq-l', '--sq-d', '--on-light', '--on-dark', '--last', '--board-img', '--board-size']) D.style.removeProperty(p); D.dataset.board = name; material(/^wal|^wood/.test(name) ? 'wood' : 'club'); return Promise.resolve();
 }
 
 // how the board behaves around the squares: corners, frame, piece size, hints and colours

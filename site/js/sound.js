@@ -71,8 +71,15 @@ export async function setFile(k, f) { // a player's own sound: stays in this bro
   if (f.size > 2e6) throw new Error('That file is over 2 MB.'); init(); const a = await f.arrayBuffer(); let b; try { b = await ctx.decodeAudioData(a.slice(0)); } catch (e) { throw new Error('That file is not a sound this browser can play.'); }
   if (b.duration > 10) throw new Error('Pick a sound under 10 seconds.'); files[k] = b; await kv.set('snd:' + k, a); setEvent(k, { s: 'file' });
 }
-// a short soft tick for a right answer in the speed drills; it climbs while you keep a streak going
-export function blip(n = 1) {
-  if (!level()) return; init(); if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime; o.type = 'triangle'; o.frequency.value = 520 * 2 ** (Math.min(n, 14) / 12);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16 * level(), t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09); o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.1);
+// ---------- the site's own small sounds: buttons, squares filling up, right answers. They follow the board you play on ----------
+const ui = () => prefs.get('uiSound', true);
+// a light knock from the board's material, for pressing things
+export function tap(rate = 1.55, gain = .16) { if (!level() || !ui()) return; init(); if (!ctx) return; const s = chosen(), L = pack(own(s) ? s : 'club').Move; if (L && L.length) sound(L[0], 'tap', { rate, gain }); }
+// one soft bell: i climbs a five-note scale, so any run of them sounds right together
+const SCALE = [0, 2, 4, 7, 9];
+export function note(i = 0, { gain = 1, at = 0, long = .34 } = {}) {
+  if (!level() || !ui()) return; init(); if (!ctx) return; const t = ctx.currentTime + at, f = 440 * 2 ** ((SCALE[((i % 5) + 5) % 5] + 12 * Math.floor(i / 5)) / 12), out = ctx.createGain(); out.gain.value = .15 * gain * level(); out.connect(ctx.destination);
+  for (const [k, g, d] of [[1, 1, long], [2, .32, long * .55], [5.04, .1, .06]]) { const o = ctx.createOscillator(), e = ctx.createGain(); o.frequency.value = f * k; e.gain.setValueAtTime(.0001, t); e.gain.exponentialRampToValueAtTime(g, t + .004); e.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(e).connect(out); o.start(t); o.stop(t + d + .02); }
 }
+export const chord = (from = 5) => [0, 2, 4, 5].forEach((n, i) => note(from + n, { at: i * .055, long: .6, gain: .9 }));
+export const blip = (n = 1) => note(Math.min(n, 14) - 1); // a right answer; it climbs while you keep a run going

@@ -6,7 +6,8 @@ import { h, prefs, toast, sleep, rnd } from '../util.js';
 import { api, ME, loadMe } from '../account.js';
 import { makeBoard, col, flipBtn } from '../board.js';
 import { Chess, dests } from '../chesslib.js';
-import { moveSound, play } from '../sound.js';
+import { moveSound, play, note } from '../sound.js';
+import { ring, jolt, roll } from '../feel.js';
 import { rate } from '../shared/glicko2.js';
 import { S } from '../data.js';
 
@@ -154,14 +155,15 @@ const stakes = (me, pr) => { const w = rate(me, { r: pr, rd: 75 }, 1), l = rate(
 
 // ---------- pages ----------
 let VISIT = 0;
-export async function render(root, mode = 'rated') {
+// set: part of today's training: { rank, next() }; one puzzle, tried until it is solved
+export async function render(root, mode = 'rated', set = null) {
   cleanup(); await (ME.ready || loadMe());
   const my = ++VISIT; root.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Loading…')));
   let I; try { I = await pzMap(); } catch (e) { root.replaceChildren(h('div', { class: 'box empty' }, h('h2', null, 'Puzzles did not load'), h('p', { class: 'muted' }, e.message), h('button', { class: 'button', onclick: () => render(root, mode) }, 'Try again'))); return; }
   // your rating and history come from the server; a slow answer never holds the first puzzle back
   const st = await Promise.race([loadState(), sleep(1500).then(() => STATE)]); if (my !== VISIT) return;
   if (mode === 'themes') return themesPage(root, I, st);
-  return rated(root, I, st);
+  return rated(root, I, st, set);
 }
 
 // the puzzle shown on the Play page is the one you get when you open Puzzles
@@ -169,7 +171,7 @@ let HANDED = null;
 export async function peekPuzzle() {
   if (!HANDED) { const I = await pzMap(), st = await Promise.race([loadState(), sleep(1500).then(() => STATE)]); HANDED = await pickPuzzle(I, st.rating.r + prefs.get('pzLevel', 0), { seen: st.ids }); }
   if (!HANDED) return null; const ch = new Chess(HANDED.fen), u = HANDED.moves[0]; ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' });
-  return { fen: ch.fen(), last: [u.slice(0, 2), u.slice(2, 4)], side: ch.turn(), rating: HANDED.rating };
+  return { fen: ch.fen(), last: [u.slice(0, 2), u.slice(2, 4)], side: ch.turn(), rating: HANDED.rating, mine: Math.round(STATE.rating.r) };
 }
 
 function frame(root, side) {
@@ -178,11 +180,11 @@ function frame(root, side) {
   const pb = new PuzzleBoard(boardEl); boardEl.parentNode.after(flipBtn(pb.cg)); ACTIVE.push(() => pb.leave()); return pb;
 }
 
-async function rated(root, I, st) {
+async function rated(root, I, st, set = null) {
   const me = st.rating, spots = await weakSpots(I);
   const qTheme = new URLSearchParams(location.search).get('theme');
-  let offset = prefs.get('pzLevel', 0), focus = qTheme && I.themes.includes(qTheme) ? qTheme : prefs.get('pzFocus', 'you'), cur = null, failed = false, autoNext = prefs.get('pzAuto', true);
-  const session = [];
+  let offset = prefs.get('pzLevel', 0), focus = qTheme && I.themes.includes(qTheme) ? qTheme : prefs.get('pzFocus', 'you'), cur = null, failed = false, autoNext = !set && prefs.get('pzAuto', true);
+  const session = []; let run = 0;
   const rating = h('strong', null, me.r), delta = h('em', { class: 'pz-delta' }), sparkBox = h('div', null, spark(st.history));
   const stake = h('p', { class: 'pz-stakes' });
   const status = h('p', { class: 'fb' }), info = h('div', { class: 'pz-info muted small' }), ctl = h('div', { class: 'row pz-ctl' }), strip = h('div', { class: 'pz-session' });
@@ -201,8 +203,9 @@ async function rated(root, I, st) {
   drawPicked();
   const auto = h('label', { class: 'chk muted small' }, h('input', { type: 'checkbox', checked: autoNext, onchange: e => { autoNext = e.target.checked; prefs.set('pzAuto', autoNext); } }), ' Next one automatically');
   const side = h('div', { class: 'box side pz-side' },
-    h('div', { class: 'pz-head' }, h('div', { class: 'pz-rating' }, rating, delta, h('span', null, me.n ? `Puzzle rating · ${me.n} done` : 'Puzzle rating · your first puzzles move it a lot')), sparkBox),
-    status, ctl, info, strip, h('details', { class: 'pz-set' }, h('summary', null, 'Difficulty and theme'), stake, levelChips, focusSel, picked), auto);
+    set ? h('div', { class: 'dl-h' }, set.rank) : null, h('div', { class: 'pz-head' }, h('div', { class: 'pz-rating' }, rating, delta, h('span', null, me.n ? `Puzzle rating, ${me.n} done` : 'Puzzle rating. Your first puzzles move it a lot')), sparkBox),
+    status, ctl, info, strip, h('details', { class: 'pz-set' }, h('summary', null, 'Difficulty and theme'), stake, levelChips, focusSel, picked), auto, h('a', { class: 'linkish', href: '/puzzles/themes' }, 'How you do by theme'));
+  if (set) side.querySelectorAll('.pz-set, .chk, .linkish').forEach(e => e.remove());
   const board = frame(root, side);
 
   async function report(win) {
@@ -211,7 +214,7 @@ async function rated(root, I, st) {
     try {
       const r = await api('/puzzle/result', { id: cur.id, rating: cur.rating, at: cur.at, win, line: win ? board.line : [] });
       if (!r.repeat) {
-        Object.assign(me, { r: r.r, rd: r.rd, vol: r.vol ?? me.vol, n: (me.n || 0) + 1, wins: (me.wins || 0) + (win ? 1 : 0) }); rating.textContent = r.r;
+        Object.assign(me, { r: r.r, rd: r.rd, vol: r.vol ?? me.vol, n: (me.n || 0) + 1, wins: (me.wins || 0) + (win ? 1 : 0) }); roll(rating, r.r);
         delta.textContent = (r.delta >= 0 ? '+' : '') + r.delta; delta.className = 'pz-delta ' + (r.delta >= 0 ? 'good' : 'bad');
         st.history.push([Date.now(), r.r, win ? 1 : 0]); sparkBox.replaceChildren(spark(st.history)); drawLevels();
         for (const t of cur0.themes) { const o = st.themes[t] || (st.themes[t] = [0, 0]); o[0]++; if (win) o[1]++; }
@@ -236,7 +239,8 @@ async function rated(root, I, st) {
       onStatus: (t, c) => { status.className = 'fb ' + c; status.textContent = t; },
       onWrong: () => {
         status.className = 'fb bad'; if (!failed) { failed = true; report(false); addStrip(false, cur); }
-        if (!autoNext || isReplay) { status.textContent = "That's not the move! Try something else."; return; }
+        jolt(board.cg.el.parentNode); run = 0; if (set) set.rank.miss();
+        if (!autoNext || isReplay) { status.textContent = "That's not it. Try something else."; return; }
         // automatic: show how it goes, then the next one
         status.textContent = 'Not that one. Watch:'; board.done = true; ctl.replaceChildren(btn('Next', next, 'button'), btn('Retry', () => play1(p, true)));
         later(() => { if (cur === p) board.reveal(() => later(() => { if (cur === p) next(); }, 900)); }, 420);
@@ -245,6 +249,7 @@ async function rated(root, I, st) {
         status.className = 'fb ' + (failed ? '' : 'good'); status.textContent = failed ? 'Puzzle complete!' : `Success! ${secs.toFixed(1)}s`;
         if (!failed) { report(true); addStrip(true, cur); }
         showInfo(); ctl.replaceChildren(btn('Next', next, 'button'), btn('Retry', () => play1(cur, true)));
+        ring(board.cg, board.last && board.last[1]); if (set) { set.rank.fill(); ctl.replaceChildren(); return later(set.next, 700); } if (!failed) note(Math.min(++run, 12)); else run = 0;
         if (autoNext && !isReplay) later(() => { if (cur === p) next(); }, failed ? 900 : 380);
       },
     });

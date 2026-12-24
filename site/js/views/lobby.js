@@ -2,10 +2,9 @@
 import { TCS } from '../shared/config.js';
 import { h, fx, kv, prefs, rnd, toast, now, go, bus } from '../util.js';
 import { Live, makeBoard, col } from '../board.js';
-import { famous } from '../brain/famous.js';
 import { Round, confirmBtn, resultText, winnerOf, reasonWord, icon } from '../round.js';
-import { LOBBY, challengeDialog, flairUrl, watchHref, sideName, tcOfGame, myGame } from '../lobbysock.js';
-import { Chess, START, mating } from '../chesslib.js';
+import { LOBBY, challengeDialog, flairUrl, watchHref } from '../lobbysock.js';
+import { Chess, START, dests } from '../chesslib.js';
 import { analyse } from '../chesslib.js';
 import { Eng, analyseGame } from '../engine.js';
 import { gameAccuracy, practical, clockModel, oneFix, label } from '../accuracy.js';
@@ -16,7 +15,7 @@ import { Maia } from '../brain/maia.js';
 import { loadYou } from '../brain/you.js';
 import { S, key, playerId } from '../data.js';
 import { getStreak, markActivity, today } from '../streak.js';
-import { play as sound } from '../sound.js';
+import { moveSound } from '../sound.js';
 import { ME, POOL, ratingText } from '../account.js';
 import { F } from '../features.js';
 import { CFG, ready as cfgReady, botName } from '../config.js';
@@ -26,74 +25,58 @@ export const BOTS = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500]; // fa
 const poolOf = id => POOLS.find(p => p.id === String(id)) || POOLS[1];
 const meName = () => (prefs.get('me', null) || {}).user || 'You';
 
-const RES_MARK = { win: ['W', 'good'], loss: ['L', 'bad'], draw: ['D', ''], abort: ['–', 'muted'] };
-// a small still board: click it to go there
-const mini = (fen, side, last) => { const el = h('div', { class: 'cg-board-el' }); requestAnimationFrame(() => makeBoard(el, { fen, orientation: col(side), lastMove: last, viewOnly: true, coordinates: false, animation: { enabled: false } })); return h('div', { class: 'mc-b' }, el); };
-const mcard = (href, board, title, line) => h('a', { class: 'mc', href }, board, h('b', null, title), h('span', null, line));
+// ---------- Play: a board that is ready to go. Move a piece and the game starts ----------
+const LEVELS = [['P', 'New player'], ['N', 'Casual player'], ['B', 'Club player'], ['R', 'Strong player'], ['Q', 'Engine, aims at your weak openings']];
+const TC_WORD = { 15: '15 sec', 30: '30 sec', 60: '1 min', 120: '2 min', 121: '2 | 1', 180: '3 min', 182: '3 | 2', 300: '5 min', 600: '10 min', 910: '15 | 10' };
+const men = p => h('i', { class: 'man', style: `background-image:url(/piece/${document.documentElement.dataset.piece || 'hype'}/${p}.svg)` });
+let home = null;
+function leaveHome() { if (home) removeEventListener('keydown', home); home = null; }
 
 export async function render(root) {
-  await cfgReady; const C = CFG.v;
-  const pools = POOLS.filter(p => C.play.timeControls[p.id]), bots = C.play.bots;
-  let botR = prefs.get('botR', 1200); if (!bots.some(b => b.r === botR)) { botR = bots.reduce((a, b) => Math.abs(b.r - 1200) < Math.abs(a.r - 1200) ? b : a, bots[0]).r; prefs.set('botR', botR); }
-  const start = async (poolId, R = prefs.get('botR', 1200), c = prefs.get('colour', 'r')) => {
-    if (ME.user) { const { newRated } = await import('./rated.js'); return newRated(poolId, R, c === 'r' ? undefined : c); }
-    go(`/play/game/${poolId}/${R}`);
+  leaveHome(); await cfgReady; const C = CFG.v;
+  const pools = POOLS.filter(p => C.play.timeControls[p.id]), bots = C.play.bots.slice().sort((a, b) => a.r - b.r);
+  let botR = prefs.get('botR', 1200); if (!bots.some(b => b.r === botR)) botR = bots.reduce((a, b) => Math.abs(b.r - 1200) < Math.abs(a.r - 1200) ? b : a, bots[0]).r;
+  let tc = String(prefs.get('tcPick', '30')); if (!pools.some(p => p.id === tc)) tc = (pools[1] || pools[0]).id;
+  let side = prefs.get('colour', 'r'), going = false;
+  const start = async first => {
+    if (going) return; going = true; goBtn.classList.add('busy'); const c = first ? 'w' : side === 'r' ? undefined : side;
+    try { if (ME.user) { const m = await import('./rated.js'); if (first) m.startWith(first); await m.newRated(tc, botR, c); } else go(`/play/game/${tc}/${botR}` + (c ? '/' + c : '')); }
+    finally { going = false; goBtn.classList.remove('busy'); if (root.isConnected && first) ready(); }
   };
-  // one click on a time control starts the game
-  const tiles = h('div', { class: 'pairing' }, ...pools.map(p => h('button', { class: 'pool', onclick: () => start(p.id) }, h('span', { class: 'tc' }, p.label), h('span', { class: 'pk' }, p.pool))));
-  const LEVEL_NOTE = ['New player', 'Casual player', 'Club player', 'Strong player', 'Engine, aims at your weak openings'];
-  const sorted = bots.slice().sort((a, b) => a.r - b.r);
-  const levelNote = h('span', { class: 'lv-note' }), setNote = r => { levelNote.textContent = LEVEL_NOTE[sorted.findIndex(b => b.r === r)] || ''; };
-  const botCards = h('div', { class: 'lv-row' }, ...sorted.map((b, i) => h('button', { class: 'lv-btn', 'aria-label': botName(b.r), 'aria-pressed': String(b.r === botR), title: botName(b.r), onclick: e => { prefs.set('botR', b.r); setNote(b.r); botCards.querySelectorAll('.lv-btn').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); } }, String(i + 1))));
-  setNote(botR);
-  const colour = prefs.get('colour', 'r');
-  const kingBtn = (c, t) => h('button', { class: 'ch-col sm ' + t.toLowerCase(), 'aria-pressed': String(c === colour), title: t, 'aria-label': t, onclick: e => { prefs.set('colour', c); seg.querySelectorAll('.ch-col').forEach(x => x.setAttribute('aria-pressed', String(x === e.currentTarget))); } }, h('i', { class: 'ch-king' }));
-  const seg = h('div', { class: 'ch-cols sm lob-cols' }, kingBtn('b', 'Black'), kingBtn('r', 'Random'), kingBtn('w', 'White'));
 
-  // three things to do besides a game, each with its next position on a small board
-  const blunder = h('div', { class: 'mc-slot' }), puzzle = h('div', { class: 'mc-slot' }), clones = h('div', { class: 'box fam-box' }, h('h2', null, 'Clones'));
-  const nm = h('input', { class: 'input', placeholder: 'chess.com name', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Your chess.com username' });
-  const ask = () => h('form', { class: 'mc mc-ask', onsubmit: async e => { e.preventDefault(); if (!nm.value.trim()) return nm.focus(); (await import('../blunders.js')).setMyId(nm.value.trim(), 'cc'); go('/blunders'); } }, h('div', { class: 'mc-b' }, h('p', null, 'Your own blunders, one after another.'), nm, h('button', { class: 'button', type: 'submit' }, 'Find mine')), h('b', null, 'Fix your blunders'), h('a', { href: '/blunders' }, 'I play on Lichess'));
-  (async () => {
-    const { myId, loadBox, pickCard } = await import('../blunders.js'), B = await loadBox(myId()), c = pickCard(B);
-    blunder.replaceChildren(c ? mcard('/blunders', mini(c.at, c.at.split(' ')[1], c.lead && c.lead.m.length ? [c.lead.m.at(-1).slice(0, 2), c.lead.m.at(-1).slice(2, 4)] : undefined), 'Fix your blunders', `You played ${c.san}`) : myId() ? mcard('/blunders', mini(START, 'w'), 'Fix your blunders', 'Find more in your games') : ask());
-  })().catch(() => blunder.replaceChildren(ask()));
-  import('./puzzles.js').then(m => m.peekPuzzle()).then(p => { if (p) puzzle.replaceChildren(mcard('/puzzles', mini(p.fen, p.side, p.last), 'Puzzles', `${p.side === 'w' ? 'White' : 'Black'} to move`)); else puzzle.remove(); }).catch(() => puzzle.remove());
-  famous().then(l => clones.append(...l.slice(0, 5).map(f => h('a', { class: 'fam-p', href: '/clone/' + encodeURIComponent(f.id) }, h('b', null, f.title ? h('i', null, f.title) : null, f.name))), h('a', { class: 'fam-all', href: '/clone' }, l.length ? 'Clone anyone else' : 'Clone any player')));
+  // ---------- the board ----------
+  const boardEl = h('div', { class: 'cg-board-el' }), hint = h('p', { class: 'hm-hint' });
+  const cg = makeBoard(boardEl, { movable: { free: false, showDests: true, events: { after: (o, d) => { const c = new Chess(), m = c.move({ from: o, to: d }); moveSound(m); start(o + d); } } }, premovable: { enabled: false } });
+  const ready = () => { const w = side !== 'b', c = new Chess(); cg.set({ fen: START, orientation: w ? 'white' : 'black', turnColor: 'white', lastMove: undefined, movable: { color: w ? 'white' : undefined, dests: w ? dests(c) : new Map() } }); hint.textContent = w ? 'Move a piece to start' : 'You have Black. Press Play'; };
 
-  const recent = h('div', { class: 'recent' }, h('p', { class: 'muted small' }, 'Loading…')), recentBox = h('div', { class: 'box' }, h('h2', null, 'Your games'), recent);
-  // people online right now: challenge them, watch them, or send a friend a link
-  const onlineBox = ME.user ? h('div', { class: 'box online-box' }) : null, nowBox = h('div', { class: 'box now-box', hidden: true });
-  const drawOnline = () => {
-    const me = ME.user.name, list = LOBBY.online.filter(p => p.name !== me).sort((a, b) => !!b.playing - !!a.playing);
-    onlineBox.replaceChildren(h('h2', null, 'Online now', h('span', { class: 'count' }, LOBBY.up ? String(list.length) : '')),
-      !LOBBY.up ? h('p', { class: 'muted small' }, 'Connecting…') : !list.length ? h('p', { class: 'muted small' }, 'Nobody else right now.')
-      : h('div', { class: 'ol' }, ...list.slice(0, 8).map(p => h('div', { class: 'ol-row' + (p.playing ? ' busy' : '') },
-          h('i', { class: 'ol-dot', title: p.playing ? 'Playing' : 'Online' }),
-          h('a', { class: 'ol-name', href: '/member/' + encodeURIComponent(p.name) }, p.name, p.flair ? h('img', { class: 'flair', src: flairUrl(p.flair), alt: '' }) : null),
-          p.playing ? h('a', { class: 'ol-act', href: watchHref(p.playing), title: 'Watch ' + p.name }, icon('eye'), 'Watch')
-            : h('button', { class: 'ol-act go', title: 'Challenge ' + p.name, onclick: () => challengeDialog(p.name) }, 'Play')))),
-      list.length > 8 ? h('p', { class: 'muted small' }, `and ${list.length - 8} more`) : '', h('a', { class: 'fr-open', href: '/friend' }, 'Play a friend with a link'));
-    const mineG = myGame(); nowBox.hidden = !mineG;
-    if (mineG) nowBox.replaceChildren(h('b', null, 'You\'re in a game'), h('span', { class: 'muted' }, `${sideName(mineG.w)} vs ${sideName(mineG.b)} · ${tcOfGame(mineG)}`), h('a', { class: 'button small', href: mineG.href }, 'Return'));
+  // ---------- what to play ----------
+  const pickOne = (box, b) => box.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  const tcs = h('div', { class: 'keys tcs', role: 'group', 'aria-label': 'Time' }, ...pools.map(p => { const [n, u] = (TC_WORD[p.id] || p.label).split(' '); return h('button', { class: 'key', 'aria-pressed': String(p.id === tc), onclick: e => { tc = p.id; prefs.set('tcPick', tc); pickOne(tcs, e.currentTarget); } }, h('b', { class: 'n' }, n), h('span', null, u || p.pool)); }));
+  const note = h('p', { class: 'foe-t' }), setNote = () => { const i = bots.findIndex(b => b.r === botR); note.replaceChildren(h('b', null, botName(botR)), h('span', null, (LEVELS[i] || LEVELS[1])[1])); };
+  const foes = h('div', { class: 'keys foes', role: 'group', 'aria-label': 'Bot level' }, ...bots.map((b, i) => h('button', { class: 'key', 'aria-label': botName(b.r), title: botName(b.r), 'aria-pressed': String(b.r === botR), onclick: e => { botR = b.r; prefs.set('botR', botR); pickOne(foes, e.currentTarget); setNote(); } }, men('b' + (LEVELS[i] || LEVELS[4])[0]))));
+  const sides = h('div', { class: 'keys sides', role: 'group', 'aria-label': 'Side' }, ...[['w', 'White'], ['r', 'Random'], ['b', 'Black']].map(([c, t]) => h('button', { class: 'key s-' + c, title: t, 'aria-label': t, 'aria-pressed': String(c === side), onclick: e => { side = c; prefs.set('colour', c); pickOne(sides, e.currentTarget); ready(); } }, ...(c === 'r' ? [h('span', { class: 'half' }, men('wK'), men('bK'))] : [men(c + 'K')]))));
+  const goBtn = h('button', { class: 'button big go', onclick: () => start() }, 'Play');
+  setNote();
+
+  // ---------- people: only when somebody is there ----------
+  const people = h('div', { class: 'hm-people' });
+  const drawPeople = () => {
+    const list = ME.user ? LOBBY.online.filter(p => p.name !== ME.user.name).sort((a, b) => !!b.playing - !!a.playing) : [];
+    people.replaceChildren(...list.slice(0, 5).map(p => h('div', { class: 'ol-row' + (p.playing ? ' busy' : '') }, h('i', { class: 'ol-dot', title: p.playing ? 'Playing' : 'Online' }),
+      h('a', { class: 'ol-name', href: '/member/' + encodeURIComponent(p.name) }, p.name, p.flair ? h('img', { class: 'flair', src: flairUrl(p.flair), alt: '' }) : null),
+      p.playing ? h('a', { class: 'ol-act', href: watchHref(p.playing), title: 'Watch ' + p.name }, icon('eye'), 'Watch') : h('button', { class: 'ol-act go', title: 'Challenge ' + p.name, onclick: () => challengeDialog(p.name) }, 'Play'))),
+      list.length > 5 ? h('p', { class: 'muted small' }, `and ${list.length - 5} more online`) : '', h('a', { class: 'fr-open', href: '/friend' }, 'Play a friend'));
   };
-  if (ME.user) { drawOnline(); const off = bus.on('lobby', () => { if (!onlineBox.isConnected) return off(); drawOnline(); }); }
-  root.replaceChildren(h('div', { class: 'lobby' },
-    h('div', { class: 'page' }, nowBox,
-      h('div', { class: 'box play-box' }, h('h1', null, 'Play'), tiles,
-        h('div', { class: 'lob-row' }, h('div', { class: 'lob-bots' }, h('span', { class: 'lob-l' }, 'Bot level'), botCards, levelNote), h('div', { class: 'lob-side' }, h('span', { class: 'lob-l' }, 'Side'), seg))),
-      h('div', { class: 'mcs' }, blunder, puzzle, clones)),
-    h('div', { class: 'lobby-side' }, onlineBox, recentBox)));
-  if (!ME.user) { recentBox.remove(); return; }
-  try {
-    const { api } = await import('../account.js'); const p = await api('/user/' + encodeURIComponent(ME.user.name));
-    const games = (p.games || []).concat(p.live || []).filter(g => g.result !== 'abort').sort((a, b) => b.created_at - a.created_at).slice(0, 6);
-    if (!games.length) return recentBox.remove();
-    recent.replaceChildren(...games.map(g => { const [m, cls] = RES_MARK[g.result] || ['?', '']; const pool = POOLS.find(x => x.id === String(g.tc));
-      return h('a', { class: 'rg', href: (g.pvp ? '/play/live/' : '/game/') + g.id }, h('span', { class: 'rg-mark ' + cls }, m), h('span', { class: 'rg-who' }, g.pvp ? g.opp : botName(g.bot_r)), h('span', { class: 'rg-tc muted' }, pool ? pool.label : g.tc + 's'), h('span', { class: 'rg-when muted' }, ago(g.created_at))); }), h('a', { class: 'fam-all', href: '/member/' + encodeURIComponent(ME.user.name) }, 'All games'));
-  } catch (e) { recent.replaceChildren(h('p', { class: 'muted' }, 'Could not load your games.')); }
+  drawPeople(); const off = bus.on('lobby', () => { if (!people.isConnected) return off(); drawPeople(); });
+
+  const you = h('aside', { class: 'r-side hm-you' });
+  root.replaceChildren(h('div', { class: 'round home' }, you, h('div', { class: 'r-board' }, h('div', { class: 'board-wrap' }, boardEl), hint),
+    h('section', { class: 'panel hm-go' }, h('h1', null, 'Play'), h('div', { class: 'pn' }, tcs), h('div', { class: 'pn' }, foes, note), h('div', { class: 'pn' }, sides), h('div', { class: 'pn dock' }, goBtn), h('div', { class: 'pn' }, people))));
+  ready(); import('../you.js').then(m => m.youCard(you)).catch(e => console.error(e));
+  // the keyboard works too: Enter plays, 1 to 5 picks the level
+  home = e => { if (!goBtn.isConnected) return leaveHome(); if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (e.target.closest && e.target.closest('input, select, textarea, button, a, .modal-veil'))) return; if (e.key === 'Enter') { e.preventDefault(); goBtn.click(); } else if (foes.children[+e.key - 1]) foes.children[+e.key - 1].click(); };
+  addEventListener('keydown', home);
 }
-function ago(ms) { const d = (Date.now() - ms) / 1000; if (d < 3600) return Math.max(1, Math.round(d / 60)) + 'm'; if (d < 86400) return Math.round(d / 3600) + 'h'; return Math.round(d / 86400) + 'd'; }
 
 // ---------- bot opponent ----------
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
@@ -128,7 +111,7 @@ function makeBot(R, base, getUser) {
 
 // ---------- game page ----------
 let live = null, abortTimer = 0;
-export function cleanup() { if (live) live.kill(); live = null; clearTimeout(abortTimer); }
+export function cleanup() { leaveHome(); if (live) live.kill(); live = null; clearTimeout(abortTimer); }
 
 export async function game(root, poolId = '30', botR = '1200', colour) {
   cleanup();

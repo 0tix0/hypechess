@@ -59,9 +59,9 @@ export async function session(root, cx, only) {
   await (ME.ready || loadMe()); const id = myId(); if (cx.dead) return; if (!id) return void go('/blunders', true);
   const boardEl = h('div', { class: 'cg-board-el' }), wrap = h('div', { class: 'board-wrap' }, boardEl), fuse = h('div', { class: 'fuse' }, h('i')), cover = h('div', { class: 'bl-cover' }, h('b', null, 'Getting your games…'));
   const title = h('h1'), rule = h('p', { class: 'dl-line' }), dots = h('div', { class: 'tr-dots' }), say = h('div', { class: 'tr-say', 'aria-live': 'polite' }), from = h('div', { class: 'tr-from' });
-  root.replaceChildren(h('div', { class: 'play-grid bl' }, h('div', { class: 'board-col' }, fuse, wrap), h('div', { class: 'bl-side' }, h('div', { class: 'box lk-side' }, h('a', { href: '/bullet' }, 'Bullet'), title, rule, dots, say, from)))); wrap.append(cover);
+  root.replaceChildren(h('div', { class: 'play-grid bl' }, h('div', { class: 'board-col' }, fuse, wrap), h('div', { class: 'bl-side' }, h('div', { class: 'box lk-side' }, h('a', { href: '/train' }, 'Train'), title, rule, dots, say, from)))); wrap.append(cover);
   const cg = makeBoard(boardEl, { animation: { enabled: true, duration: 90 }, movable: { free: false, showDests: true, events: { after: (o, d, x) => moved(o, d, !!(x && x.premove)) } }, premovable: { enabled: true, showDests: true, castle: true }, drawable: { enabled: false, visible: true } }); cg.set({ fen: START, movable: none });
-  const fail = t => cover.replaceChildren(h('b', null, t), h('a', { class: 'button', href: '/bullet' }, 'Back'));
+  const fail = t => cover.replaceChildren(h('b', null, t), h('a', { class: 'button', href: '/train' }, 'Back'));
   let M, B, games; try { [M, B, games] = await Promise.all([loadPoints(), loadLeaks(id), loadGames(id)]); } catch (e) { return fail(e.message); } if (cx.dead) return;
   if (!games.some(is30)) return fail('This needs games of 30 seconds.');
   if (!B.ready) { await readInBackground(M, id, B, games, (i, n) => { if (!cx.dead && n) cover.replaceChildren(h('b', null, 'Reading your games'), h('span', null, `${i} of ${n}`)); }); if (cx.dead) return; }
@@ -129,9 +129,9 @@ export async function session(root, cx, only) {
   }
   function end() {
     phase = 'idle'; markActivity('bullet').catch(() => {}); play('win'); cover.hidden = false; cg.set({ movable: none });
-    cover.replaceChildren(h('b', null, `All ${total} right`), h('span', null, `${first} on the first try. In your next games: ${(RULE[what] || 'keep that speed.').replace(/^./, c => c.toLowerCase())}`), h('div', { class: 'row' }, h('button', { class: 'button big button-empty', onclick: begin }, `${SET} more`), h('a', { class: 'button big', href: '/bullet' }, 'Done')));
+    cover.replaceChildren(h('b', null, `All ${total} right`), h('span', null, `${first} on the first try. In your next games: ${(RULE[what] || 'keep that speed.').replace(/^./, c => c.toLowerCase())}`), h('div', { class: 'row' }, h('button', { class: 'button big button-empty', onclick: begin }, `${SET} more`), h('a', { class: 'button big', href: '/train' }, 'Done')));
   }
-  function begin() { fill(); if (!Q.length) return cover.replaceChildren(h('b', null, 'All done for today'), h('span', null, 'They come back on other days, and new ones come from your next games.'), h('a', { class: 'button big', href: '/bullet' }, 'Done')); deal(); }
+  function begin() { fill(); if (!Q.length) return cover.replaceChildren(h('b', null, 'All done for today'), h('span', null, 'They come back on other days, and new ones come from your next games.'), h('a', { class: 'button big', href: '/train' }, 'Done')); deal(); }
   pips(); dots.replaceChildren();
   cover.replaceChildren(h('b', null, leakName(what)), h('span', null, 'Positions from your own games, where it happened. Get it wrong and you do it again until it is right.'), h('button', { class: 'button big', onclick: begin }, 'Start'));
   cx.stop = () => { turnNo++; phase = 'idle'; };
