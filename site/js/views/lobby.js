@@ -1,7 +1,7 @@
 // hypechess — Play: quick pairing lobby and bot games (AGPL-3.0-or-later)
 import { TCS } from '../shared/config.js';
 import { h, kv, prefs, rnd, toast, now, go, bus } from '../util.js';
-import { Live, makeBoard, col } from '../board.js';
+import { Live, col } from '../board.js';
 import { Round, confirmBtn, resultText, winnerOf, reasonWord, icon } from '../round.js';
 import { LOBBY, challengeDialog, flairUrl, watchHref } from '../lobbysock.js';
 import { Chess, START, dests } from '../chesslib.js';
@@ -29,7 +29,7 @@ const meName = myName;
 const LEVELS = [['P', 'New player'], ['N', 'Casual player'], ['B', 'Club player'], ['R', 'Strong player'], ['Q', 'Engine, aims at your weak openings']];
 const TC_WORD = { 15: '15 sec', 30: '30 sec', 60: '1 min', 120: '2 min', 121: '2 | 1', 180: '3 min', 182: '3 | 2', 300: '5 min', 600: '10 min', 910: '15 | 10' };
 export const men = p => h('i', { class: 'man ' + p, style: `background-image:url(/piece/${document.documentElement.dataset.piece || 'cburnett'}/${p}.svg)` });
-let home = null;
+let home = null, opening = null;
 function leaveHome() { if (home) removeEventListener('keydown', home); home = null; }
 
 export async function render(root) {
@@ -39,21 +39,21 @@ export async function render(root) {
   let tc = String(prefs.get('tcPick', '30')); if (!pools.some(p => p.id === tc)) tc = (pools[1] || pools[0]).id;
   let side = prefs.get('colour', 'r'), going = false;
   const start = async first => {
-    if (going) return; going = true; goBtn.classList.add('busy'); const c = first ? 'w' : side === 'r' ? undefined : side;
+    if (going) return; going = true; goBtn.classList.add('busy'); const c = first ? 'w' : side === 'r' ? undefined : side; opening = first || null;
     try { if (ME.user) { const m = await import('./rated.js'); if (first) m.startWith(first); await m.newRated(tc, botR, c); } else go(`/play/game/${tc}/${botR}` + (c ? '/' + c : '')); }
     finally { going = false; goBtn.classList.remove('busy'); if (root.isConnected && first) ready(); }
   };
 
-  // ---------- the board ----------
-  const boardEl = h('div', { class: 'cg-board-el' }), hint = h('p', { class: 'hm-hint' });
-  const cg = makeBoard(boardEl, { movable: { free: false, showDests: true, events: { after: (o, d) => { const c = new Chess(), m = c.move({ from: o, to: d }); moveSound(m); start(o + d); } } }, premovable: { enabled: false } });
-  const ready = () => { const w = side !== 'b', c = new Chess(); cg.set({ fen: START, orientation: w ? 'white' : 'black', turnColor: 'white', lastMove: undefined, movable: { color: w ? 'white' : undefined, dests: w ? dests(c) : new Map() } }); hint.textContent = w ? 'Move a piece to start' : 'You have Black. Press Play'; };
+  // ---------- the board: the same frame as a running game, so nothing moves when it starts ----------
+  const hint = h('p', { class: 'hm-hint' }), ui = Round(root, { still: true, board: { movable: { free: false, showDests: true, events: { after: (o, d) => { const c = new Chess(), m = c.move({ from: o, to: d }); moveSound(m); start(o + d); } } }, premovable: { enabled: false } } }), cg = ui.cg;
+  const ready = () => { const w = side !== 'b', c = new Chess(); cg.set({ fen: START, orientation: w ? 'white' : 'black', turnColor: 'white', lastMove: undefined, movable: { color: w ? 'white' : undefined, dests: w ? dests(c) : new Map() } }); hint.textContent = w ? 'Or move a piece' : ''; };
+  const bars = () => { const t = poolOf(tc); ui.players({ name: botName(botR), bot: true }, { name: meName() }); ui.clock.setup(t.base, t.base); };
 
   // ---------- what to play ----------
   const pickOne = (box, b) => box.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-  const tcs = h('div', { class: 'keys tcs', role: 'group', 'aria-label': 'Time' }, ...pools.map(p => { const [n, u] = (TC_WORD[p.id] || p.label).split(' '); return h('button', { class: 'key', 'aria-pressed': String(p.id === tc), onclick: e => { tc = p.id; prefs.set('tcPick', tc); pickOne(tcs, e.currentTarget); } }, h('b', { class: 'n' }, n), h('span', null, u || p.pool)); }));
+  const tcs = h('div', { class: 'keys tcs', role: 'group', 'aria-label': 'Time' }, ...pools.map(p => { const [n, u] = (TC_WORD[p.id] || p.label).split(' '); return h('button', { class: 'key', 'aria-pressed': String(p.id === tc), onclick: e => { tc = p.id; prefs.set('tcPick', tc); pickOne(tcs, e.currentTarget); bars(); } }, h('b', { class: 'n' }, n), h('span', null, u || p.pool)); }));
   const note = h('p', { class: 'foe-t' }), setNote = () => { const i = bots.findIndex(b => b.r === botR); note.replaceChildren(h('b', null, botName(botR)), h('span', null, (LEVELS[i] || LEVELS[1])[1])); };
-  const foes = h('div', { class: 'keys foes', role: 'group', 'aria-label': 'Bot level' }, ...bots.map((b, i) => h('button', { class: 'key', 'aria-label': botName(b.r), title: botName(b.r), 'aria-pressed': String(b.r === botR), onclick: e => { botR = b.r; prefs.set('botR', botR); pickOne(foes, e.currentTarget); setNote(); } }, men('b' + (LEVELS[i] || LEVELS[4])[0]))));
+  const foes = h('div', { class: 'keys foes', role: 'group', 'aria-label': 'Bot level' }, ...bots.map((b, i) => h('button', { class: 'key', 'aria-label': botName(b.r), title: botName(b.r), 'aria-pressed': String(b.r === botR), onclick: e => { botR = b.r; prefs.set('botR', botR); pickOne(foes, e.currentTarget); setNote(); bars(); } }, men('b' + (LEVELS[i] || LEVELS[4])[0]))));
   const sides = h('div', { class: 'keys sides', role: 'group', 'aria-label': 'Side' }, ...[['w', 'White'], ['r', 'Random'], ['b', 'Black']].map(([c, t]) => h('button', { class: 'key s-' + c, title: t, 'aria-label': t, 'aria-pressed': String(c === side), onclick: e => { side = c; prefs.set('colour', c); pickOne(sides, e.currentTarget); ready(); } }, ...(c === 'r' ? [h('span', { class: 'half' }, men('wK'), men('bK'))] : [men(c + 'K')]))));
   const goBtn = h('button', { class: 'button big go', onclick: () => start() }, 'Play');
   setNote();
@@ -69,10 +69,9 @@ export async function render(root) {
   };
   drawPeople(); const off = bus.on('lobby', () => { if (!people.isConnected) return off(); drawPeople(); });
 
-  const you = h('aside', { class: 'r-side hm-you' });
-  root.replaceChildren(h('div', { class: 'round home' }, you, h('div', { class: 'r-board' }, h('div', { class: 'board-wrap' }, boardEl), hint),
-    h('section', { class: 'panel hm-go' }, h('h1', null, 'Play'), h('div', { class: 'pn' }, tcs), h('div', { class: 'pn pn-f' }, foes, note), h('div', { class: 'pn pn-s' }, sides), h('div', { class: 'pn dock' }, goBtn), h('div', { class: 'pn' }, people))));
-  ready(); import('../you.js').then(m => m.youCard(you)).catch(e => console.error(e));
+  const you = h('section', { class: 'hm-you' }), frame = ui.root; frame.classList.add('home'); ui.side.remove();
+  frame.querySelector('.r-table').replaceWith(h('section', { class: 'panel hm-go' }, h('h1', null, 'Play'), h('div', { class: 'pn' }, tcs), h('div', { class: 'pn pn-f' }, foes, note), h('div', { class: 'pn pn-s' }, sides), h('div', { class: 'pn dock' }, goBtn, hint), h('div', { class: 'pn' }, people))); frame.append(you);
+  ready(); bars(); import('../you.js').then(m => m.youCard(you)).catch(e => console.error(e));
   // the keyboard works too: Enter plays, 1 to 5 picks the level
   home = e => { if (!goBtn.isConnected) return leaveHome(); if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (e.target.closest && e.target.closest('input, select, textarea, button, a, .modal-veil'))) return; if (e.key === 'Enter') { e.preventDefault(); goBtn.click(); } else if (foes.children[+e.key - 1]) foes.children[+e.key - 1].click(); };
   addEventListener('keydown', home);
@@ -146,7 +145,8 @@ export async function game(root, poolId = '30', botR = '1200', colour) {
       : confirmBtn('flag', 'Resign', () => live.finish('loss', 'You resigned.', 'resign'));
   };
   ui.controls(resignBtn());
-  live.begin();
+  const m1 = me === 'w' ? opening : null; opening = null; live.begin();
+  if (m1) { const c = new Chess(), o = m1.slice(0, 2), d = m1.slice(2, 4); c.move({ from: o, to: d }); cg.set({ fen: c.fen(), lastMove: [o, d] }); live.userMove(o, d); }
   // abort if the player never makes a first move
   abortTimer = setTimeout(() => { if (live && !live.over && !live.log.some(l => l.by === 'me')) live.finish('abort', 'Aborted: no first move in 15 seconds.'); }, 15000 + (me === 'b' ? 3000 : 0));
 

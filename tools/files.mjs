@@ -18,18 +18,28 @@ save('index.html', text('index.html').replace(/<!--core-->[^]*?<!--end-->/, `<!-
 // site/p/*.html are copies of index.html that only differ in that; site/_redirects sends each address to its copy
 const FREE = 'Free, no account needed.', modes = [...text('js/shared/room.js').matchAll(/^  '([\w-]+)': \{ name: '([^']+)', line: '([^']+)'(.*)$/gm)].filter(m => !/race:/.test(m[4])), CARDS = [ // address, file, title, words, picture
   ['/train/minefield', 'minefield', 'Minefield: dodge the blunder before you play it', `24 positions from real games. In some of them a player blundered, and you are not told which. ${FREE}`, 'train'],
+  ['/train/*', 'train', '', '', ''], ['/clone/*', 'clone', '', '', ''],
   ['/train', 'train', 'Train on your own chess mistakes', `Type your chess.com or Lichess name. Hypechess finds the habit that costs you the most rating points and trains you on positions from your own games. ${FREE}`, 'train'],
   ['/clone', 'clone', 'Play a clone of anyone on chess.com or Lichess', `Type a name and play a computer with their openings, their speed and their mistakes. A friend, a rival, or yourself. ${FREE}`, 'clone'],
+  ['/play', 'play', 'Play fast chess against bots that play like people', `15 seconds to 3 minutes, against bots of five levels, a friend through a link, or people. ${FREE}`, ''],
+  ['/puzzles', 'puzzles', 'Chess puzzles picked for your level', `Puzzles from real games, one after another, at your level. ${FREE}`, ''],
+  ['/analysis', 'analysis', 'Review your chess.com and Lichess games', `Open any of your games and see each mistake and the better move. ${FREE}`, ''],
+  ['/blunders', 'blunders', 'Your blunders, one by one, until you find the right move', `Taken from your own chess.com or Lichess games. ${FREE}`, 'train'],
+  ['/about', 'about', 'About Hypechess', 'Who makes Hypechess, how the trainer and the clones work, and where the numbers come from.', ''],
   ['/friend/*', 'invite', 'You are invited to a game of chess', 'Open the link and play. No account needed.', 'friend'],
   ...modes.flatMap(([, k, name, line]) => [[`/modes/${k}`, k, `${name}: chess with one rule changed`, `${line} Against the computer, a friend or anyone. ${FREE}`, k], [`/modes/${k}/*`, 'invite-' + k, `You are invited to a game of ${name}`, `${line} Open the link and play, no account needed.`, k]]),
   ['/modes', 'modes', 'Chess with one rule changed', `The edge of the board falls away. One of their pieces is secretly yours. You may say no to a move. ${modes.length} modes, against the computer, a friend or anyone. ${FREE}`, 'falling-board'],
 ];
 { const base = text('index.html'), esc = t => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'), put = (s, from, to) => { if (!from.test(s)) throw new Error('index.html has changed: ' + from); return s.replace(from, () => to); }; fs.mkdirSync(path.join(ROOT, 'p'), { recursive: true });
-  for (const [at, file, title, words, pic] of CARDS) { const t = esc(title), d = esc(words), u = 'https://hypechess.pro' + at.replace('/*', ''); if (!fs.existsSync(path.join(ROOT, `img/og/${pic}.jpg`))) throw new Error('no picture for ' + at); let s = base;
+  for (const [at, file, title, words, pic] of CARDS) { if (!title) continue; const t = esc(title), d = esc(words), u = 'https://hypechess.pro' + at.replace('/*', ''); if (pic && !fs.existsSync(path.join(ROOT, `img/og/${pic}.jpg`))) throw new Error('no picture for ' + at); let s = base;
     s = put(s, /<title>[^<]*<\/title>/, `<title>${t} · Hypechess</title>`); s = put(s, /<meta name="description" content="[^"]*">/, `<meta name="description" content="${d}">`); s = put(s, /<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${u}">`); s = put(s, /<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${t}">`);
-    s = put(s, /<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${d}">`); s = put(s, /<meta property="og:url" content="[^"]*">/, `<meta property="og:url" content="${u}">`); s = put(s, /\/img\/og\.jpg\?v=\d+/, `/img/og/${pic}.jpg?v=1`); s = put(s, /<h1>[^<]*<\/h1>\n<p>[^<]*<\/p>/, `<h1>${t}</h1>\n<p>${d}</p>`);
+    s = put(s, /<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${d}">`); s = put(s, /<meta property="og:url" content="[^"]*">/, `<meta property="og:url" content="${u}">`); if (pic) s = put(s, /\/img\/og\.jpg\?v=\d+/, `/img/og/${pic}.jpg?v=1`); s = put(s, /<h1>[^<]*<\/h1>\n<p>[^<]*<\/p>/, `<h1>${t}</h1>\n<p>${d}</p>`);
     fs.writeFileSync(path.join(ROOT, `p/${file}.html`), s); }
   save('_redirects', text('_redirects').replace(/# --- previews[^]*?# --- end\n/, '').replace(/^(#.*\n)?/, a => a + `# --- previews: written by tools/files.mjs\n${CARDS.map(([at, f]) => `${at.padEnd(26)} /p/${f}  200\n`).join('')}# --- end\n`)); }
+
+// ---------- guides, privacy, terms and "not found" are plain pages, with the same menu, footer and styles as the app ----------
+{ const base = text('index.html'), get = r => { const m = base.match(r); if (!m) throw new Error('index.html has changed: ' + r); return m[0]; }, head = get(/<header id="top">[^]*?<\/header>/).replace(/ class="active"/g, ''), foot = get(/<footer id="foot">[^]*?<\/footer>/), css = get(/<link rel="stylesheet" href="\/css\/app\.css[^]*?ui\.css\?v=\d+">/);
+  for (const p of ['/404.html', '/privacy.html', '/terms.html', ...walk('/learn').filter(p => p.endsWith('.html'))]) save(p, text(p).replace(/<html[^>]*>/, '<html lang="en" data-theme="dark" data-page="plain">').replace(/<body class="(static|plain)">/, '<body class="plain">').replace(/<header id="top">[^]*?<\/header>/, () => head).replace(/<footer id="foot">[^]*?<\/footer>/, () => foot).replace(/<link rel="stylesheet" href="\/css\/app\.css[^>]*>(\s*<link rel="stylesheet" href="\/css\/(themes|ui)\.css[^>]*>)*/, () => css)); }
 
 // ---------- the list ----------
 const f = { '/': hash(read('index.html')) }; for (const d of ['js', 'css', 'font', 'img', 'piece', 'sound', 'texture', 'board', 'flair']) for (const p of walk('/' + d)) if (!/\.(txt|md|json)$/i.test(p) && !p.startsWith('/img/flags/')) f[p] = hash(read(p));

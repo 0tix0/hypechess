@@ -173,7 +173,7 @@ export async function route() {
     if (needsPlayer) { const t = setTimeout(() => { if (my === seq) main.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Getting ' + S.user + '’s games…'))); }, 250); await player(); clearTimeout(t); if (my !== seq) return; }
     const fn = await loader(); if (my !== seq) return; // a newer navigation started while this one loaded
     let shown = null;
-    const first = PG.first; await (first ? f => f() : swap)(async () => {
+    const first = PG.first, game = /^play\/(game|rated|live)$/.test(key); await (first || game ? f => f() : swap)(async () => { // a game starts at once, without a page change
       await cleanup(); if (my !== seq) return; let root = main;
       if (section) { root = h('div'); main.replaceChildren(h('div', { class: 'page' }, tabs(section, key === 'play/game' ? '' : key), root)); }
       if (first) { if (!calm() && !document.getElementById('hold')) { main.classList.add('come'); setTimeout(() => main.classList.remove('come'), 400); } } else window.scrollTo({ top: 0 }); shown = Promise.resolve(fn(root, ...args.map(decodeURIComponent))); shown.catch(() => {});
