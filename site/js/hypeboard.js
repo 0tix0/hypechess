@@ -179,7 +179,7 @@ export function Board(root, config = {}) {
 
   // ---------- for the page ----------
   const api = {
-    el: root, get orientation() { return S.orientation; }, get premoves() { return queue.slice(); },
+    el: root, get orientation() { return S.orientation; }, get selected() { return S.selected; }, get premoves() { return queue.slice(); },
     at(s) { const p = pos.get(s); return p ? { role: NAME[p[1].toLowerCase()], color: colour(p) } : undefined; },
     set(c) {
       const turned = c.orientation && c.orientation !== S.orientation;

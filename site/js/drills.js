@@ -6,11 +6,11 @@ import { kv } from './util.js';
 
 export const SKILLS = { see: 'Seeing', react: 'Reacting', judge: 'Premoves', hands: 'Hands', clock: 'Clock' };
 export const DRILLS = {
-  hang: { name: 'Free pieces', skill: 'see', sec: 45, ref: [22, 34, 48, 63], unit: 'a minute', line: 'Click the piece that can be taken for free.' },
+  hang: { name: 'Free pieces', skill: 'see', sec: 45, ref: [22, 34, 48, 63], unit: 'a minute', line: 'One of their pieces is free. Take it.' },
   check: { name: 'Checks', skill: 'see', sec: 30, ref: [15, 27, 40, 55], unit: 'a minute', line: 'There is a check. Give it.' },
   retake: { name: 'Take back', skill: 'react', sec: 30, ref: [32, 47, 60, 72], unit: 'a minute', line: 'They take. Take back.' },
   dodge: { name: 'Threats', skill: 'react', sec: 45, ref: [10, 18, 28, 40], unit: 'a minute', line: 'Their move threatens something. Play any move that loses nothing.' },
-  premove: { name: 'Premove or not', skill: 'judge', sec: 45, ref: [14, 26, 38, 50], unit: 'a minute', line: 'They are about to move. Is this premove safe against everything?' },
+  premove: { name: 'Premove or not', skill: 'judge', sec: 45, ref: [14, 26, 38, 50], unit: 'a minute', line: 'They are about to move. If the arrow is safe against everything, premove it.' },
   flow: { name: 'Think on their time', skill: 'judge', sec: 40, ref: [8, 20, 32, 45], unit: 'premoves', short: 'Get your next move in before theirs lands.', line: 'They take half a second a move. Have your next move in before they are done. Hanging a piece costs three.' },
   mouse: { name: 'Mouse', skill: 'hands', sec: 30, ref: [48, 66, 82, 98], unit: 'a minute', line: 'Move the piece to the marked square.' },
   opening: { name: 'First eight moves', skill: 'hands', ref: [9, 5.5, 3.5, 2.2], low: true, unit: 's', short: 'Your own opening, eight moves with each colour.', line: 'Play your own opening, eight moves with each colour. Premove. Losing a piece costs two seconds.' },
