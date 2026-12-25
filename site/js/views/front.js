@@ -7,6 +7,7 @@ import { Demo } from '../demos.js';
 import { makeBoard } from '../board.js';
 import { MODES } from '../shared/room.js';
 import { NEWS } from '../news.js';
+import { men } from './lobby.js';
 
 let cur = null; export function cleanup() { if (cur) { cur.dead = true; if (cur.demo) cur.demo.end(); if (cur.see) cur.see.disconnect(); } cur = null; }
 const enter = path => { prefs.set('beenHere', true); go(path); };
@@ -19,12 +20,12 @@ export async function render(root) {
   const cx = cur = { dead: false, demo: null, see: null }, alive = () => cur === cx && !cx.dead;
   const link = (href, t, cls = 'button button-empty') => h('a', { class: cls, href, onclick: e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); e.stopPropagation(); enter(href); } }, t), out = (href, t) => h('a', { href, target: '_blank', rel: 'noopener' }, t), ask = (t, ...p) => h('div', null, h('h3', null, t), h('p', null, ...p));
   const art = h('div', { class: 'fr-a' }), scene = h('div', { class: 'cg-board-el' }), modes = Object.entries(MODES).filter(([, m]) => !m.race);
-  const field = h('div', { class: 'mf', 'aria-hidden': 'true' }, ...'ok ok dodge ok boom ok ok dodge ok ok ok dodge ok ok - - - - - - - - - -'.split(' ').map(c => h('i', { class: c === '-' ? '' : c })));
+  const score = h('p', { class: 'fr-bar tn-v' }, h('b', { class: 'n' }, '14'), h('span', null, men('wP'), men('wP'), h('i', { class: 'man wP off', style: 'background-image:url(/piece/cburnett/wP.svg)' })));
   root.replaceChildren(h('div', { class: 'fr' },
     h('section', { class: 'fr-1' }, h('div', { class: 'fr-t' }, h('p', { class: 'fr-b' }, h('img', { src: '/img/logo.svg', alt: '' }), 'Hypechess'), h('h1', null, 'Find out what costs you rating points.'), h('p', { class: 'fr-s' }, 'Type your chess.com or Lichess name. Your games are read in seconds, and you train on the positions you got wrong.'),
-      whoBox({ big: true, hint: 'Free, and no account. Only your name, never a password.', pick: id => { setMyId(id); enter('/train'); } }), h('p', { class: 'fr-o' }, 'Or just ', link('/play', 'play a game', ''), ', or ', link('/train/minefield', 'try the Minefield', ''), '.')), art),
+      whoBox({ big: true, hint: 'Free, and no account. Only your name, never a password.', pick: id => { setMyId(id); enter('/train/points'); } }), h('p', { class: 'fr-o' }, 'Or just ', link('/play', 'play a game', ''), ', or ', link('/train', 'try the training', ''), '.')), art),
     h('section', { class: 'fr-2' },
-      h('article', null, h('div', { class: 'fr-p' }, still('r2qk2r/p1p2ppp/2p2n2/8/3P4/2b5/PP3PPP/R1BQ1RK1 w kq - 0 1', ['b4', 'c3']), field), h('div', null, h('h2', null, 'Train on your own mistakes'), h('p', null, 'The Minefield shows 24 positions from your games. In some of them you blundered, and you are not told which. Dodge them all.'), link('/train/minefield', 'Try it, one minute'))),
+      h('article', null, h('div', { class: 'fr-p' }, still('r2qk2r/p1p2ppp/2p2n2/8/3P4/2b5/PP3PPP/R1BQ1RK1 w kq - 0 1', ['b4', 'c3']), score), h('div', null, h('h2', null, 'Train on your own mistakes'), h('p', null, 'One moment after another from your own games. In half of them you went wrong, and you are not told which. The third mistake ends it.'), link('/train', 'Try it, one minute'))),
       h('article', null, h('div', { class: 'fr-p' }, bar('Clone of anyone', '0:19'), still('r1bq1rk1/ppp2ppp/2np1n2/2b1p1B1/2B1P3/2NP1N2/PPP2PPP/R2Q1RK1 b - - 0 1', ['c1', 'g5']), bar('You', '0:21', 1)), h('div', null, h('h2', null, 'Play a clone of anyone'), h('p', null, 'A friend, a rival, or yourself. It plays their openings, at their speed, with their mistakes.'), link('/clone', 'Choose who'))),
       h('article', { class: 'fr-w' }, h('div', { class: 'fr-p' }, h('div', { class: 'fo-bb' }, scene)), h('div', null, h('h2', null, 'Chess with one rule changed'), h('p', null, 'The edge of the board falls away. One of their pieces is secretly yours. You may say no to a move. Play the computer, a friend through a link, or anyone.'), h('div', { class: 'fr-ms' }, ...modes.map(([k, m]) => link('/modes/' + k, m.name, 'fr-m')))))),
     h('section', { class: 'fr-3' }, h('h2', null, 'Before you type your name'), h('div', { class: 'fr-q' },

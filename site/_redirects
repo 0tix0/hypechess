@@ -1,6 +1,6 @@
 # hypechess app pages: serve the single-page app for these addresses (status 200 = rewrite to the app at /, the URL stays)
 # --- previews: written by tools/files.mjs
-/train/minefield           /p/minefield  200
+/train/points              /p/points  200
 /train/*                   /p/train  200
 /clone/*                   /p/clone  200
 /train                     /p/train  200

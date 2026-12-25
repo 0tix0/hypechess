@@ -15,7 +15,7 @@ let styleEl = null, editing = false, observer = null;
 
 function swapNode(n) {
   const p = n.parentElement; if (!p || p.closest(SKIP)) return;
-  const t = n.nodeValue.trim(); if (!t || t.length > 800 || DATA.test(t)) return;
+  const t = n.nodeValue.trim(); if (t.length < 2 || t.length > 800 || DATA.test(t)) return; // single letters (weekdays) are never swapped
   // the page itself may change a text later (a clock, a name): then that new text is the original
   let o = ORIG.get(n);
   if (o == null || (t !== o && t !== MAP.get(o))) { o = t; ORIG.set(n, o); }

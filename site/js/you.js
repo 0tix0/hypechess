@@ -1,11 +1,9 @@
-// Hypechess — the column beside the Play board: you, your last 64 games, today's training, and who beat you (AGPL-3.0-or-later)
+// Hypechess — the column beside the Play board: you, your last 64 games, and who beat you (AGPL-3.0-or-later)
 import { h, kv, go } from './util.js';
 import { recentGames, isLi, nameOf, reviewLink } from './data.js';
 import { myId, setMyId, whoBox, lookup, face, photo } from './who.js';
 import { Sixty } from './sixty.js';
-import { Rank, roll, land } from './feel.js';
-import { loadDay } from './day.js';
-import { getStreak } from './streak.js';
+import { roll, land } from './feel.js';
 import { climb, climbOf, stale } from './climb.js';
 
 const slim = g => ({ id: g.id, s: g.s, opp: g.opp, or: g.or, r: g.r, end: g.end, how: g.how, tc: g.tc, site: g.site });
@@ -14,8 +12,8 @@ let ask = 0;
 export async function youCard(el, { fresh = false } = {}) {
   const my = ++ask, id = myId(), road = h('section', { class: 'climb', 'aria-label': 'Your rating' });
   if (!id) return nameless(el);
-  const games = h('div', { class: 'yc-g' }), lost = h('div', { class: 'yc-l' }), top = h('div', { class: 'yc-t' }), day = h('div', { class: 'yc-d' });
-  el.replaceChildren(top, road, games, day, lost); drawTop(null); drawDay(day);
+  const games = h('div', { class: 'yc-g' }), lost = h('div', { class: 'yc-l' }), top = h('div', { class: 'yc-t' });
+  el.replaceChildren(top, games, road, lost); drawTop(null);
   function drawTop(p) {
     const best = p && p.r ? Object.entries(p.r).filter(x => x[1]) : [];
     top.replaceChildren(face(p || { name: nameOf(id) }, 'lg'), h('div', { class: 'yc-n' }, h('a', { class: 'yc-me', href: '/profile', title: 'Your profile' }, h('b', null, p && p.title ? h('i', null, p.title) : null, p ? p.name : nameOf(id))), h('span', { class: 'yc-r' }, ...best.map(([k, v]) => { const b = h('b', { class: 'n' }, fresh ? '0' : String(v)); if (fresh) roll(b, v, { from: Math.max(100, v - 300), ms: 900 }); return h('span', null, b, ' ' + k); }))),
@@ -41,10 +39,6 @@ export async function youCard(el, { fresh = false } = {}) {
       return h('a', { class: 'yc-p key', href: `/clone/${encodeURIComponent(oid)}?tc=${encodeURIComponent(g.tc)}`, title: `Play a clone of ${g.opp}` }, pic, h('span', null, h('b', null, g.opp), h('small', null, [g.or, tcWord(g.tc)].filter(Boolean).join(', '))), h('em', null, 'Play clone')); });
     lost.replaceChildren(h('h2', null, 'They beat you'), ...rows); if (fresh) land(rows, { step: 60 });
   }
-}
-async function drawDay(el) {
-  const [d, st] = await Promise.all([loadDay(), getStreak()]); if (!el.isConnected) return; const N = d.parts.length, r = Rank(N, { done: d.done });
-  el.replaceChildren(h('h2', null, 'Today’s training', st.current > 1 ? h('small', null, `${st.current} days in a row`) : ''), r, h('div', { class: 'yc-b' }, h('a', { class: 'button button-empty', href: '/train/today' }, d.done >= N ? 'Go again' : d.done ? 'Carry on' : 'Start training'), h('a', { class: 'button button-empty', href: '/train/warmup', title: 'Two minutes before your first game' }, 'Warm up')));
 }
 function nameless(el, change = false) {
   const box = whoBox({ big: true, focus: change, pick: id => { setMyId(id); youCard(el, { fresh: true }); } });
