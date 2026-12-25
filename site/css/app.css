@@ -677,7 +677,7 @@ button.me-chip { background: none; border: 0; cursor: pointer; font: inherit; co
 .round.flipped .r-top .r-user { border-bottom: 0; border-top: 1px solid var(--line); } .round.flipped .r-bot .r-user { border-top: 0; border-bottom: 1px solid var(--line); }
 @media (max-width: 760px) { .round.flipped .r-top { flex-direction: row; } .round.flipped .r-bot { flex-direction: row-reverse; } .round.flipped .r-top .r-user, .round.flipped .r-bot .r-user { border: 0; } .round.flipped .r-clock { border-radius: var(--radius) !important; } }
 /* zen mode: the board, the clocks and the moves */
-html:has(.round.zen) #top, html:has(.round.zen) #foot, html:has(.round.zen) #main .tabs, .round.zen .r-side, .round.zen .r-user > *:not(.r-mat) { display: none; }
+html:has(.round.zen) #top, html:has(.round.zen) #foot, html:has(.round.zen) #main .tabs, .round.zen .r-side, .round.zen .r-user > *:not(.r-mat, .pv-r) { display: none; }
 /* chat */
 .r-chat { min-height: 220px; } .r-chat[hidden] { display: none; }
 .r-chat .cl { min-height: 70px; } .r-chat .cl > div { overflow-wrap: anywhere; }

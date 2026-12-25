@@ -4,7 +4,7 @@ import { col, Live, clockText } from '../board.js';
 import { Round, confirmBtn, resultText, winnerOf, reasonWord } from '../round.js';
 import { Hype } from '../brain/hype.js';
 import { plainPlayer } from '../brain/plain.js';
-import { nameOf } from '../data.js';
+import { myName } from '../who.js';
 import { myId, loadBox } from '../blunders.js';
 import { markActivity } from '../streak.js';
 
@@ -22,7 +22,7 @@ export async function render(root) {
 }
 
 async function play({ root, my, me, bot, foe, rating, fen, time, base, intro, done, next }) {
-  const ui = Round(root, { orientation: me, onLive: () => live && live.resync() }), { cg, clock } = ui, meP = { name: nameOf(myId()) || 'You' }, foeP = { name: foe, rating, bot: true }; ui.orient(me); ui.players(foeP, meP); ui.metaEl.hidden = true; ui.reset(fen, []);
+  const ui = Round(root, { orientation: me, onLive: () => live && live.resync() }), { cg, clock } = ui, meP = { name: myName() }, foeP = { name: foe, rating, bot: true }; ui.orient(me); ui.players(foeP, meP); ui.metaEl.hidden = true; ui.reset(fen, []);
   const side = h('section', { class: 'panel mo-p' }, h('a', { class: 'linkish', href: '/blunders' }, 'Your blunders'), h('h1', null, NAME), h('p', null, ...intro)); ui.side.insertBefore(side, ui.post); ui.root.classList.add('mo-round');
   cg.set({ fen, orientation: col(me), movable: { color: undefined } }); clock.setup(time[0], time[1]);
   const veil = h('div', { class: 'bl-cover' }, h('b', null, 'Loading your opponent…')); ui.boardEl.parentNode.append(veil); try { await Hype.load(); } catch (e) { veil.replaceChildren(h('b', null, 'The engine did not load.'), h('button', { class: 'button', onclick: () => next() }, 'Try again')); return; } if (my !== seq) return;

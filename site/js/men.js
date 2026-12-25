@@ -2,7 +2,7 @@
 // Every colour in the drawing is placed on a line from its darkest to its lightest part. The big area takes your colour, outlines and details stay readable next to it.
 import { prefs } from './util.js';
 export const SIDES = ['w', 'b'], KINDS = ['K', 'Q', 'R', 'B', 'N', 'P'];
-const NAMED = { white: '#ffffff', black: '#000000' }, HEX = /^#[0-9a-f]{6}$/i;
+const NAMED = { white: '#ffffff', black: '#000000' };
 const rgb = h => { h = NAMED[h] || h; if (h.length === 4 || h.length === 5) h = '#' + [1, 2, 3].map(i => h[i] + h[i]).join(''); return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); }, hex = a => '#' + a.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
 export const mix = (a, b, t) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => v + (y[i] - v) * t)); }, light = c => { const [r, g, b] = rgb(c); return (r * .299 + g * .587 + b * .114) / 255; };
 // one drawing in one colour. main: how light the big area of this set is, so that it lands exactly on your colour
@@ -23,5 +23,5 @@ export const readMen = t => { const m = /^w:(#[0-9a-f]{6}),b:(#[0-9a-f]{6})$/i.e
 // the page's rule sheet for your pieces. No colours chosen: nothing is changed
 let turn = 0; export async function useMen(set, own = prefs.get('men', '')) {
   const my = ++turn, D = document.documentElement, C = readMen(own), st = document.getElementById('men-own') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'men-own' })); if (!C) { st.textContent = ''; delete D.dataset.men; return; }
-  try { const L = await Promise.all(SIDES.flatMap(s => KINDS.map(async k => `html[data-men] .hbp.${s}${k},html[data-men] .cap.${s}${k}{background-image:${await painted(set, s + k, C[s])}!important}`))); if (my !== turn) return; st.textContent = L.join('\n'); D.dataset.men = '1'; } catch (e) { /* the set stays as drawn */ }
+  try { const L = await Promise.all(SIDES.flatMap(s => KINDS.map(async k => `html[data-men] .hbp.${s}${k},html[data-men] .cap.${s}${k},html[data-men] .man.${s}${k}{background-image:${await painted(set, s + k, C[s])}!important}`))); if (my !== turn) return; st.textContent = L.join('\n'); D.dataset.men = '1'; } catch (e) { /* the set stays as drawn */ }
 }

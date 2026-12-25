@@ -15,6 +15,7 @@ import { loadYou } from '../brain/you.js';
 import { S, key, playerId } from '../data.js';
 import { getStreak, markActivity, today } from '../streak.js';
 import { moveSound } from '../sound.js';
+import { myName } from '../who.js';
 import { ME, POOL, ratingText } from '../account.js';
 import { F } from '../features.js';
 import { CFG, ready as cfgReady, botName } from '../config.js';
@@ -22,12 +23,12 @@ import { CFG, ready as cfgReady, botName } from '../config.js';
 export const POOLS = Object.entries(TCS).map(([id, t]) => ({ id, base: t.base, inc: t.inc, label: t.label, pool: t.kind }));
 export const BOTS = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500]; // fallback; live list comes from settings
 const poolOf = id => POOLS.find(p => p.id === String(id)) || POOLS[1];
-const meName = () => (prefs.get('me', null) || {}).user || 'You';
+const meName = myName;
 
 // ---------- Play: a board that is ready to go. Move a piece and the game starts ----------
 const LEVELS = [['P', 'New player'], ['N', 'Casual player'], ['B', 'Club player'], ['R', 'Strong player'], ['Q', 'Engine, aims at your weak openings']];
 const TC_WORD = { 15: '15 sec', 30: '30 sec', 60: '1 min', 120: '2 min', 121: '2 | 1', 180: '3 min', 182: '3 | 2', 300: '5 min', 600: '10 min', 910: '15 | 10' };
-export const men = p => h('i', { class: 'man', style: `background-image:url(/piece/${document.documentElement.dataset.piece || 'cburnett'}/${p}.svg)` });
+export const men = p => h('i', { class: 'man ' + p, style: `background-image:url(/piece/${document.documentElement.dataset.piece || 'cburnett'}/${p}.svg)` });
 let home = null;
 function leaveHome() { if (home) removeEventListener('keydown', home); home = null; }
 

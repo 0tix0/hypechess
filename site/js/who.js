@@ -12,6 +12,8 @@ export function myId() {
   if (ME.user && ME.user.chesscom) return ME.user.chesscom;
   return '';
 }
+// what to call you: your account, else your chess name
+export const myName = () => (ME.user && !ME.user.guest ? ME.user.name : nameOf(myId()) || (ME.user ? ME.user.name : 'You'));
 export function setMyId(text, site) {
   const id = playerId(text, site), was = myId(); prefs.set('me', id ? { site: isLi(id) ? 'lc' : 'cc', user: nameOf(id) } : null);
   if (id && (!S.user || ((S.site === 'lc' ? 'li:' : '') + S.user).toLowerCase() === was.toLowerCase())) setUser(isLi(id) ? 'lc' : 'cc', nameOf(id));

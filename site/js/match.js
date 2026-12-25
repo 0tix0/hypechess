@@ -4,11 +4,15 @@ import { gameSocket } from './gamesock.js';
 import { MODES, other } from './shared/room.js';
 import { note } from './sound.js';
 import { calm } from './feel.js';
+import { ME } from './account.js';
+import { myId } from './who.js';
+import { nameOf } from './data.js';
 
 // the room on the server. net.off turns this computer's clock into the referee's, taken from the quickest answers
 export function online(id, on) {
   const net = { off: 0, seen: false, send: (m, sure) => sock.send(m, sure), close: () => sock.close() }; let trip = 1e9, fails = 0;
-  const sock = gameSocket(`/api/mode/${id}/ws`, {
+  // a visitor plays under their chess name, an account under its own
+  const nick = ME.user && ME.user.guest && nameOf(myId()), sock = gameSocket(`/api/mode/${id}/ws${nick ? '?n=' + encodeURIComponent(nick) : ''}`, {
     onUp: () => on({ t: 'up' }), onDown: () => { on({ t: 'down' }); if (!net.seen && ++fails === 2) fetch(`/api/mode/${id}`).then(r => { if (r.status === 404) { sock.close(); on({ t: 'gone' }); } }).catch(() => {}); },
     onMsg: m => { if (m.t === 'pong') { const d = Date.now() - m.at; if (d < trip * 1.3 + 5) { trip = Math.min(trip, d); net.off = m.now + d / 2 - Date.now(); } return; } if (m.now && !net.seen) { net.seen = true; net.off = m.now - Date.now(); } on(m); } });
   return net;

@@ -91,7 +91,8 @@ export async function render(root, which) {
   const keep = ME.user && ME.user.guest && (day.done || Object.values(B.cards).some(c => c.n)) ? h('p', { class: 'tr-keep' }, 'This is only saved in this browser. ', h('a', { href: '/signup?next=/train' }, 'Create an account'), ' and it follows you everywhere.') : '';
   // ---------- what decides these games ----------
   const facts = h('section', { class: 'tr-why' }, h('div', { class: 'tr-h' }, h('h2', null, 'What decides 30-second games'), h('span', null, 'Measured on 177,000 rated games from chess.com')), h('div', { class: 'tr-nums' }, ...[['2 of 3', 'losses below 2200 are on time'], ['Half', 'of the players who lose were a rook or more ahead at some point'], ['35 points', 'is what one second is worth by move 20'], ['70%', 'of the gap between ratings is explained by speed alone']].map(([a, b]) => h('div', null, h('b', { class: 'n' }, a), h('span', null, b)))));
-  root.replaceChildren(h('div', { class: 'train' }, intro, h('div', { class: 'tr-now' }, head, warm), keep, clock, h('div', { class: 'tr-two' }, fix, mates, traps, pz), facts));
+  root.replaceChildren(h('div', { class: 'train' }, intro, h('div', { class: 'tr-now' }, head, warm), keep, clock, h('div', { class: 'tr-two' }, fix, mates, traps, pz), facts,
+    h('nav', { class: 'tr-read', 'aria-label': 'Guides' }, h('h2', null, 'Guides'), ...[['premoves', 'Premoves without blundering'], ['time-management', 'Spending 30 seconds well'], ['time-scrambles', 'Winning time scrambles'], ['flagging', 'Winning on time'], ['openings-for-bullet', 'Openings for bullet'], ['bullet-endgames', 'Endgames you must play instantly']].map(([k, t]) => h('a', { href: '/learn/' + k }, t)), h('a', { href: '/learn' }, 'All guides'))));
   if (!id) return;
   try {
     const C = await myClock(base); if (cx.dead) return; const games = C.games;

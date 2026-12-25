@@ -1,7 +1,7 @@
 // Hypechess — every board there is, the ones you made, and the bench to make one on (AGPL-3.0-or-later)
 import { h, prefs, toast } from './util.js';
 import { SHELVES, SKINS, boardTitle } from './themes.js';
-import { TEXTURES, boardName, clean, paint, useBoard, useLook } from './skin.js';
+import { TEXTURES, boardName, clean, paint, useBoard } from './skin.js';
 import { applySite } from './look.js';
 
 const CLASSIC = { brown: ['#f0d9b5', '#b58863'], green: ['#ffffdd', '#86a666'] }, PHOTO = { wood4: 1, walnut: 1 };

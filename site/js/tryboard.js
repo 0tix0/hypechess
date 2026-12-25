@@ -1,11 +1,9 @@
 // Hypechess — the board beside the settings. It is a real 30-second game against a very simple opponent, so a change can be felt and not only seen (AGPL-3.0-or-later)
 import { h } from './util.js';
 import { Round } from './round.js';
-import { Live, col } from './board.js';
+import { Live } from './board.js';
 import { Chess, dests } from './chesslib.js';
-import { nameOf } from './data.js';
-import { myId } from './who.js';
-import { ME } from './account.js';
+import { myName } from './who.js';
 
 const FEN = 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4', VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 // takes what hangs, keeps its own pieces most of the time, answers at once
@@ -26,7 +24,7 @@ export function tryBoard(root) {
   }
   function build() {
     if (live) live.kill(); live = null; ui = Round(root, { orientation: 'w', still: true }); ui.root.classList.add('set-try'); ui.root.append(say); say.textContent = 'A real board. Play a move to try it.';
-    const u = ME.user; ui.players({ name: 'Opponent', bot: true }, { name: u && !u.guest ? u.name : nameOf(myId()) || 'You' }); ui.reset(FEN, []); ui.boardEl.addEventListener('pointerdown', begin, { capture: true }); idle();
+    ui.players({ name: 'Opponent', bot: true }, { name: myName() }); ui.reset(FEN, []); ui.boardEl.addEventListener('pointerdown', begin, { capture: true }); idle();
   }
   // what a setting is about, shown on the board while nobody plays
   function show(k) {

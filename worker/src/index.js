@@ -155,7 +155,8 @@ async function newMode(req, env) {
 async function modeInfo(env, id) { const r = await env.MODE.get(env.MODE.idFromName(id)).fetch('https://m/info'); return r.ok ? json(await r.json()) : bad('This link is not open any more.', 404); }
 async function modeSocket(req, env, id) {
   if (req.headers.get('upgrade') !== 'websocket') return bad('WebSocket only', 426);
-  const s = await A.session(req, env).catch(() => null), ok = s && !A.isBanned(s), h = new Headers(req.headers); h.set('x-user', String(ok ? s.id : 0)); h.set('x-name', ok ? s.name : 'Guest');
+  const s = await A.session(req, env).catch(() => null), ok = s && !A.isBanned(s), h = new Headers(req.headers), nick = new URL(req.url).searchParams.get('n') || ''; h.set('x-user', String(ok ? s.id : 0));
+  h.set('x-name', ok && !(s.guest && /^[A-Za-z0-9_-]{2,25}$/.test(nick)) ? s.name : ok ? nick : 'Guest'); // a visitor may bring their chess name
   return env.MODE.get(env.MODE.idFromName(id)).fetch(new Request('https://m/ws', { headers: h }));
 }
 // Lichess only answers programs that say who they are. Most browsers can ask it directly; when one can't, the site asks

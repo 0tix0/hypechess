@@ -15,7 +15,7 @@ import { ClonePlayer6 } from '../brain/clone6.js';
 import { gameSocket } from '../gamesock.js';
 import { backToGame } from './rated.js';
 import { saveClone, dropClone, keptClone } from '../running.js';
-import { whoBox, lookup, face, myId, myRating } from '../who.js';
+import { whoBox, lookup, face, myId, myName, myRating } from '../who.js';
 import { bestOf, oddsOf, saveOdds, evenWin, first, secs } from '../odds.js';
 import { Eng } from '../engine.js';
 import { moveSound } from '../sound.js';
@@ -114,7 +114,7 @@ export async function render(root, preset) {
   if (game) game.kill(); if (detach) { detach(); detach = null; }
   const vid = ++liveView, ui = Round(root, { onLive: () => game && game.resync() }), cg = ui.cg, clock = ui.clock, side = h('section', { class: 'panel cl' });
   ui.metaEl.hidden = true; ui.side.insertBefore(side, ui.post); ui.root.classList.add('clone-round');
-  const meP = () => ({ name: ME.user ? ME.user.name : 'You' });
+  const meP = () => ({ name: myName() });
   ui.players({ name: 'Clone', bot: true }, meP()); cg.set({ viewOnly: false, fen: START, movable: { color: undefined } });
   Hype.load().catch(() => {}); // get the engine ready while they type
 

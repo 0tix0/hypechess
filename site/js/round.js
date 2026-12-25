@@ -58,7 +58,7 @@ export function Round(root, opts = {}) {
     navBtn('next', () => ui.view(ui.at + 1), 'Next move'), navBtn('last', () => ui.view(ui.list.length), 'Last move'));
   const metaEl = h('div', { class: 'r-meta box' }), chatEl = opts.chat ? h('div', { class: 'r-chat box' }) : null, postEl = h('div', { class: 'r-post' });
   // both clocks at your end, if you like to see them together
-  const near = prefs.get('clockAt', 'sides') === 'together', top = h('div', { class: 'r-top' }, near ? null : clockTop, userTop), bot = h('div', { class: 'r-bot' }, userBot, near ? clockTop : null, clockBot); if (near) clockTop.classList.add('theirs');
+  const near = prefs.get('clockAt', 'sides') === 'together' && opts.clocks !== 'sides', top = h('div', { class: 'r-top' }, near ? null : clockTop, userTop), bot = h('div', { class: 'r-bot' }, userBot, near ? clockTop : null, clockBot); if (near) clockTop.classList.add('theirs');
   const table = h('div', { class: 'r-table box' }, nav, movesEl, notice, resultEl, ctl, follow);
   const grid = h('div', { class: 'round' },
     h('aside', { class: 'r-side' }, metaEl, chatEl, postEl),
@@ -68,15 +68,16 @@ export function Round(root, opts = {}) {
   const cg = makeBoard(boardEl, opts.board || {});
   const clock = new Clock(clockBot, clockTop);
   // only the board while a game runs, if you want that: it comes back with the result
-  if (prefs.get('zenAuto', false) && !opts.still) { const go = clock.start.bind(clock); clock.start = s => { if (!ui.quiet) { ui.quiet = true; grid.classList.add('zen'); } go(s); }; }
+  const tick = clock.start.bind(clock); clock.start = s => { ui.hush(true); tick(s); };
 
   let ctlKey = null;
   const ui = {
-    cg, boardEl, clock, root: grid, side: grid.querySelector('.r-side'), post: postEl, chatEl, metaEl,
+    cg, boardEl, clock, clocks: { me: clockBot, op: clockTop }, root: grid, side: grid.querySelector('.r-side'), post: postEl, chatEl, metaEl,
     list: [], at: 0, start: null, me: opts.orientation || 'w', flipped: false, live: true,
     players(topInfo, botInfo) { userTop.set(topInfo); userBot.set(botInfo); },
     // the side shown at the bottom of the board
     zen() { grid.classList.toggle('zen'); },
+    hush(on) { if (on ? ui.quiet || opts.still || !prefs.get('zenAuto', false) : !ui.quiet) return; ui.quiet = on; grid.classList.toggle('zen', on); },
     orient(c) { ui.me = c; cg.set({ orientation: (c === 'w') !== ui.flipped ? 'white' : 'black' }); },
     flip() { ui.flipped = !ui.flipped; grid.classList.toggle('flipped', ui.flipped); cg.set({ orientation: (ui.me === 'w') !== ui.flipped ? 'white' : 'black' }); },
     // moves: [{ san, fen, last:[from,to] }]; start: the starting fen
@@ -96,7 +97,7 @@ export function Round(root, opts = {}) {
     controlsFor(key, build) { if (key === ctlKey) return; ctlKey = key; ctl.replaceChildren(...build().filter(Boolean)); },
     after(...btns) { follow.replaceChildren(...btns.filter(Boolean)); },
     // Lichess result block: "1-0" then "Checkmate • White is victorious"
-    result(score, line) { if ((score || line) && ui.quiet) { ui.quiet = false; grid.classList.remove('zen'); } resultEl.hidden = !score && !line; resultEl.replaceChildren(...(score ? [h('div', { class: 'r-score' }, score)] : []), h('div', { class: 'r-why' }, line || '')); movesEl.scrollTop = movesEl.scrollHeight; },
+    result(score, line) { if (score || line) ui.hush(false); resultEl.hidden = !score && !line; resultEl.replaceChildren(...(score ? [h('div', { class: 'r-score' }, score)] : []), h('div', { class: 'r-why' }, line || '')); movesEl.scrollTop = movesEl.scrollHeight; },
     meta(info) { metaEl.replaceChildren(gameMeta(info)); },
     destroy() { removeEventListener('keydown', onKey); },
   };
