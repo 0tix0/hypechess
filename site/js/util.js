@@ -86,7 +86,7 @@ export const kv = {
 // Small local settings (sync, localStorage)
 export const prefs = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem('hc_' + k)); return v ?? d; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('hc_' + k, JSON.stringify(v)); } catch (e) {} },
+  set(k, v) { try { localStorage.setItem('hc_' + k, JSON.stringify(v)); } catch (e) {} bus.emit('pref', k); },
 };
 
 // Event bus

@@ -39,7 +39,7 @@ export function ahead(pos, from) {
 export function Board(root, config = {}) {
   const S = { orientation: 'white', turnColor: 'white', check: false, lastMove: undefined, selected: undefined, viewOnly: false, coordinates: true,
     animation: { enabled: true, duration: 120 }, highlight: { lastMove: true, check: true, custom: EMPTY }, movable: { free: false, color: undefined, dests: EMPTY, showDests: true, events: {} },
-    premovable: { enabled: true, showDests: true }, drawable: { enabled: true, shapes: [], autoShapes: [] }, events: {} };
+    premovable: { enabled: true, showDests: true }, hands: 'both', premax: 99, drawable: { enabled: true, shapes: [], autoShapes: [] }, events: {} };
   let pos = read('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR'), fen = '', queue = [], shown = pos, drag = null, draw = null, fallen = null, hover = '', marksKey = '', shapeKey = '', still = false;
   root.replaceChildren(); root.classList.add('hb');
   const bg = el('div', 'hb-bg', root), marks = el('div', 'hb-marks', root), coords = el('div', 'hb-xy', root), men = el('div', 'hb-men', root);
@@ -111,7 +111,7 @@ export function Board(root, config = {}) {
   // ---------- what may move ----------
   const side = s => { const p = shown.get(s); return p && colour(p); };
   const mine = s => { const c = side(s), m = S.movable; return !!c && (m.color === 'both' || m.color === c) && (m.free || S.turnColor === c); };
-  const soon = s => { const c = side(s), m = S.movable; return !!c && S.premovable.enabled && !m.free && m.color === c && S.turnColor !== c; };
+  const soon = s => { const c = side(s), m = S.movable; return !!c && S.premovable.enabled && S.premax > 0 && !m.free && m.color === c && S.turnColor !== c; };
   const goals = s => (mine(s) ? (S.movable.free ? [] : S.movable.dests && S.movable.dests.get(s) || []) : soon(s) ? ahead(shown, s) : []);
   // a king dropped on its own rook castles too
   const aim = (a, b) => { const p = shown.get(a), r = shown.get(b); return p && r && p[1] === 'K' && r === p[0] + 'R' && a[0] === 'e' && a[1] === b[1] && 'ah'.includes(b[0]) ? (b[0] === 'h' ? 'g' : 'c') + b[1] : b; };
@@ -124,7 +124,8 @@ export function Board(root, config = {}) {
   }
   function tryMove(a, b, quiet) {
     const t = aim(a, b), to = can(a, t) ? t : b; if (!can(a, to)) return false;
-    if (mine(a)) play(a, to, { premove: false }, quiet); else { queue.push([a, to]); S.selected = undefined; all(quiet); say('premove', queue.length); }
+    if (mine(a)) play(a, to, { premove: false }, quiet); else { let f = a; if (S.premax === 1 && queue.length) { if (queue[0][1] === a) f = queue[0][0]; queue = []; } queue.push([f, to]); // one at a time: the new one takes the old one's place
+      S.selected = undefined; all(quiet); say('premove', queue.length); }
     return true;
   }
   const say = (n, v) => { const f = S.events[n]; if (f) f(v); };
@@ -156,12 +157,12 @@ export function Board(root, config = {}) {
   function move(ev) {
     if (draw) { const s = under(draw.b, ev.clientX, ev.clientY); if (s && s !== draw.to) { draw.to = s; ink(); } return; }
     if (!drag && ev.target === root && ev.type === 'mousemove') { const u = root.clientWidth / 8, a = ev.offsetX / u | 0, c = ev.offsetY / u | 0, q = on(a, c) && !S.viewOnly && (S.orientation === 'white' ? SQ(a, 7 - c) : SQ(7 - a, c)), g = q && (mine(q) || soon(q)) ? 'grab' : S.selected && q && goals(S.selected).includes(q) ? 'pointer' : ''; if (g !== root.style.cursor) root.style.cursor = g; return; }
-    if (!drag || ev.pointerId !== drag.id) return; if (!drag.up) { if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < (drag.touch ? 6 : 3)) return; lift(ev); } else hand(ev);
+    if (!drag || ev.pointerId !== drag.id) return; if (!drag.up) { if (S.hands === 'click') return; if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < (drag.touch ? 6 : 3)) return; lift(ev); } else hand(ev);
   }
   function up(ev) {
     if (draw && ev.button === 2) { const n = shape(draw), L = S.drawable.shapes || (S.drawable.shapes = []), i = L.findIndex(x => x.orig === n.orig && x.dest === n.dest), old = L[i]; draw = null; if (i >= 0) L.splice(i, 1); if (!old || old.brush !== n.brush) L.push(n); ink(); return; }
     if (!drag || ev.pointerId !== drag.id || ev.button > 0) return; const d = drag, s = under(d.b, ev.clientX, ev.clientY);
-    if (!d.up) { letGo(false); if (d.again) S.selected = undefined; squares(); return; }
+    if (!d.up) { letGo(false); if (d.again || S.hands === 'drag') S.selected = undefined; squares(); return; }
     if (s && s !== d.from && ev.type !== 'pointercancel') {
       d.e.classList.remove('held'); drag = null; hover = ''; root.classList.remove('hold'); d.e.style.transition = 'none';
       if (tryMove(d.from, s, true)) { d.e.style.zIndex = ''; return; }

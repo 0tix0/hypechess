@@ -2,7 +2,7 @@
 // Everything here answers something you did. Nothing moves on its own, and all of it is off for people who ask for less motion.
 import { h } from './util.js';
 import { tap, note, chord } from './sound.js';
-export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const calm = () => document.documentElement.dataset.calm === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 // pressing anything that looks like a key gives a light knock of your board's material

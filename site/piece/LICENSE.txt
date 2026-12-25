@@ -2,6 +2,13 @@ Piece sets from Lichess: https://github.com/lichess-org/lila/tree/master/public/
 cburnett: Colin M.L. Burnett, GPL-2.0-or-later
 merida: Armando Hernandez Marroquin, GPL-2.0-or-later
 chessnut: Alexis Luengas, Apache-2.0
-pirouetti: pirouetti, AGPL-3.0-or-later
 fantasy: Maurizio Monge, MIT
 hype: Hypechess, drawn by tools/look/pieces.py, AGPL-3.0-or-later
+celtic: Maurizio Monge, MIT
+spatial: Maurizio Monge, MIT
+totoy (Line): Kosal Sen, CC BY 4.0
+mpchess (Bold): Maxime Chupin, GPL-3.0-or-later
+papercut: Nikolay Anzarov, CC BY 4.0, https://nikoichu.itch.io/
+rhosgfx (Toy): RhosGFX, CC0 1.0
+pixel: therealqtpi, AGPL-3.0-or-later
+In Settings a player can ask for other colours; the drawings are then recoloured in the browser.

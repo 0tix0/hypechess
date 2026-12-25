@@ -37,7 +37,7 @@ function userLine() {
   };
   el.mat = (fen, side) => {
     const m = material(fen), set = document.documentElement.dataset.piece || 'cburnett', lead = side === 'w' ? m.lead : -m.lead;
-    mat.replaceChildren(...m[side].map(p => h('i', { class: 'cap', style: `background-image:url(/piece/${set}/${p}.svg)` })), ...(lead > 0 ? [h('em', null, '+' + lead)] : []));
+    mat.replaceChildren(...m[side].map(p => h('i', { class: 'cap ' + p, style: `background-image:url(/piece/${set}/${p}.svg)` })), ...(lead > 0 ? [h('em', null, '+' + lead)] : []));
   };
   return el;
 }
@@ -57,7 +57,8 @@ export function Round(root, opts = {}) {
   const nav = h('div', { class: 'r-nav' }, navBtn('flip', () => ui.flip(), 'Flip board (f)'), soundBtn, navBtn('zen', () => ui.zen(), 'Zen mode: only the board and clocks (z)'), navBtn('first', () => ui.view(0), 'First move'), navBtn('prev', () => ui.view(ui.at - 1), 'Previous move'),
     navBtn('next', () => ui.view(ui.at + 1), 'Next move'), navBtn('last', () => ui.view(ui.list.length), 'Last move'));
   const metaEl = h('div', { class: 'r-meta box' }), chatEl = opts.chat ? h('div', { class: 'r-chat box' }) : null, postEl = h('div', { class: 'r-post' });
-  const top = h('div', { class: 'r-top' }, clockTop, userTop), bot = h('div', { class: 'r-bot' }, userBot, clockBot);
+  // both clocks at your end, if you like to see them together
+  const near = prefs.get('clockAt', 'sides') === 'together', top = h('div', { class: 'r-top' }, near ? null : clockTop, userTop), bot = h('div', { class: 'r-bot' }, userBot, near ? clockTop : null, clockBot); if (near) clockTop.classList.add('theirs');
   const table = h('div', { class: 'r-table box' }, nav, movesEl, notice, resultEl, ctl, follow);
   const grid = h('div', { class: 'round' },
     h('aside', { class: 'r-side' }, metaEl, chatEl, postEl),
@@ -66,6 +67,8 @@ export function Round(root, opts = {}) {
   root.replaceChildren(grid);
   const cg = makeBoard(boardEl, opts.board || {});
   const clock = new Clock(clockBot, clockTop);
+  // only the board while a game runs, if you want that: it comes back with the result
+  if (prefs.get('zenAuto', false) && !opts.still) { const go = clock.start.bind(clock); clock.start = s => { if (!ui.quiet) { ui.quiet = true; grid.classList.add('zen'); } go(s); }; }
 
   let ctlKey = null;
   const ui = {
@@ -93,7 +96,7 @@ export function Round(root, opts = {}) {
     controlsFor(key, build) { if (key === ctlKey) return; ctlKey = key; ctl.replaceChildren(...build().filter(Boolean)); },
     after(...btns) { follow.replaceChildren(...btns.filter(Boolean)); },
     // Lichess result block: "1-0" then "Checkmate • White is victorious"
-    result(score, line) { resultEl.hidden = !score && !line; resultEl.replaceChildren(...(score ? [h('div', { class: 'r-score' }, score)] : []), h('div', { class: 'r-why' }, line || '')); movesEl.scrollTop = movesEl.scrollHeight; },
+    result(score, line) { if ((score || line) && ui.quiet) { ui.quiet = false; grid.classList.remove('zen'); } resultEl.hidden = !score && !line; resultEl.replaceChildren(...(score ? [h('div', { class: 'r-score' }, score)] : []), h('div', { class: 'r-why' }, line || '')); movesEl.scrollTop = movesEl.scrollHeight; },
     meta(info) { metaEl.replaceChildren(gameMeta(info)); },
     destroy() { removeEventListener('keydown', onKey); },
   };
@@ -132,6 +135,7 @@ export function gameMeta({ tc, kind, mode = 'Casual', white, black, status = '',
 export function confirmBtn(ic, title, fn, { cls = '' } = {}) {
   const b = h('button', { class: 'r-btn ' + cls, title, 'aria-label': title }, icon(ic));
   b.onclick = () => {
+    if (title === 'Resign' && !prefs.get('askResign', true)) return fn();
     const wrap = h('div', { class: 'r-confirm' }, h('button', { class: 'r-btn yes', title: 'Confirm', 'aria-label': 'Confirm ' + title, onclick: () => { wrap.replaceWith(b); fn(); } }, icon('ok')),
       h('span', null, title + '?'), h('button', { class: 'r-btn no', title: 'Cancel', 'aria-label': 'Cancel', onclick: () => wrap.replaceWith(b) }, icon('x')));
     b.replaceWith(wrap);

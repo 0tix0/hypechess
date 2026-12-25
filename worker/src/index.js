@@ -54,6 +54,8 @@ export default {
       if (p === '/api/account/chesscom' && m === 'POST') return await A.setChesscom(req, env);
       if (p === '/api/me/profile' && m === 'POST') return await PR.setProfile(req, env);
       if (p === '/api/me/avatar' && m === 'POST') return await PR.setAvatar(req, env);
+      if (p === '/api/me/card' && m === 'POST') return await PR.setCard(req, env);
+      if (p === '/api/account/devices') return m === 'POST' ? await A.dropDevice(req, env) : await A.devices(req, env);
       if (p === '/api/puzzle/result' && m === 'POST') return await PZ.puzzleResult(req, env);
       if (p === '/api/puzzle/seen') return await PZ.puzzleSeen(req, env);
       if (p === '/api/puzzle/run' && m === 'POST') return await PZ.puzzleRun(req, env);
@@ -222,7 +224,7 @@ async function leaderboard(req, env, url, ctx) {
   return res;
 }
 async function profile(req, env, name) {
-  const u = await env.DB.prepare('SELECT id, name, flair, role, marked, closed, chesscom, created_at, bio, country, avatar_v, last_seen, guest FROM users WHERE name_lc = ?').bind(name.toLowerCase()).first();
+  const u = await env.DB.prepare('SELECT id, name, flair, role, marked, closed, chesscom, created_at, bio, country, avatar_v, last_seen, guest, card FROM users WHERE name_lc = ?').bind(name.toLowerCase()).first();
   if (!u || u.closed) return bad('No such player', 404);
   const [r, g, a, pz, t, pv] = await Promise.all([
     env.DB.prepare('SELECT pool, r, rd, games, peak FROM ratings WHERE user_id = ?').bind(u.id).all(),
@@ -234,5 +236,5 @@ async function profile(req, env, name) {
       FROM pvp_games p JOIN users w ON w.id = p.white_id JOIN users b ON b.id = p.black_id WHERE p.white_id = ? OR p.black_id = ? ORDER BY p.created_at DESC LIMIT 60`).bind(u.id, u.id).all().catch(() => ({ results: [] })),
   ]);
   const live = pv.results.map(x => { const c = x.white_id === u.id ? 'w' : 'b'; return { id: x.id, pvp: 1, tc: x.tc, colour: c, opp: c === 'w' ? x.bn : x.wn, result: x.result === 'd' ? 'draw' : x.result === c ? 'win' : 'loss', reason: x.reason, plies: x.plies, created_at: x.created_at }; });
-  return json({ name: u.name, guest: !!u.guest, flair: u.flair, role: u.role === 'user' ? null : u.role, marked: !!u.marked, chesscom: u.chesscom, since: u.created_at, bio: u.bio || '', country: u.country, avatar: u.avatar_v || null, seen: u.last_seen || null, ratings: r.results, games: g.results, live, daysPlayed: a.n, puzzle: pz.n ? pz : null, record: { n: t.n || 0, w: t.w || 0, d: t.d || 0, l: t.l || 0, timeWins: t.tw || 0 } });
+  return json({ name: u.name, guest: !!u.guest, flair: u.flair, role: u.role === 'user' ? null : u.role, marked: !!u.marked, chesscom: u.chesscom, since: u.created_at, bio: u.bio || '', country: u.country, avatar: u.avatar_v || null, card: u.card || '', seen: u.last_seen || null, ratings: r.results, games: g.results, live, daysPlayed: a.n, puzzle: pz.n ? pz : null, record: { n: t.n || 0, w: t.w || 0, d: t.d || 0, l: t.l || 0, timeWins: t.tw || 0 } });
 }

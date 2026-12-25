@@ -7,7 +7,7 @@ import { endGame } from './winfx.js';
 import { PREMOVE_S } from './shared/config.js';
 
 export const col = t => (t === 'w' ? 'white' : 'black');
-export const makeBoard = (el, cfg = {}) => Board(el, { animation: { enabled: prefs.get('anim', 80) > 0, duration: prefs.get('anim', 80) }, coordinates: prefs.get('coords', true), ...cfg,
+export const makeBoard = (el, cfg = {}) => Board(el, { animation: { enabled: prefs.get('anim', 80) > 0, duration: prefs.get('anim', 80) }, coordinates: prefs.get('coords', true), hands: prefs.get('moveBy', 'both'), premax: { many: 99, one: 1, off: 0 }[prefs.get('premoves', 'many')] ?? 99, ...cfg, highlight: { lastMove: prefs.get('showLast', true), check: true, ...cfg.highlight },
   events: { premove: n => play('premove', 2 ** (Math.min(n - 1, 7) / 24)), cancel: () => play('cancel'), illegal: () => play('error'), ...cfg.events } });
 export function boardBox(extra = '') { return h('div', { class: 'board-wrap ' + extra }, h('div', { class: 'cg-board-el' })); }
 
@@ -32,8 +32,8 @@ export function pickPromotion(boardEl, color, to, flipped) {
 }
 
 // ---------- chess clock ----------
-// 1:45 above ten seconds, 0:04.7 below (tenths matter in bullet)
-export function clockText(v) { v = Math.max(0, v); if (v >= 10) { const t = Math.ceil(v - 1e-9), m = Math.floor(t / 60); return `${m}:${String(t % 60).padStart(2, '0')}`; } return `0:0${(Math.floor(v * 10) / 10).toFixed(1)}`; }
+// 1:45, and tenths when it gets close (they matter in bullet): below ten seconds, or from where you want them
+export function clockText(v, from = 10) { v = Math.max(0, v); if (v >= 10 && v < Math.min(60, from)) return `0:${(Math.floor(v * 10) / 10).toFixed(1)}`; if (v >= 10 || (v >= 1 && !from)) { const t = Math.ceil(v - 1e-9), m = Math.floor(t / 60); return `${m}:${String(t % 60).padStart(2, '0')}`; } return `0:0${(Math.floor(v * 10) / 10).toFixed(1)}`; }
 // captured pieces and material lead for one side, chess.com style
 const START = { p: 8, n: 2, b: 2, r: 2, q: 1 }, VAL = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 export function material(fen) {
@@ -50,14 +50,14 @@ export function playerBar(name, { avatar = null, bot = false, flair = null } = {
   const el = h('div', { class: 'pbar' }, h('div', { class: 'who' }, pic, h('div', { class: 'nm' }, h('b', null, name, flair ? h('img', { class: 'flair', src: flair, alt: '' }) : null), mat)), h('span', { class: 'clock', role: 'timer' }, '—'));
   el.setMaterial = (fen, side) => {
     const m = material(fen), set = document.documentElement.dataset.piece || 'cburnett', lead = side === 'w' ? m.lead : -m.lead;
-    mat.replaceChildren(...m[side].map(p => h('i', { class: 'cap', style: `background-image:url(/piece/${set}/${p}.svg)` })), ...(lead > 0 ? [h('em', null, '+' + lead)] : []));
+    mat.replaceChildren(...m[side].map(p => h('i', { class: 'cap ' + p, style: `background-image:url(/piece/${set}/${p}.svg)` })), ...(lead > 0 ? [h('em', null, '+' + lead)] : []));
   };
   el.setName = n => { el.querySelector('.nm b').firstChild.textContent = n; };
   return el;
 }
 export class Clock {
   constructor(elMe, elOp) { this.el = { me: elMe, op: elOp }; this.t = { me: 0, op: 0 }; this.run = null; this.since = 0; this.raf = 0; this.onFlag = null; }
-  setup(me, op) { this.stop(); this.t = { me, op }; this.t0me = me; this.warned = false; this.warnAt = prefs.get('lowAt', 5); this.draw(); }
+  setup(me, op) { this.stop(); this.t = { me, op }; this.t0me = me; this.warned = false; this.tenths = prefs.get('tenths', 10); this.warnAt = prefs.get('lowAt', 5); this.draw(); }
   left(s) { return this.t[s] - (this.run === s ? (now() - this.since) / 1000 : 0); }
   start(s) { this.stop(); this.run = s; this.since = now(); this.loop(); }
   stop() { if (this.run) this.t[this.run] -= (now() - this.since) / 1000; this.run = null; cancelAnimationFrame(this.raf); this.draw(); }
@@ -65,7 +65,7 @@ export class Clock {
   loop() { this.draw(); if (!this.run) return; if (this.left(this.run) <= 0) { const s = this.run; this.stop(); this.t[s] = 0; this.draw(); this.onFlag && this.onFlag(s); return; } this.raf = requestAnimationFrame(() => this.loop()); }
   draw() { if (this.run === 'me' && !this.warned && this.left('me') < Math.min(this.warnAt || 5, this.t0me * (this.warnAt > 5 ? .4 : .2) || 5)) { this.warned = true; play('low'); }
     const lowAt = Math.min(10, (this.t0me || 60) * 0.34);
-    for (const s of ['me', 'op']) { const e = this.el[s]; if (!e) continue; const v = Math.max(0, this.left(s)); e.textContent = clockText(v); e.style.setProperty('--f', Math.max(0, Math.min(1, v / (this.t0me || v || 1))).toFixed(4)); e.classList.toggle('low', v < lowAt); e.classList.toggle('running', this.run === s); } }
+    for (const s of ['me', 'op']) { const e = this.el[s]; if (!e) continue; const v = Math.max(0, this.left(s)); e.textContent = clockText(v, this.tenths ??= prefs.get('tenths', 10)); e.style.setProperty('--f', Math.max(0, Math.min(1, v / (this.t0me || v || 1))).toFixed(4)); e.classList.toggle('low', v < lowAt); e.classList.toggle('running', this.run === s); } }
 }
 
 // ---------- a live game on a board vs a scripted/engine opponent ----------

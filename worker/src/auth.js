@@ -22,7 +22,7 @@ async function nameFree(db, n) { return !(await db.prepare('SELECT 1 FROM users 
 // ---- sessions ----
 export async function session(req, env) {
   const t = cookies(req)[SESSION]; if (!t || t.length > 100) return null;
-  const row = await env.DB.prepare(`SELECT u.id, u.name, u.role, u.flair, u.marked, u.closed, u.banned_until, u.ban_reason, u.last_seen, u.lichess_id, u.email, u.chesscom, u.avatar_v, u.bio, u.country, u.guest, s.expires_at, s.created_at AS s_created
+  const row = await env.DB.prepare(`SELECT u.id, u.name, u.role, u.flair, u.marked, u.closed, u.banned_until, u.ban_reason, u.last_seen, u.lichess_id, u.email, u.chesscom, u.avatar_v, u.bio, u.country, u.guest, u.card, s.expires_at, s.created_at AS s_created
     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ?`).bind(await sha256(t)).first();
   if (!row || row.expires_at < now() || row.closed) return null;
   row.token = t; return row;
@@ -222,7 +222,17 @@ export async function me(req, env) {
   const R = await env.DB.prepare('SELECT pool, r, rd, vol, games, last_at, peak FROM ratings WHERE user_id = ?').bind(s.id).all();
   const ratings = {}; for (const r of R.results) ratings[r.pool] = r;
   for (const p of Object.keys(POOLS)) ratings[p] ||= { pool: p, r: cfg.accounts.startRating, rd: G2.rd, vol: G2.vol, games: 0 };
-  return json({ user: { name: s.name, guest: !!s.guest, role: s.role, flair: s.flair, lichess: !!s.lichess_id, email: !!s.email, chesscom: s.chesscom, marked: !!s.marked, avatar: s.avatar_v || null, bio: s.bio || '', country: s.country || null, ratings }, site }, 200, fresh);
+  return json({ user: { name: s.name, guest: !!s.guest, role: s.role, flair: s.flair, lichess: !!s.lichess_id, email: !!s.email, chesscom: s.chesscom, marked: !!s.marked, avatar: s.avatar_v || null, bio: s.bio || '', country: s.country || null, card: s.card || '', ratings }, site }, 200, fresh);
+}
+// where you are signed in, and signing one of them out
+export async function devices(req, env) {
+  const s = await requireUser(req, env), me = await sha256(s.token);
+  const L = (await env.DB.prepare('SELECT hash, ua, created_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY created_at DESC LIMIT 40').bind(s.id, now()).all()).results;
+  return json({ rows: L.map(r => ({ id: r.hash.slice(0, 16), ua: r.ua || '', at: r.created_at, here: r.hash === me })) });
+}
+export async function dropDevice(req, env) {
+  const s = await requireUser(req, env), b = await body(req), id = String(b.id || ''); if (!/^[0-9a-f]{16}$/.test(id)) return bad('Bad data');
+  await env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND substr(hash, 1, 16) = ? AND hash != ?').bind(s.id, id, await sha256(s.token)).run(); return json({ ok: true });
 }
 export async function exportData(req, env) {
   const s = await requireUser(req, env);
@@ -236,7 +246,7 @@ export async function deleteAccount(req, env) {
   if (String(b.confirm || '').toLowerCase() !== s.name.toLowerCase()) return bad('Type your username to confirm.');
   const anon = 'deleted-' + randomB64(4).toLowerCase().replace(/[^a-z0-9]/g, 'x');
   await env.DB.batch([
-    env.DB.prepare(`UPDATE users SET name = ?, name_lc = ?, email = NULL, email_lc = NULL, pw = NULL, salt_c = NULL, lichess_id = NULL, chesscom = NULL, flair = NULL, bio = NULL, country = NULL, avatar_v = NULL, closed = 1 WHERE id = ?`).bind(anon, anon, s.id),
+    env.DB.prepare(`UPDATE users SET name = ?, name_lc = ?, email = NULL, email_lc = NULL, pw = NULL, salt_c = NULL, lichess_id = NULL, chesscom = NULL, flair = NULL, bio = NULL, country = NULL, avatar_v = NULL, card = NULL, closed = 1 WHERE id = ?`).bind(anon, anon, s.id),
     ...OWNED.map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(s.id),
     env.DB.prepare('DELETE FROM auth_events WHERE user_id = ?').bind(s.id),
