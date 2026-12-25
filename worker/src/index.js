@@ -13,6 +13,8 @@ import { TCS, publicView } from '../../site/js/shared/config.js';
 import { G2 } from '../../site/js/shared/glicko2.js';
 export { GameRoom } from './game.js';
 export { Lobby, PvpRoom } from './pvp.js';
+import { isMode } from './mode.js';
+export { ModeRoom } from './mode.js';
 export { KeyStore, RateLimiter } from './lib.js';
 
 const POOL_OF = Object.fromEntries(Object.entries(TCS).map(([k, v]) => [k, v.pool]));
@@ -59,9 +61,11 @@ export default {
       if (p === '/api/admin/text' && m === 'POST') return await TX.setText(req, env);
       if (p === '/api/game/new' && m === 'POST') return await newGame(req, env);
       if (p === '/api/cast/new' && m === 'POST') return await newCast(req, env);
+      if (p === '/api/mode/new' && m === 'POST') return await newMode(req, env);
       let x;
       if ((x = p.match(/^\/api\/game\/([A-Za-z0-9_-]{16})\/ws$/))) return await gameSocket(req, env, x[1]);
       if ((x = p.match(/^\/api\/game\/([A-Za-z0-9_-]{16})$/))) return await gameInfo(req, env, x[1]);
+      if ((x = p.match(/^\/api\/mode\/([A-Za-z0-9]{8})(\/ws)?$/))) return x[2] ? await modeSocket(req, env, x[1]) : await modeInfo(env, x[1]);
       if (p === '/api/lobby/ws') return await lobbySocket(req, env);
       if (p === '/api/lobby/games') return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://l/games');
       if ((x = p.match(/^\/api\/live\/([A-Za-z0-9_-]{16})\/ws$/))) return await liveSocket(req, env, x[1]);
@@ -139,6 +143,18 @@ async function newCast(req, env) {
   const r = await env.PVP.get(env.PVP.idFromName(id)).fetch('https://g/init', { method: 'POST', body: JSON.stringify({ id, w, b: bl, tc: 'c', cast: me, label, base, inc }) });
   if (!r.ok) { await lobby(env, '/ended', { id }); return bad('Could not start', 500); }
   return json({ id });
+}
+// a mode between friends: a room, and a link to it (see mode.js)
+async function newMode(req, env) {
+  const s = await A.requireUser(req, env), b = await body(req); await limit(env, 'newmode:' + s.id, 60, 3600); if (!isMode(b.mode)) return bad('Unknown mode');
+  const id = [...crypto.getRandomValues(new Uint8Array(8))].map(x => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'[x % 56]).join('');
+  const r = await env.MODE.get(env.MODE.idFromName(id)).fetch('https://m/init', { method: 'POST', body: JSON.stringify({ id, mode: b.mode }) }); return r.ok ? json({ id }) : bad('Could not open the room', 500);
+}
+async function modeInfo(env, id) { const r = await env.MODE.get(env.MODE.idFromName(id)).fetch('https://m/info'); return r.ok ? json(await r.json()) : bad('This link is not open any more.', 404); }
+async function modeSocket(req, env, id) {
+  if (req.headers.get('upgrade') !== 'websocket') return bad('WebSocket only', 426);
+  const s = await A.session(req, env).catch(() => null), ok = s && !A.isBanned(s), h = new Headers(req.headers); h.set('x-user', String(ok ? s.id : 0)); h.set('x-name', ok ? s.name : 'Guest');
+  return env.MODE.get(env.MODE.idFromName(id)).fetch(new Request('https://m/ws', { headers: h }));
 }
 // Lichess only answers programs that say who they are. Most browsers can ask it directly; when one can't, the site asks
 // for them, by name (one stream, public games only).

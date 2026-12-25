@@ -83,3 +83,13 @@ export function note(i = 0, { gain = 1, at = 0, long = .34 } = {}) {
 }
 export const chord = (from = 5) => [0, 2, 4, 5].forEach((n, i) => note(from + n, { at: i * .055, long: .6, gain: .9 }));
 export const blip = (n = 1) => note(Math.min(n, 14) - 1); // a right answer; it climbs while you keep a run going
+// ---------- the bomb: a tick for every half second it is somebody's, and the bang ----------
+const quiet = () => { if (!level()) return true; init(); return !ctx || (wake(), false); };
+export function tick(hot = false, theirs = false) { if (quiet()) return; const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = hot ? 2350 : 1500; g.gain.setValueAtTime((hot ? .07 : .04) * level() * (theirs ? .45 : 1), t); g.gain.exponentialRampToValueAtTime(.0001, t + .028); o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + .04); }
+export function bang() {
+  if (quiet()) return; const t = ctx.currentTime, n = ctx.sampleRate * .9 | 0, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / n * 7);
+  const src = ctx.createBufferSource(), low = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = b; low.type = 'lowpass'; low.frequency.setValueAtTime(4200, t); low.frequency.exponentialRampToValueAtTime(160, t + .5); g.gain.value = .85 * level(); src.connect(low).connect(g).connect(ctx.destination); src.start(t);
+  const o = ctx.createOscillator(), e = ctx.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(34, t + .45); e.gain.setValueAtTime(.9 * level(), t); e.gain.exponentialRampToValueAtTime(.0001, t + .6); o.connect(e).connect(ctx.destination); o.start(t); o.stop(t + .65);
+}
+// seconds that change hands: one quick note for each, going up when they are yours
+export const coins = (n, mine = true) => { for (let i = 0; i < Math.min(n, 9); i++) note(mine ? 3 + i : 5 - i, { at: i * .035, long: .13, gain: .75 }); };
