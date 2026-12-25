@@ -83,9 +83,8 @@ export function note(i = 0, { gain = 1, at = 0, long = .34 } = {}) {
 }
 export const chord = (from = 5) => [0, 2, 4, 5].forEach((n, i) => note(from + n, { at: i * .055, long: .6, gain: .9 }));
 export const blip = (n = 1) => note(Math.min(n, 14) - 1); // a right answer; it climbs while you keep a run going
-// ---------- the bomb: a tick for every half second it is somebody's, and the bang ----------
+// ---------- the big moments of the modes: made here from noise and a few tones, no files ----------
 const quiet = () => { if (!level()) return true; init(); return !ctx || (wake(), false); };
-export function tick(hot = false, theirs = false) { if (quiet()) return; const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = hot ? 2350 : 1500; g.gain.setValueAtTime((hot ? .07 : .04) * level() * (theirs ? .45 : 1), t); g.gain.exponentialRampToValueAtTime(.0001, t + .028); o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + .04); }
 export function bang() {
   if (quiet()) return; const t = ctx.currentTime, n = ctx.sampleRate * .9 | 0, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / n * 7);
   const src = ctx.createBufferSource(), low = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = b; low.type = 'lowpass'; low.frequency.setValueAtTime(4200, t); low.frequency.exponentialRampToValueAtTime(160, t + .5); g.gain.value = .85 * level(); src.connect(low).connect(g).connect(ctx.destination); src.start(t);
@@ -93,3 +92,12 @@ export function bang() {
 }
 // seconds that change hands: one quick note for each, going up when they are yours
 export const coins = (n, mine = true) => { for (let i = 0; i < Math.min(n, 9); i++) note(mine ? 3 + i : 5 - i, { at: i * .035, long: .13, gain: .75 }); };
+// noise through a filter that moves: from -> to hertz over `long` seconds
+function hiss(from, to, long, vol, at = 0, type = 'bandpass', q = .8) { const t = ctx.currentTime + at, n = ctx.sampleRate * long | 0, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 1.6; const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = b; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + long); g.gain.value = vol * level(); s.connect(f).connect(g).connect(ctx.destination); s.start(t); }
+const thud = (hz, vol, at = 0, long = .28) => { const t = ctx.currentTime + at, o = ctx.createOscillator(), e = ctx.createGain(); o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(hz * .35, t + long); e.gain.setValueAtTime(vol * level(), t); e.gain.exponentialRampToValueAtTime(.0001, t + long); o.connect(e).connect(ctx.destination); o.start(t); o.stop(t + long + .02); };
+// a ring of squares falls: knocks that run around the board, over a low rumble
+export function crumble() { if (quiet()) return; hiss(420, 70, 1.1, .5, 0, 'lowpass'); for (let i = 0; i < 13; i++) thud(150 + Math.random() * 130, .2 + Math.random() * .16, .02 + i * .037 + Math.random() * .02, .13); thud(70, .7, .42, .6); }
+// a rubber stamp comes down
+export function stamp(k = 1) { if (quiet()) return; thud(190 * k, .85, 0, .2); hiss(2600 * k, 500, .12, .4); thud(82 * k, .5, .015, .32); }
+export function whoosh() { if (quiet()) return; hiss(500, 3400, .3, .16, 0, 'bandpass', 1.4); }
+export function crack(k = 1) { if (quiet()) return; for (let i = 0; i < 2 + k; i++) hiss(3800 - i * 500, 900, .05, .2 + .06 * k, i * .045); thud(130, .2, 0, .1); }

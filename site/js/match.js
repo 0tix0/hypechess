@@ -23,6 +23,11 @@ export function shareBox(mode, id) {
   const url = `${location.origin}/modes/${mode}/${id}`, inp = h('input', { class: 'input', readonly: true, value: url, onclick: e => e.target.select(), 'aria-label': 'Link' }), copy = h('button', { class: 'button', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(url); toast('Link copied', 'ok'); } catch (e) { inp.select(); } } }, 'Copy');
   return h('div', { class: 'mo-share' }, h('b', null, 'Send this link to a friend'), h('div', { class: 'row fr-link' }, inp, copy, navigator.share ? h('button', { class: 'button button-empty', type: 'button', onclick: () => navigator.share({ title: `${MODES[mode].name} on Hypechess`, url }).catch(() => {}) }, 'Share') : null), h('span', null, h('i', { class: 'wait-spin sm' }), 'The game starts when they open it.'));
 }
+// a seat for whoever comes: anyone who presses "Play anyone" or sees you waiting in the list
+export function waitBox(mode, id, away) {
+  const t = h('b', { class: 'n' }, '0:00'), t0 = now(), tick = setInterval(() => { if (!t.isConnected) { if (now() - t0 > 2000) clearInterval(tick); return; } const s = Math.floor((now() - t0) / 1000); t.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }, 500);
+  return h('div', { class: 'mo-share' }, h('b', null, 'Looking for an opponent ', t), h('span', null, h('i', { class: 'wait-spin sm' }), 'You are in the list of people waiting. The game starts when somebody joins.'), h('div', { class: 'row' }, h('button', { class: 'button', type: 'button', onclick: async () => { const url = `${location.origin}/modes/${mode}/${id}`; try { if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: `${MODES[mode].name} on Hypechess`, url }); else { await navigator.clipboard.writeText(url); toast('Link copied. Anyone with it can sit down.', 'ok'); } } catch (e) { /* closed */ } } }, 'Send the link to someone'), h('button', { class: 'button button-empty', type: 'button', onclick: away }, 'Play the computer instead')));
+}
 export const goneBox = mode => [h('b', null, 'This room is closed'), h('span', null, 'A link works for a day after the last game.'), h('a', { class: 'button big', href: `/modes/${mode}/friend` }, 'Open a new one')];
 
 // 3, 2, 1. Returns what stops it

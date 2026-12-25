@@ -26,7 +26,7 @@ export function choose(men, c, t, { wild = 2, late = 2000 } = {}) {
 }
 // level 0 … 12
 export function freeBot(level) {
-  let men = null, c = 'b', timer = 0, at = 0, dead = false; const B = { send: () => {}, end() { dead = true; clearTimeout(timer); } }, slow = 1900 * .84 ** level + 190, wild = 5.5 * .78 ** level;
+  let men = null, c = 'b', timer = 0, at = 0, dead = false; const B = { send: () => {}, end() { dead = true; clearTimeout(timer); }, level(l) { slow = 1900 * .84 ** l + 190; wild = 5.5 * .78 ** l; } }; let slow = 1900 * .84 ** level + 190, wild = 5.5 * .78 ** level;
   const plan = (ms = slow * (.6 + .8 * Math.random())) => { clearTimeout(timer); if (!dead && men) timer = setTimeout(look, ms); };
   function look() { if (dead || !men) return; const t = Date.now(), m = choose(men, c, t, { wild, late: restFor(t - at) }); if (m) B.send({ t: 'mv', i: m[0], to: m[1] }); plan(); }
   B.hear = m => {

@@ -88,7 +88,7 @@ export function Round(root, opts = {}) {
     view(i) {
       i = Math.max(0, Math.min(ui.list.length, i)); if (i === ui.at && ui.live === (i === ui.list.length)) return; ui.at = i;
       if (i === ui.list.length) { ui.live = true; grid.classList.remove('r-past'); opts.onLive && opts.onLive(); }
-      else { ui.live = false; grid.classList.add('r-past'); const p = i ? ui.list[i - 1] : null; cg.set({ fen: p ? p.fen : ui.start, lastMove: p ? p.last : undefined, check: false, movable: { color: undefined, dests: new Map() } }); }
+      else { ui.live = false; grid.classList.add('r-past'); const p = i ? ui.list[i - 1] : null; cg.set({ fen: p ? p.fen : ui.start, lastMove: p ? p.last : undefined, check: false, movable: { color: undefined, dests: new Map() } }); if (opts.onView) opts.onView(i); }
       drawMoves();
     },
     notice(text, cls = '') { notice.hidden = !text; notice.className = 'r-notice ' + cls; notice.replaceChildren(...(text ? [].concat(text) : [])); },

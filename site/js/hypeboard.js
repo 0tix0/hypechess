@@ -58,8 +58,10 @@ export function Board(root, config = {}) {
     for (const [s, p] of next) { const e = alive.get(s); if (!e || e.p !== p) want.push([s, p]); }
     for (const [s, e] of alive) if (next.get(s) !== e.p) { spare.push([s, e]); alive.delete(s); }
     const ms = quiet || still || !S.animation.enabled ? 0 : S.animation.duration, plan = [];
+    // a piece that changed sides where it stands keeps its element (the modes turn it over)
+    for (const w of want) { const i = spare.findIndex(([s, e]) => e && s === w[0] && e.p[1] === w[1][1] && e.p[0] !== w[1][0]); if (i >= 0) { const e = spare[i][1]; e.p = w[1]; e.className = 'hbp ' + w[1]; alive.set(w[0], e); spare[i] = [spare[i][0], null]; w.done = true; } }
     // the same piece on another square has moved; take the nearest one
-    for (const w of want) { let best = -1, d = 99; spare.forEach(([s, e], i) => { if (!e || e.p !== w[1]) return; const n = Math.max(Math.abs(X(s) - X(w[0])), Math.abs(Y(s) - Y(w[0]))); if (n < d) { d = n; best = i; } }); if (best >= 0) { plan.push([w, spare[best][1]]); spare[best] = [spare[best][0], null]; } else plan.push([w, null]); }
+    for (const w of want) { if (w.done) continue; let best = -1, d = 99; spare.forEach(([s, e], i) => { if (!e || e.p !== w[1]) return; const n = Math.max(Math.abs(X(s) - X(w[0])), Math.abs(Y(s) - Y(w[0]))); if (n < d) { d = n; best = i; } }); if (best >= 0) { plan.push([w, spare[best][1]]); spare[best] = [spare[best][0], null]; } else plan.push([w, null]); }
     // a pawn that became a queen (or back) keeps its element, so it slides too
     for (const q of plan) if (!q[1]) { const i = spare.findIndex(([, e]) => e && e.p[0] === q[0][1][0] && (e.p[1] === 'P' || q[0][1][1] === 'P') && spare.length <= 3); if (i >= 0) { q[1] = spare[i][1]; spare[i] = [spare[i][0], null]; } }
     const slide = ms && plan.filter(q => q[1]).length <= 4 ? ms : 0; // a whole new position just appears
@@ -110,16 +112,16 @@ export function Board(root, config = {}) {
 
   // ---------- what may move ----------
   const side = s => { const p = shown.get(s); return p && colour(p); };
-  const mine = s => { const c = side(s), m = S.movable; return !!c && (m.color === 'both' || m.color === c) && (m.free || S.turnColor === c); };
+  const mine = s => { const c = side(s), m = S.movable; return !!c && ((m.color === 'both' || m.color === c) && (m.free || S.turnColor === c) || !!(m.extra && m.extra.has(s) && S.turnColor === m.color)); }; // extra: pieces of the other colour that obey you
   const soon = s => { const c = side(s), m = S.movable; return !!c && S.premovable.enabled && S.premax > 0 && !m.free && m.color === c && S.turnColor !== c; };
-  const goals = s => (mine(s) ? (S.movable.free ? [] : S.movable.dests && S.movable.dests.get(s) || []) : soon(s) ? ahead(shown, s) : []);
+  const goals = s => (mine(s) ? (S.movable.free ? [] : S.movable.dests && S.movable.dests.get(s) || []) : soon(s) ? (S.premovable.ahead ? S.premovable.ahead(s, shown) : ahead(shown, s)) : []);
   // a king dropped on its own rook castles too
   const aim = (a, b) => { const p = shown.get(a), r = shown.get(b); return p && r && p[1] === 'K' && r === p[0] + 'R' && a[0] === 'e' && a[1] === b[1] && 'ah'.includes(b[0]) ? (b[0] === 'h' ? 'g' : 'c') + b[1] : b; };
   const can = (a, b) => a !== b && (mine(a) && S.movable.free ? true : goals(a).includes(b));
 
   function play(a, b, meta, quiet) { // on the board at once; the page checks it and sends back the real position
     const p = new Map(pos); step(p, a, b); if (pos.get(a) && pos.get(a)[1] === 'P' && p.has(b) && !meta.premove) p.set(b, pos.get(a)); pos = p; fen = '';
-    const c = colour(p.get(b)); S.lastMove = [a, b]; S.selected = undefined; S.check = false; S.turnColor = other(c); if (!S.movable.free) S.movable.dests = EMPTY;
+    const c = S.movable.extra && S.movable.extra.has(a) ? S.movable.color : colour(p.get(b)); S.lastMove = [a, b]; S.selected = undefined; S.check = false; S.turnColor = other(c); if (!S.movable.free) S.movable.dests = EMPTY;
     all(quiet); const f = S.movable.events.after; if (f) queueMicrotask(() => f(a, b, meta));
   }
   function tryMove(a, b, quiet) {
@@ -203,6 +205,10 @@ export function Board(root, config = {}) {
     topple(c) { const s = [...shown].find(([, p]) => p === c[0] + 'K'); const b = root.getBoundingClientRect(); if (!s) return [b.left + b.width / 2, b.top + b.height / 2]; const e = alive.get(s[0]), at = spot(s[0]), k = d => at + ` rotate(${d}deg)`;
       if (e) { e.style.transformOrigin = '50% 84%'; fallen = e.animate([{ transform: k(0) }, { transform: k(-9), offset: .16 }, { transform: k(88), offset: .58, easing: 'ease-in' }, { transform: k(74), offset: .76 }, { transform: k(88) }], { duration: 620, fill: 'forwards' }); }
       return [b.left + (cx(s[0]) + .5) * b.width / 8, b.top + (cy(s[0]) + .5) * b.height / 8]; },
+    // for the modes: the piece on a square, small things it wears, and a movement on top of the place where it stands
+    man: s => alive.get(s), spot, center: s => { const b = root.getBoundingClientRect(), u = b.width / 8; return { left: b.left + cx(s) * u, top: b.top + cy(s) * u, width: u, height: u }; },
+    wear(f) { for (const [s, e] of alive) { const t = f(s) || ''; if (e.w !== t) { e.w = t; e.innerHTML = t; } } },
+    fx(s, frames, o) { const e = alive.get(s); if (!e) return null; const at = spot(s); return e.animate(frames.map(k => ({ ...k, transform: at + (k.transform ? ' ' + k.transform : '') })), o); },
     toggleOrientation() { api.set({ orientation: other(S.orientation) }); },
     setAutoShapes(L) { S.drawable.autoShapes = L; ink(); }, setShapes(L) { S.drawable.shapes = L; ink(); },
     destroy() { L3.forEach(([n, f]) => removeEventListener(n, f)); },

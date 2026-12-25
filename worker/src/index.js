@@ -64,6 +64,8 @@ export default {
       if (p === '/api/game/new' && m === 'POST') return await newGame(req, env);
       if (p === '/api/cast/new' && m === 'POST') return await newCast(req, env);
       if (p === '/api/mode/new' && m === 'POST') return await newMode(req, env);
+      if (p === '/api/mode/find' && m === 'POST') return await newMode(req, env, true);
+      if (p === '/api/mode/open' && m === 'GET') { const r = await env.MODE.get(env.MODE.idFromName('lobby')).fetch('https://m/open', { method: 'POST', body: '{}' }); return json(await r.json()); }
       let x;
       if ((x = p.match(/^\/api\/game\/([A-Za-z0-9_-]{16})\/ws$/))) return await gameSocket(req, env, x[1]);
       if ((x = p.match(/^\/api\/game\/([A-Za-z0-9_-]{16})$/))) return await gameInfo(req, env, x[1]);
@@ -146,11 +148,12 @@ async function newCast(req, env) {
   if (!r.ok) { await lobby(env, '/ended', { id }); return bad('Could not start', 500); }
   return json({ id });
 }
-// a mode between friends: a room, and a link to it (see mode.js)
-async function newMode(req, env) {
+// a mode with somebody else: a room and a link to it, or a seat with whoever waits for the same mode (see mode.js)
+async function newMode(req, env, find = false) {
   const s = await A.requireUser(req, env), b = await body(req); await limit(env, 'newmode:' + s.id, 60, 3600); if (!isMode(b.mode)) return bad('Unknown mode');
   const id = [...crypto.getRandomValues(new Uint8Array(8))].map(x => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'[x % 56]).join('');
-  const r = await env.MODE.get(env.MODE.idFromName(id)).fetch('https://m/init', { method: 'POST', body: JSON.stringify({ id, mode: b.mode }) }); return r.ok ? json({ id }) : bad('Could not open the room', 500);
+  if (find) { const r = await env.MODE.get(env.MODE.idFromName('lobby')).fetch('https://m/find', { method: 'POST', body: JSON.stringify({ id, mode: b.mode, base: +b.base || 60, uid: s.id }) }); return r.ok ? json(await r.json()) : bad('Could not look for an opponent', 500); }
+  const r = await env.MODE.get(env.MODE.idFromName(id)).fetch('https://m/init', { method: 'POST', body: JSON.stringify({ id, mode: b.mode, opt: { base: +b.base || 60 } }) }); return r.ok ? json({ id }) : bad('Could not open the room', 500);
 }
 async function modeInfo(env, id) { const r = await env.MODE.get(env.MODE.idFromName(id)).fetch('https://m/info'); return r.ok ? json(await r.json()) : bad('This link is not open any more.', 404); }
 async function modeSocket(req, env, id) {

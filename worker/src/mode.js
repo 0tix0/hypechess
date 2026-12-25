@@ -1,9 +1,9 @@
 // Hypechess — modes between friends: one room per link (AGPL-3.0-or-later)
 // The rules live in site/js/shared/room.js and are the same ones the browser uses against the computer. This file only connects them:
 // the first two people who open the link sit down, everyone after them watches, and the room stays open for as many rematches as they like.
+// One more of these objects, called 'lobby', keeps the list of people who wait for whoever comes.
 import { DurableObject } from 'cloudflare:workers';
-import { Chess } from 'chess.js';
-import { Room, MODES, fresh } from '../../site/js/shared/room.js';
+import { Room, MODES, BASES, fresh } from '../../site/js/shared/room.js';
 
 const KEEP = 864e5; // a link that nobody uses any more is forgotten after a day
 const send = (ws, m) => { try { ws.send(typeof m === 'string' ? m : JSON.stringify(m)); } catch (e) { /* closed */ } };
@@ -14,18 +14,28 @@ function parse(ws, raw) {
 }
 
 export class ModeRoom extends DurableObject {
-  constructor(ctx, env) { super(ctx, env); this.r = null; this.timer = 0; }
-  async load() { if (!this.r) { const s = await this.ctx.storage.get('s'); if (s) this.r = new Room(s, { Chess }); } return this.r; }
+  constructor(ctx, env) { super(ctx, env); this.r = null; this.timer = 0; this.listed = null; }
+  async load() { if (!this.r) { const s = await this.ctx.storage.get('s'); if (s && MODES[s.mode]) this.r = new Room(s); } return this.r; }
   // say what there is to say, keep what has to survive, and come back when the next thing happens
   async flush() {
     const r = this.r, all = this.ctx.getWebSockets(); for (const [to, m] of r.out.splice(0)) { const text = JSON.stringify(m); for (const ws of all) { const a = ws.deserializeAttachment() || {}; if (to === '*' || a.seat === to) send(ws, text); } }
     if (r.dirty) { r.dirty = false; await this.ctx.storage.put('s', r.s); }
+    if (r.s.opt && r.s.opt.open) { const want = r.s.phase === 'wait' && r.s.here.a && !r.s.here.b; if (want !== this.listed) { this.listed = want; this.lobby(want ? 'on' : 'off', { id: r.s.id, mode: r.s.mode, base: r.s.opt.base, name: r.s.names.a, uid: r.s.uid.a }).catch(() => {}); } }
     clearTimeout(this.timer); const d = r.due(); if (d != null) this.timer = setTimeout(() => this.beat().catch(() => {}), Math.max(5, d - Date.now()));
+  }
+  lobby(what, m) { return this.env.MODE.get(this.env.MODE.idFromName('lobby')).fetch('https://m/' + what, { method: 'POST', body: JSON.stringify(m || {}) }); }
+  // ---------- the list of people waiting (only the object called 'lobby') ----------
+  async desk(what, m) {
+    this.open ||= (await this.ctx.storage.get('open')) || []; const now = Date.now(), n = this.open.length; this.open = this.open.filter(o => now - o.at < 1800e3);
+    if (what === 'on') { this.open = this.open.filter(o => o.id !== m.id && o.uid !== m.uid); this.open.push({ ...m, at: now }); } else if (what === 'off') this.open = this.open.filter(o => o.id !== m.id);
+    else if (what === 'find') { const i = this.open.findIndex(o => o.mode === m.mode && o.uid !== m.uid); if (i >= 0) { const [o] = this.open.splice(i, 1); await this.ctx.storage.put('open', this.open); return { id: o.id, found: true }; } const id = m.id; await this.env.MODE.get(this.env.MODE.idFromName(id)).fetch('https://m/init', { method: 'POST', body: JSON.stringify({ id, mode: m.mode, opt: { base: m.base, open: true } }) }); return { id, found: false }; }
+    if (what !== 'open' || n !== this.open.length) await this.ctx.storage.put('open', this.open); return { open: this.open.slice(0, 40).map(o => ({ id: o.id, mode: o.mode, base: o.base, name: o.name, at: o.at })) };
   }
   async beat() { if (!(await this.load())) return; this.r.tick(Date.now()); await this.flush(); }
   async fetch(req) {
     const url = new URL(req.url);
-    if (url.pathname === '/init' && req.method === 'POST') { const b = await req.json(); this.r = new Room(fresh(b.id, b.mode, Date.now()), { Chess }); await this.ctx.storage.put('s', this.r.s); await this.ctx.storage.setAlarm(Date.now() + KEEP); return Response.json({ ok: true }); }
+    if (url.pathname === '/init' && req.method === 'POST') { const b = await req.json(); this.r = new Room(fresh(b.id, b.mode, Date.now(), { base: BASES.includes(b.opt && b.opt.base) ? b.opt.base : 60, ...(b.opt && b.opt.open ? { open: true } : {}) })); await this.ctx.storage.put('s', this.r.s); await this.ctx.storage.setAlarm(Date.now() + KEEP); return Response.json({ ok: true }); }
+    if (/^\/(on|off|find|open)$/.test(url.pathname) && req.method === 'POST') return Response.json(await this.desk(url.pathname.slice(1), await req.json()));
     if (!(await this.load())) return new Response('no room', { status: 404 });
     if (url.pathname === '/info') { const s = this.r.s; return Response.json({ mode: s.mode, names: s.names, full: !!(s.uid.a && s.uid.b), here: s.here }); }
     if (url.pathname === '/ws') {
