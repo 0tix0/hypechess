@@ -4,7 +4,7 @@ import { h, kv, go, now } from '../util.js';
 import { makeBoard, col } from '../board.js';
 import { Round, confirmBtn } from '../round.js';
 import { Chess, START, dests } from '../chesslib.js';
-import { MODES, Room, fresh, endText, reach, restFor, where, put, fenOf } from '../shared/room.js';
+import { MODES, PV, Room, fresh, endText, reach, restFor, where, put, fenOf } from '../shared/room.js';
 import { online, shareBox, goneBox, countdown, rematch } from '../match.js';
 import { api, ME, loadMe } from '../account.js';
 import { myId, myRating } from '../who.js';
@@ -12,9 +12,10 @@ import { nameOf } from '../data.js';
 import { loadBox } from '../blunders.js';
 import { markActivity } from '../streak.js';
 import { endGame } from '../winfx.js';
-import { play as sound, moveSound, tick, bang, coins } from '../sound.js';
-import { calm, jolt, land } from '../feel.js';
+import { play as sound, moveSound, tick, bang, coins, note, chord } from '../sound.js';
+import { calm, jolt, land, Rank } from '../feel.js';
 import { bears, freeBot } from '../brain/freebot.js';
+import { proveBot } from '../brain/provebot.js';
 import { lossCards } from './playout.js';
 
 let live = null, sub = null, seq = 0;
@@ -38,6 +39,7 @@ async function hall(root) {
   const A = (orig, dest, brush) => ({ orig, dest, brush }), rest = (...L) => h('div', { class: 'mo-rest' }, ...L.map(([x, y, f]) => h('i', { style: `left:${x * 12.5}%;top:${y * 12.5}%;--f:${f}` }))), g = next && B.games[next.gid];
   root.replaceChildren(h('div', { class: 'train mo' }, h('header', { class: 'tr-top' }, h('div', null, h('h1', null, 'Modes'), h('p', null, 'Chess with one rule turned around. Play the computer, or send a friend a link.'))),
     h('div', { class: 'mo-g' },
+      tile('prove-it', mini('6k1/1p3ppp/p7/8/8/1P2Q3/P4PPP/6K1 w - - 0 1', 'w', undefined, [A('e3', 'e8', 'green')], h('b', { class: 'mo-plus pv n' }, '4.3')), 'White is winning. A clock counts up, and the first to press has to checkmate with that many seconds.'),
       tile('no-turns', mini('r2qk2r/ppp2ppp/2n2n2/2bpp1B1/2B1P1b1/2NP1N2/PPP2PPP/R2QK2R w KQkq - 0 1', 'w', undefined, [A('f3', 'e5', 'green'), A('d8', 'd6', 'red'), A('g5', 'f6', 'green'), A('c5', 'f2', 'red')], rest([2, 4, .7], [6, 4, .35], [2, 5, .5])), 'Both sides move at the same time. A piece that has moved rests for two seconds. Take the king to win.'),
       tile('time-thief', mini('r1b1k2r/pppp1ppp/2n5/4N3/1bBn4/2N5/PPPP1PPP/R1BQK2R w KQkq - 0 1', 'w', ['f3', 'e5'], [], h('b', { class: 'mo-plus n' }, '+9s')), 'Every piece you take steals its value from their clock. A queen is worth nine seconds.'),
       tile('time-bomb', mini('r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R b KQkq - 0 1', 'b', undefined, [], h('span', { class: 'mo-bm' }, bombPic())), 'Every move passes the bomb on. Whoever holds it when it goes off loses their best piece.'),
@@ -78,12 +80,12 @@ function turnBot(rating, mode) {
 
 // ---------- a match on the page ----------
 async function match(root, mode, id) {
-  const my = seq, K = MODES[mode], free = mode === 'no-turns', S0 = (await store())[mode] || { w: 0, l: 0, d: 0 }; if (free) S0.lv ??= 4; else if (!id) S0.r ??= Math.round((await myRating('bullet')) || 1300); if (id) await (ME.ready || loadMe()); if (my !== seq) return;
+  const my = seq, K = MODES[mode], proof = !!K.to, free = mode === 'no-turns' || proof, S0 = (await store())[mode] || { w: 0, l: 0, d: 0 }; if (free) S0.lv ??= 4; else if (!id) S0.r ??= Math.round((await myRating('bullet')) || 1300); if (id) await (ME.ready || loadMe()); if (my !== seq) return;
   const ui = Round(root, { orientation: 'w', onLive: () => D.resync() }); ui.root.classList.add('mo-round', 'mo-' + mode); ui.metaEl.hidden = true;
   const score = h('div', { class: 'mo-sc', hidden: true }), side = h('section', { class: 'panel mo-p' }, h('a', { class: 'linkish', href: '/modes' }, 'Modes'), h('h1', null, K.name), h('p', null, K.line), score); ui.side.insertBefore(side, ui.post);
   const veil = h('div', { class: 'bl-cover mo-veil' }), cover = (...k) => { veil.hidden = !k.length; veil.replaceChildren(...k); }; ui.boardEl.parentNode.append(veil);
   let V = null, seat = 'a', names = {}, seen = null, stop = () => {}, over = false; const watching = () => seat === 's', opp = () => (seat === 'b' ? 'a' : 'b'), who = () => (watching() ? 'a' : seat);
-  const net = id ? online(id, hear) : local(mode, [nameOf(myId()) || 'You', 'Computer'], free ? freeBot(S0.lv) : turnBot(S0.r, mode), hear), D = (free ? freeGame : turnGame)(ui, net, mode);
+  const net = id ? online(id, hear) : local(mode, [nameOf(myId()) || 'You', 'Computer'], proof ? proveBot(S0.lv) : free ? freeBot(S0.lv) : turnBot(S0.r, mode), hear), D = (proof ? proveGame : free ? freeGame : turnGame)(ui, net, mode, { you: () => seat, names: () => names });
   live = { kill() { stop(); net.close(); D.kill(); } };
   cg0(ui); if (!id) intro(); else cover(h('b', null, 'Connecting…'));
   function intro() { cover(h('b', null, K.name), h('span', null, K.line), h('button', { class: 'button big', onclick: () => { net.begin(); } }, 'Start')); const key = e => { if (!veil.isConnected || over) return removeEventListener('keydown', key); if (e.key === 'Enter') { removeEventListener('keydown', key); const b = veil.querySelector('.button'); if (b) { e.preventDefault(); b.click(); } } }; addEventListener('keydown', key); }
@@ -97,14 +99,14 @@ async function match(root, mode, id) {
     if (m.t !== 'room') { if (m.t === 'over') return end(m); return D.hear(m); }
     if (m.mode !== mode) return go(`/modes/${m.mode}/${id}`, true); const was = V && V.phase; V = m; seat = m.you; names = m.names; seen = true; people();
     if (m.phase === 'wait') { cover(watching() ? h('b', null, 'Waiting for the players') : shareBox(mode, id)); return; }
-    if (m.phase === 'count') { over = false; ui.result('', ''); ui.after(); ui.post.replaceChildren(); ui.controls(); D.ready(m, who(), watching()); stop(); stop = countdown(cover, m.in, h('b', null, watching() ? `${names.a} plays ${m.col.a === 'w' ? 'White' : 'Black'}` : `You are ${m.col[seat] === 'w' ? 'White' : 'Black'}`), id && m.round === 1 ? h('span', null, K.line) : ''); if (was === 'wait') sound('start'); return; }
+    if (m.phase === 'count') { over = false; ui.result('', ''); ui.after(); ui.post.replaceChildren(); ui.controls(); D.ready(m, who(), watching()); stop(); stop = countdown(cover, m.in, h('b', null, proof ? `First to ${K.to} points` : watching() ? `${names.a} plays ${m.col.a === 'w' ? 'White' : 'Black'}` : `You are ${m.col[seat] === 'w' ? 'White' : 'Black'}`), id && m.round === 1 ? h('span', null, K.line) : ''); if (was === 'wait') sound('start'); return; }
     stop(); cover(); if (m.phase === 'play') { over = false; ui.result('', ''); ui.after(); D.begin(m, who(), watching()); if (was !== 'play') sound('start'); if (!watching()) ui.controls(confirmBtn('flag', 'Resign', () => net.send({ t: 'quit' }, true))); return; }
     D.begin(m, who(), true); end(m, true);
   }
   const buttons = () => ui.after(...(watching() ? [] : [rematch(V, seat, net, !!id), id ? '' : h('a', { class: 'button button-empty', href: `/modes/${mode}/friend` }, 'Play a friend')]), h('a', { class: 'button button-empty', href: '/modes' }, 'Modes'));
   async function end(m, quiet = false) {
     over = true; V.phase = 'over'; V.score = m.score; V.win = m.win; V.again = { a: false, b: false }; const a = who(), res = !m.win ? 'draw' : m.win === a ? 'win' : 'loss', w = m.win ? V.col[m.win] : null; D.over(m, res); people(); ui.controls(); ui.notice('');
-    ui.result(w === 'w' ? '1-0' : w === 'b' ? '0-1' : '½-½', watching() ? (m.win ? `${names[m.win]} wins` : 'Draw') : endText(m.why, res)); if (!quiet) { endGame(ui.cg, res, { title: 'You win', loser: res === 'draw' || m.why === 'king' ? null : col(res === 'win' ? V.col[opp()] : V.col[a]) }); } buttons();
+    ui.result(proof ? D.score() : w === 'w' ? '1-0' : w === 'b' ? '0-1' : '½-½', watching() ? (m.win ? `${names[m.win]} wins` : 'Draw') : endText(m.why, res)); if (!quiet) { endGame(ui.cg, res, { title: 'You win', loser: res === 'draw' || m.why === 'king' || proof ? null : col(res === 'win' ? V.col[opp()] : V.col[a]) }); } buttons();
     if (id || quiet) return; markActivity('mode').catch(() => {}); const S = (await store())[mode] || S0, was = free ? S0.lv : S0.r; S.w = (S.w || 0) + (res === 'win'); S.l = (S.l || 0) + (res === 'loss'); S.d = (S.d || 0) + (res === 'draw'); const step = res === 'win' ? 1 : res === 'loss' ? -1 : 0, few = S.w + S.l + S.d <= 6;
     if (free) S.lv = S0.lv = Math.max(0, Math.min(12, was + step)); else S.r = S0.r = Math.max(400, Math.min(3000, was + step * (few ? 70 : 35))); S.runs = [...(S.runs || []), { at: Date.now(), v: free ? S.lv : S.r }].slice(-40); await keep(mode, S); if (my === seq && over && step) ui.post.replaceChildren(h('p', { class: 'cl-next' }, step > 0 ? 'The computer plays a little better next time.' : 'The computer plays a little easier next time.'));
   }
@@ -150,6 +152,33 @@ function burst(cg, s) {
   if (calm()) return; const q = square(cg, s), b = cg.el.getBoundingClientRect(), box = h('div', { class: 'mo-burst', style: `left:${(100 * (q.left - b.left) / b.width).toFixed(2)}%;top:${(100 * (q.top - b.top) / b.height).toFixed(2)}%` }); cg.el.append(box); box.append(h('u'));
   for (let i = 0; i < 18; i++) { const e = h('i'), a = Math.random() * 6.28, r = q.width * (.8 + Math.random() * 2.6), z = 7 + Math.random() * 13; e.style.cssText = `width:${z}px;height:${z}px;background:${['#ffd54a', '#ff7a45', '#f0d9b5', '#b58863', '#3a3530'][i % 5]}`; box.append(e); e.animate([{ transform: 'translate(-50%,-50%) rotate(0)', opacity: 1 }, { transform: `translate(calc(-50% + ${Math.cos(a) * r}px), calc(-50% + ${Math.sin(a) * r + 26}px)) rotate(${Math.random() * 720 - 360}deg)`, opacity: 0 }], { duration: 480 + Math.random() * 420, easing: 'cubic-bezier(.15,.7,.4,1)', fill: 'forwards' }); }
   setTimeout(() => box.remove(), 1000);
+}
+
+// ---------- Prove it: the clock counts up, the first to press has to do it in that time ----------
+function proveGame(ui, net, mode, { you, names }) {
+  const { cg, clock } = ui, TO = MODES[mode].to, T = turnGame(ui, net, mode), num = h('b', { class: 'n' }, '1.0'), btn = h('button', { class: 'button pv-b', type: 'button', hidden: true, onpointerdown: e => { e.preventDefault(); press(); } }, num, h('span', null, 'I can do it')), strip = h('div', { class: 'pv-s', hidden: true, 'aria-live': 'polite' }), lamp = { op: Rank(TO, { cls: 'pv-r' }), me: Rank(TO, { cls: 'pv-r' }) };
+  ui.root.querySelector('.r-top .r-user').append(lamp.op); ui.root.querySelector('.r-bot .r-user').append(lamp.me); ui.root.querySelector('.r-bot').append(btn); ui.boardEl.parentNode.append(strip); let g = null, watch = false, bottom = 'a', raf = 0, sent = false, was = 0;
+  const now0 = () => Date.now() + net.off, offer = () => Math.max(PV.from, PV.from + now0() - g.at), hot = () => g && g.st === 'bid' && now0() >= g.at && !watch && !sent, key = e => { if (e.code !== 'Space' && e.key !== 'Enter') return; if (e.target.closest && e.target.closest('input, textarea')) return; if (g && g.st === 'bid') { e.preventDefault(); if (!e.repeat) press(); } }; addEventListener('keydown', key);
+  const tell = (big, small = '', cls = '') => { strip.hidden = !big; strip.className = 'pv-s ' + cls; strip.replaceChildren(h('b', null, big), small ? h('span', null, small) : ''); if (big && !calm()) strip.animate([{ opacity: 0, transform: 'translateY(-50%) scaleY(.6)' }, { opacity: 1, transform: 'translateY(-50%)' }], { duration: 170, easing: 'cubic-bezier(.2,.9,.3,1.2)' }); };
+  const who = s => (s === you() ? 'You' : names()[s] || 'Computer'), secs = ms => (Math.floor(ms / 100) / 10).toFixed(1), clocks = on => { for (const c of ui.root.querySelectorAll('.r-clock')) c.hidden = !on; };
+  function press() { if (!hot()) return; sent = true; const s = secs(offer()); num.textContent = s; btn.disabled = true; sound('confirm'); net.send({ t: 'mine', s: +s }, true); } // the number on the button is the number you get
+  function count() { cancelAnimationFrame(raf); if (!g || g.st !== 'bid') return; const ready = now0() >= g.at, v = offer() / 1000; if (!sent) num.textContent = secs(offer()); btn.disabled = watch || !ready || sent; btn.classList.toggle('wait', !ready); const n = Math.floor(v); if (ready && n !== was) { was = n; note(Math.min(9, n - 1), { gain: .5, long: .12 }); } raf = requestAnimationFrame(count); }
+  function lamps(fill = null) { const o = bottom === 'a' ? 'b' : 'a'; for (const [k, s] of [['me', bottom], ['op', o]]) { if (fill === s) { lamp[k].set(g.pts[s] - 1); lamp[k].fill(true); } else lamp[k].set(g.pts[s]); } }
+  // a new state from the referee
+  function state(m, quiet = false) {
+    const from = g && g.st; g = m.g; lamps(g.st === 'show' && !quiet ? g.res.seat : null); btn.hidden = g.st !== 'bid' && g.st !== 'claim'; clocks(g.st !== 'bid' && g.st !== 'claim');
+    if (g.st === 'bid') { sent = false; was = 0; tell(''); ui.notice(''); T.over({}); ui.orient('w'); ui.reset(g.fen, []); cg.set({ fen: g.fen, turnColor: 'white', lastMove: undefined, check: false, movable: { color: undefined, dests: new Map() } }); if (!quiet) sound(g.n > 1 && from === 'show' ? 'move' : 'start'); count(); return; }
+    if (g.st === 'claim') { cancelAnimationFrame(raf); num.textContent = secs(g.secs); btn.disabled = true; return tell(`${who(g.who)}: ${secs(g.secs)} seconds`); }
+    const white = g.who, mine = bottom === white ? 'w' : 'b'; if (g.st === 'set') { ui.orient(mine); clock.stop(); clock.t = mine === 'w' ? { me: g.clk.w / 1000, op: g.clk.b / 1000 } : { me: g.clk.b / 1000, op: g.clk.w / 1000 }; clock.t0me = 20; clock.draw(); tell(`${who(g.who)}: ${secs(g.secs)} seconds`, watch ? '' : g.who === you() ? 'Checkmate them' : 'Hold on until their time is up', g.who === you() ? 'me' : ''); return sound('notify'); }
+    if (g.st === 'play') { tell(''); const o = bottom === 'a' ? 'b' : 'a'; T.begin({ phase: 'play', col: { [bottom]: mine, [o]: mine === 'w' ? 'b' : 'w' }, g: { fen: g.fen, san: g.san, last: g.last, clk: g.clk }, now: m.now }, bottom, watch); clock.warned = true; if (!quiet) sound('start'); return; }
+    if (g.st === 'show') { T.over({ g: { fen: g.fen, clk: g.clk } }); const r = g.res, good = r.seat === you(), line = r.why === 'mate' ? (r.white ? `Checkmate with ${secs(r.left)} s left` : 'Checkmate by the other side') : r.why === 'time' ? (r.white ? 'The defender ran out of time' : 'Out of time') : r.why === 'stalemate' ? 'Stalemate' : 'A draw is not enough'; tell(line, `Point for ${who(r.seat).replace('You', 'you')}`, watch ? '' : good ? 'me' : 'no'); if (watch) sound('draw'); else if (good) chord(); else sound('error'); }
+  }
+  return {
+    ready(V, w, wa) { watch = wa; bottom = w; g = null; cancelAnimationFrame(raf); T.ready({ ...V, g: null }, w, wa); ui.orient('w'); lamp.me.set(0); lamp.op.set(0); btn.hidden = true; clocks(false); tell(''); },
+    begin(V, w, wa) { watch = wa || you() === 's'; bottom = w; if (V.g) state({ g: V.g, now: V.now }, V.phase !== 'play'); }, resync: () => T.resync(), score: () => (g ? `${g.pts[bottom]}–${g.pts[bottom === 'a' ? 'b' : 'a']}` : ''),
+    hear(m) { if (m.t === 'pv') return state(m); if (m.t === 'mv') { if (g) { g.san = [...g.san, m.san]; g.fen = m.fen; g.last = [m.u.slice(0, 2), m.u.slice(2, 4)]; } T.hear(m); } },
+    over(m) { cancelAnimationFrame(raf); if (m.g) { g = m.g; lamps(); } T.over(m); btn.hidden = true; clocks(false); tell(''); }, kill() { cancelAnimationFrame(raf); removeEventListener('keydown', key); T.kill(); },
+  };
 }
 
 // ---------- No turns: every piece of yours can move as soon as it has rested ----------

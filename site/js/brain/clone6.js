@@ -17,7 +17,9 @@ export class ClonePlayer6 {
   // base: the clock of this game. At a speed the clone was not built from, the moves are still theirs and the engine's own sense of the clock sets the pace
   constructor(P, { rand = Math.random, M = Hype, look = null, base = 0, borrowed = false, off = 0, pace = 1 } = {}) { this.how = { base, borrowed }; this.pace = pace; /* below 1: they got less time than you and hurry from the first move */ this.off = off; /* moves played before the position it starts from */ this.learn(P); this.r = rand; this.M = M; this.eye = look || new Look(1); this.t = []; this.ot = []; this.lost = 0; this.n = Array(12).fill(0); this.k = Array(12).fill(0); this.stats = { book: 0, human: 0, premoves: 0 }; this.plan = null; this.was = null; this.tricks = []; this.prep = new Map(); this.bait = null; this.gen = 0; }
   // take a persona in; also in the middle of a game, when the full one is ready and the game was started on the early one
-  learn(P) { const { base, borrowed } = this.how; if (borrowed) P = { ...P, tilt: Array(12).fill([0, 0, 0]), pre: Array(12).fill(0), real: Array(12).fill(usual(base)) }; else if (base) { const k = usual(base) / usual(+String(P.tc).split('+')[0]); if (k !== 1) P = { ...P, real: P.real.map(x => Math.min(.75, x * k)) }; } this.P = P; this.B = { ...P.book, seen: new Set(P.book.seen || []) }; }
+  learn(P) { const { base, borrowed } = this.how; if (borrowed) P = { ...P, tilt: Array(12).fill([0, 0, 0]), pre: Array(12).fill(0), real: Array(12).fill(usual(base)) }; else if (base) { const k = usual(base) / usual(+String(P.tc).split('+')[0]); if (k !== 1) P = { ...P, real: P.real.map(x => Math.min(.75, x * k)) }; }
+    // known from their one-minute games and now playing thirty seconds: measured against masters' real 30-second games, they were an eighth too slow and premoved too little
+    this.quick = !borrowed && base > 0 && base <= 45 && +String(P.tc).split('+')[0] >= 60; if (this.quick) P = { ...P, real: P.real.map(x => Math.min(.75, x * 1.28)) }; this.P = P; this.B = { ...P.book, seen: new Set(P.book.seen || []) }; }
   end() { this.gen++; this.eye.end(); this.over = true; }
   // how far below them the opponent is, and how much of that they use: 0 = they play you like an equal, 1 = every trick in the book
   gap(c) { return this.P.rating - (c.oppElo || this.P.rating); }
@@ -77,7 +79,7 @@ export class ClonePlayer6 {
     const q = timeOdds(r.time, i, P.tilt[cell]); q[0] = 0; if (failed) q[1] *= .3; const b = draw(q, this.r), lo = EDGE[b - 1] ?? .105, hi = EDGE[b] ?? Math.min(150, c.base / 4); let s = lo * (hi / lo) ** this.r(); if (!(s > 0)) s = .3;
     // positions they know are played faster, the more so the later in the game (measured on their games)
     if (ply >= 4) s *= known < 1 ? 1.04 : ply < 10 ? .78 : ply < 16 ? (known < 3 ? .75 : .62) : (known < 3 ? .66 : .48);
-    if (this.pace !== 1 && c.left > 2.5) s *= this.pace;
+    if (this.quick) s *= .88; if (this.pace !== 1 && c.left > 2.5) s *= this.pace;
     s = Math.max(.11, Math.min(s, Math.max(.12, c.left * (this.pace < 1 ? .2 : .45)))); const by = H ? 'ready' : 'thought';
     // no trick ready, but they are going to think anyway: they look for one now
     if (!H && !mine && sly && cost && s > .55 && c.left > 3 && cost.best > .15) { const t1 = performance.now(), end = t1 + Math.min(1800, s * 850 - (t1 - t0)); if (end - t1 > 180) { H = await Promise.race([hard({ M: this.M, eye: this.eye, hist: hist8(ch), all, odds: p, q: cost.q, lim: cost.best > .88 ? .05 : .17, me: ch.turn(), self: cap(P.rating), oppo: cap(c.oppElo), ctx: this.opp(c, ply + 1), osp: Math.min(3, s), stop: () => this.over || performance.now() > end }).catch(() => null), new Promise(r1 => setTimeout(r1, end - t1, null))]); if (H && H.size) { p = bend(); want = go4(); i = want >= 0 ? want : draw(p, this.r); m = all[i]; } else H = null; } }

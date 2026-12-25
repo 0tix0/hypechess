@@ -3,7 +3,9 @@
 // (you against the computer, js/views/modes.js), so a game can never follow different rules in the two places.
 // Nothing here touches a network or a page: messages go in through msg(), what everyone should hear comes out in `out`, and due() says when
 // tick() has to be called next.
+import { WON } from './won.js';
 export const MODES = {
+  'prove-it': { name: 'Prove it', line: 'White is winning. A clock counts up: the first to press gets White with that many seconds, and has to checkmate in time. First to 3 points.', to: 3 },
   'no-turns': { name: 'No turns', line: 'Both sides move at the same time. A piece that has moved rests for two seconds. Take the king to win.' },
   'time-thief': { name: 'Time thief', line: 'Thirty seconds each. Every piece you take steals its value in seconds from their clock.' },
   'time-bomb': { name: 'Time bomb', line: 'Every move passes the bomb on. Whoever holds it when it goes off loses their best piece.' },
@@ -16,6 +18,8 @@ export const other = s => (s === 'a' ? 'b' : 'a'), flip = c => (c === 'w' ? 'b' 
 
 // ---------- No turns: thirty-two pieces that each mind their own clock ----------
 // men: { id: { s: square, p: 'wN', r: rests until, m: has moved } }
+// Prove it: a moment to look, then the clock counts from 1 s to 30 s. The other side always has 20 s, so nobody can sit and wait
+export const PV = { look: 1200, from: 1000, most: 29e3, wait: 170, ready: 1500, other: 20e3, show: 2600 };
 export const REST = [[60e3, 2000], [120e3, 1200], [Infinity, 700]], restFor = el => REST.find(x => el < x[0])[1], NT_END = 300e3;
 export function setup() { const men = {}, B = 'RNBQKBNR'; for (let x = 0; x < 8; x++) { men['w' + x] = { s: sq(x, 0), p: 'w' + B[x], r: 0, m: 0 }; men['w' + (x + 8)] = { s: sq(x, 1), p: 'wP', r: 0, m: 0 }; men['b' + x] = { s: sq(x, 7), p: 'b' + B[x], r: 0, m: 0 }; men['b' + (x + 8)] = { s: sq(x, 6), p: 'bP', r: 0, m: 0 }; } return men; }
 export const where = men => { const o = {}; for (const [i, q] of Object.entries(men)) o[q.s] = i; return o; };
@@ -56,7 +60,8 @@ export class Room {
   // everything a page needs to draw the match, as this seat sees it
   view(seat, now) { const s = this.s; return { t: 'room', id: s.id, mode: s.mode, you: seat, names: s.names, here: s.here, score: s.score, phase: s.phase, col: s.col, again: s.again, round: s.round, in: s.phase === 'count' ? Math.max(0, s.startAt - now) : 0, win: s.win, why: s.why, g: this.seen(now), now }; }
   seen(now) {
-    const g = this.s.g; if (!g) return null; if (this.s.mode === 'no-turns') return { men: g.men, el: now - g.at };
+    const g = this.s.g; if (!g) return null; if (this.s.mode === 'prove-it') return { st: g.st, n: g.n, pts: g.pts, fen: g.fen, last: g.last, san: g.san, who: g.who, secs: g.secs, at: g.at, until: g.until, res: g.res, clk: g.st === 'play' ? this.clocks(now) : g.clk };
+    if (this.s.mode === 'no-turns') return { men: g.men, el: now - g.at };
     if (this.s.mode === 'time-bomb') return { fen: g.fen, last: g.last, san: g.san, hot: g.hot, booms: g.booms }; // when it goes off stays a secret
     if (this.s.mode === 'time-thief') return { fen: g.fen, last: g.last, san: g.san, clk: this.clocks(now) }; return { deck: g.deck, right: g.right, wrong: g.wrong, left: Math.max(0, g.end - now) };
   }
@@ -70,6 +75,7 @@ export class Room {
     const s = this.s, m = s.mode; s.phase = 'play'; for (const x of ['a', 'b']) if (!s.here[x]) s.away[x] = now + AWAY;
     if (m === 'no-turns') s.g = { men: setup(), at: now, n: 0 };
     else if (m === 'time-thief') { s.g = { fen: START, last: null, san: [], clk: { w: THIEF, b: THIEF }, since: now }; this.ch = new this.Chess(); }
+    else if (m === 'prove-it') { s.g = { n: 0, pts: { a: 0, b: 0 }, used: [] }; return this.deal(now); }
     else if (m === 'time-bomb') { s.g = { fen: START, last: null, san: [], hot: false, booms: [], at: now }; this.ch = new this.Chess(); this.fuse(now, 2500); }
     else s.g = { deck: Array.from({ length: 60 }, (_, i) => +Math.max(0, Math.min(.999, (s.opt.lv ?? .06) + i * .013 + (this.rnd() - .5) * .05)).toFixed(4)), right: { a: 0, b: 0 }, wrong: { a: 0, b: 0 }, end: now + RACE_MS };
     this.dirty = true; this.all(now);
@@ -79,7 +85,7 @@ export class Room {
   // ---------- time ----------
   due() {
     const s = this.s, g = s.g, L = [s.away.a, s.away.b].filter(Boolean); if (s.phase === 'count') L.push(s.startAt);
-    if (s.phase === 'play') L.push(s.mode === 'no-turns' ? g.at + NT_END : s.mode === 'time-thief' ? g.since + g.clk[this.ch.turn()] : s.mode === 'time-bomb' ? (g.hot ? g.boomAt : g.hotAt) : g.end); return L.length ? Math.min(...L) : null;
+    if (s.phase === 'play') L.push(s.mode === 'no-turns' ? g.at + NT_END : s.mode === 'time-thief' ? g.since + g.clk[this.ch.turn()] : s.mode === 'time-bomb' ? (g.hot ? g.boomAt : g.hotAt) : s.mode === 'prove-it' ? (g.st === 'bid' ? g.at + PV.most : g.st === 'play' ? g.since + g.clk[this.ch.turn()] : g.until) : g.end); return L.length ? Math.min(...L) : null;
   }
   tick(now) {
     const s = this.s; if (s.phase === 'count' && now >= s.startAt) this.begin(now); if (s.phase !== 'play') return;
@@ -87,9 +93,10 @@ export class Room {
     if (s.mode === 'no-turns' && now >= g.at + NT_END) { const w = worth(g.men, 'w'), b = worth(g.men, 'b'); this.over(w === b ? null : this.seat(w > b ? 'w' : 'b'), 'material', now); }
     else if (s.mode === 'time-thief') { const c = this.ch.turn(); if (now >= g.since + g.clk[c]) { g.clk[c] = 0; g.since = now; this.over(this.seat(flip(c)), 'time', now); } }
     else if (s.mode === 'time-bomb') { if (!g.hot && now >= g.hotAt) { g.hot = true; this.say('*', { t: 'hot' }); } if (g.hot && now >= g.boomAt) this.boom(now); }
+    else if (s.mode === 'prove-it') this.proveTick(now);
     else if (g.end && now >= g.end) { const v = x => g.right[x] - g.wrong[x] / 100; this.over(v('a') === v('b') ? null : v('a') > v('b') ? 'a' : 'b', 'race', now); }
   }
-  seat(c) { return this.s.col.a === c ? 'a' : 'b'; }
+  seat(c) { const g = this.s.g; if (this.s.mode === 'prove-it') return c === 'w' ? g.who : other(g.who); return this.s.col.a === c ? 'a' : 'b'; }
   clocks(now) { const g = this.s.g, c = { ...g.clk }, t = this.ch.turn(); if (this.s.phase === 'play') c[t] = Math.max(0, c[t] - (now - g.since)); return c; }
   // a hidden fuse; it starts to glow a moment before the end, so the last seconds are a scramble
   fuse(now, more = 0) { const g = this.s.g, late = now - g.at > 60e3, len = (late ? 3500 : 5000) + this.rnd() * (late ? 5000 : 7500) + more; g.boomAt = Math.round(now + len); g.hotAt = Math.round(g.boomAt - 1300 - this.rnd() * 2500); g.hot = false; }
@@ -105,7 +112,7 @@ export class Room {
     if (m.t === 'again') { if (s.phase !== 'over' || !s.here[other(seat)]) return; s.again[seat] = true; this.dirty = true; if (s.again.a && s.again.b) return this.count(now); return this.say('*', { t: 'here', here: s.here, again: s.again }); }
     if (s.phase !== 'play') { if (m.t === 'mv') this.say(seat, this.view(seat, now)); return; }
     if (m.t === 'quit') return this.over(other(seat), 'resign', now);
-    if (m.t === 'hit' && s.g.deck) return this.hit(seat, m, now); if (m.t !== 'mv') return; return s.mode === 'no-turns' ? this.free(seat, m, now) : this.turn(seat, m, now);
+    if (m.t === 'hit' && s.g.deck) return this.hit(seat, m, now); if (s.mode === 'prove-it' && m.t === 'mine') return this.claim(seat, m, now); if (m.t !== 'mv' || (s.mode === 'prove-it' && s.g.st !== 'play')) return; return s.mode === 'no-turns' ? this.free(seat, m, now) : this.turn(seat, m, now);
   }
   free(seat, m, now) {
     const g = this.s.g, q = g.men[m.i], no = () => this.say(seat, { t: 'no', i: m.i, men: g.men, now }); if (!q || q.p[0] !== this.s.col[seat] || now < q.r - 160 || !reach(g.men, m.i).includes(m.to)) return no();
@@ -113,21 +120,37 @@ export class Room {
     if (what && what[1] === 'K') return this.over(seat, 'king', now); if (Object.values(g.men).every(x => x.p[1] === 'K')) this.over(null, 'kings', now);
   }
   turn(seat, m, now) {
-    const s = this.s, g = s.g, c = s.col[seat], ch = this.ch, no = () => this.say(seat, this.view(seat, now)); if (ch.turn() !== c || m.n !== g.san.length || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(m.u || '')) return no();
+    const s = this.s, g = s.g, proof = s.mode === 'prove-it', c = proof ? (seat === g.who ? 'w' : 'b') : s.col[seat], ch = this.ch, no = () => this.say(seat, this.view(seat, now)); if (ch.turn() !== c || m.n !== g.san.length || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(m.u || '')) return no();
     let mv = null; try { mv = ch.move({ from: m.u.slice(0, 2), to: m.u.slice(2, 4), promotion: m.u[4] || 'q' }); } catch (e) { return no(); } const o = flip(c), msg = { t: 'mv', u: mv.from + mv.to + (mv.promotion || ''), san: mv.san, n: g.san.length + 1, by: seat, now };
-    if (s.mode === 'time-thief') { // the time it took, with a little of the way through the network forgiven; no move costs less than a tenth
-      const real = now - g.since, used = Math.max(100, real - Math.max(0, Math.min(LAG, real - (+m.ms >= 0 ? +m.ms : real)))), v = mv.captured ? VAL[mv.captured] * 1000 : 0; g.clk[c] -= used; if (g.clk[c] <= 0) { g.clk[c] = 0; ch.undo(); g.since = now; return this.over(other(seat), 'time', now); }
+    if (g.clk) { // the time it took, with a little of the way through the network forgiven; no move costs less than a tenth
+      const real = now - g.since, used = Math.max(100, real - Math.max(0, Math.min(LAG, real - (+m.ms >= 0 ? +m.ms : real)))), v = mv.captured && !proof ? VAL[mv.captured] * 1000 : 0; g.clk[c] -= used; if (g.clk[c] <= 0) { g.clk[c] = 0; ch.undo(); g.since = now; return proof ? this.point(c === 'w' ? 'b' : 'w', 'time', now) : this.over(other(seat), 'time', now); }
       g.clk[c] += v; g.clk[o] = Math.max(0, g.clk[o] - v); g.since = now; msg.st = v / 1000; }
     g.fen = ch.fen(); g.last = [mv.from, mv.to]; g.san.push(mv.san); msg.fen = g.fen; if (g.clk) msg.clk = { ...g.clk }; this.dirty = true; this.say('*', msg);
+    if (proof) { if (ch.isCheckmate()) this.point(c, 'mate', now); else if (ch.isStalemate()) this.point('b', 'stalemate', now); else if (ch.isThreefoldRepetition() || ch.isInsufficientMaterial() || ch.isDrawByFiftyMoves()) this.point('b', 'draw', now); return; }
     if (ch.isCheckmate()) return this.over(seat, 'mate', now); if (g.clk && g.clk[o] <= 0) return this.over(seat, 'stolen', now); if (s.mode === 'time-bomb' && mv.captured && lone(ch, o)) return this.over(seat, 'bare', now);
     if (ch.isStalemate()) return this.over(null, 'stalemate', now); if (ch.isThreefoldRepetition()) return this.over(null, 'repetition', now); if (ch.isInsufficientMaterial() || ch.isDrawByFiftyMoves()) this.over(null, 'draw', now);
   }
   // totals, not single answers: a message lost on the way costs nobody a point
+  // ---------- Prove it: name your time, then do it ----------
+  // bid: the clock counts up · claim: somebody pressed, and the other one's press may still be on its way · set: get ready · play · show: how it went
+  prove(st, now, more, first = false) { const g = this.s.g; Object.assign(g, { st, res: null }, more); this.dirty = true; if (first) this.all(now); else this.say('*', { t: 'pv', g: this.seen(now), now }); }
+  deal(now) { const g = this.s.g; g.n++; const lo = Math.min(.55, (g.n - 1) * .13), pick = WON.map((_, i) => i).filter(i => !g.used.includes(i) && i / WON.length >= lo && i / WON.length < lo + .45), i = pick[Math.floor(this.rnd() * pick.length)]; g.used.push(i); this.ch = null; this.prove('bid', now, { fen: WON[i][0] + ' w - - 0 1', last: null, san: [], who: null, secs: null, clk: null, at: now + PV.look }, g.n === 1); }
+  claim(seat, m, now) {
+    const g = this.s.g, said = (+m.s || 0) * 1000, real = now - g.at + PV.from; if ((g.st !== 'bid' && g.st !== 'claim') || now < g.at) return; const s = Math.floor(Math.max(PV.from, Math.min(real, Math.max(real - LAG - 200, said || real))) / 100 + .001) * 100; // the number that was on the screen when they pressed
+    if (g.st === 'claim' && s >= g.secs) return; this.prove('claim', now, { who: seat, secs: s, until: g.st === 'claim' ? g.until : now + PV.wait });
+  }
+  proveTick(now) {
+    const s = this.s, g = s.g; if (g.st === 'bid') { if (now >= g.at + PV.most) this.deal(now); return; } if (g.st === 'play') { const c = this.ch.turn(); if (now >= g.since + g.clk[c]) { g.clk[c] = 0; g.since = now; this.point(flip(c), 'time', now); } return; } if (now < g.until) return;
+    if (g.st === 'claim') return this.prove('set', now, { until: now + PV.ready, clk: { w: g.secs, b: PV.other } });
+    if (g.st === 'set') { this.ch = new this.Chess(g.fen); g.since = now; return this.prove('play', now, {}); }
+    if (g.pts.a >= MODES[s.mode].to || g.pts.b >= MODES[s.mode].to) return this.over(g.pts.a > g.pts.b ? 'a' : 'b', 'points', now); this.deal(now);
+  }
+  point(c, why, now) { const g = this.s.g, seat = this.seat(c), left = g.clk ? { ...this.clocks(now) } : null; if (g.st !== 'play') return; g.pts[seat]++; this.prove('show', now, { until: now + PV.show, clk: left, res: { seat, why, white: c === 'w', left: left ? left.w : 0 } }); }
   hit(seat, m, now) { const g = this.s.g, goal = MODES[this.s.mode].race, up = (o, v) => { o[seat] = Math.max(o[seat], Math.min(60, Math.floor(+v) || 0)); }; up(g.right, Math.min(goal, m.r)); up(g.wrong, m.w); this.dirty = true; this.say('*', { t: 'hit', seat, right: g.right, wrong: g.wrong }); if (g.right[seat] >= goal) this.over(seat, 'race', now); }
 }
 // how a game ended, for the winner and for the other one
 export function endText(why, res) {
   const w = res === 'win', d = res === 'draw';
-  return { king: w ? 'You took the king' : 'They took your king', time: w ? 'They ran out of time' : 'You ran out of time', stolen: w ? 'You stole the last of their time' : 'They stole the last of your time', mate: 'Checkmate', bare: w ? 'Only their king is left' : 'Only your king is left', resign: w ? 'They resigned' : 'You resigned',
+  return { king: w ? 'You took the king' : 'They took your king', time: w ? 'They ran out of time' : 'You ran out of time', stolen: w ? 'You stole the last of their time' : 'They stole the last of your time', points: w ? 'You proved it' : 'They proved it', mate: 'Checkmate', bare: w ? 'Only their king is left' : 'Only your king is left', resign: w ? 'They resigned' : 'You resigned',
     left: d ? 'Both left' : w ? 'They left' : 'You were away too long', material: d ? 'Five minutes, equal pieces' : w ? 'Five minutes, and you have more left' : 'Five minutes, and they have more left', kings: 'Only the kings are left', stalemate: 'Stalemate', repetition: 'Threefold repetition', draw: 'Draw', race: d ? 'Neck and neck' : w ? 'You were faster' : 'They were faster' }[why] || '';
 }
