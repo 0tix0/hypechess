@@ -1,5 +1,5 @@
 // hypechess — moderation and site health, for admins and mods only (AGPL-3.0-or-later)
-import { json, bad, body, HttpError, now, limit } from './lib.js';
+import { json, bad, body, HttpError, now, limit, sha256 } from './lib.js';
 import { requireUser, validName } from './auth.js';
 import { getConfig, saveConfig as saveCfg } from './config.js';
 import { rate } from '../../site/js/shared/glicko2.js';
@@ -15,27 +15,28 @@ async function audit(env, actor, target, action, reason, before, after) {
     .bind(actor, target, action, reason || null, before ? JSON.stringify(before) : null, after ? JSON.stringify(after) : null, now()).run();
 }
 
-// dashboard home: counts, today's activity, open reports, free-plan usage estimate
-export async function overview(req, env) {
+// numbers for the owner: accounts, games and puzzles, by day in the owner's own time zone
+export async function overview(req, env, url) {
   await requireMod(req, env);
-  const db = env.DB, t0 = Date.parse(new Date().toISOString().slice(0, 10));
-  const [users, newUsers, games, rated, active, open, week] = await Promise.all([
-    db.prepare('SELECT COUNT(*) AS n FROM users WHERE closed = 0 AND guest = 0').first(),
-    db.prepare('SELECT COUNT(*) AS n FROM users WHERE guest = 0 AND created_at >= ?').bind(t0).first(),
-    db.prepare('SELECT COUNT(*) AS n FROM games WHERE created_at >= ?').bind(t0).first(),
-    db.prepare('SELECT COUNT(*) AS n FROM games WHERE created_at >= ? AND rated = 1').bind(t0).first(),
-    db.prepare('SELECT COUNT(*) AS n FROM activity WHERE day = ?').bind(new Date().toISOString().slice(0, 10)).first(),
-    db.prepare(`SELECT COUNT(*) AS n FROM reports WHERE status = 'open'`).first(),
-    db.prepare(`SELECT day, COUNT(*) AS n FROM activity WHERE day >= ? GROUP BY day ORDER BY day`).bind(new Date(Date.now() - 13 * DAY).toISOString().slice(0, 10)).all(),
-  ]);
-  const [inGame, lastHour, parts] = await Promise.all([
-    db.prepare('SELECT COUNT(*) AS n FROM live_games WHERE started_at > ?').bind(now() - 30 * 60e3).first(),
-    db.prepare('SELECT COUNT(*) AS n FROM users WHERE last_seen > ?').bind(now() - 3600e3).first(),
-    db.prepare('SELECT part, SUM(n) AS n, SUM(CASE WHEN day >= ? THEN n ELSE 0 END) AS w FROM used WHERE day >= ? GROUP BY part ORDER BY w DESC').bind(new Date(Date.now() - 6 * DAY).toISOString().slice(0, 10), new Date(Date.now() - 29 * DAY).toISOString().slice(0, 10)).all(),
-  ]);
-  // rough free-plan usage: ~4 database writes and ~5 Durable Object requests per game, ~25 API calls per active player
-  const est = { d1Writes: games.n * 4 + active.n * 5, d1WritesLimit: 100000, doRequests: games.n * 5, doLimit: 100000, workerRequests: games.n * 3 + active.n * 25, workerLimit: 100000 };
-  return json({ inGame: inGame.n, lastHour: lastHour.n, users: users.n, newUsers: newUsers.n, gamesToday: games.n, ratedToday: rated.n, activeToday: active.n, openReports: open.n, activity: week.results, parts: parts.results, usage: est });
+  const db = env.DB, tz = Math.max(-840, Math.min(840, +url.searchParams.get('tz') || 0)) * 60e3, days = 90, day0 = Math.floor((now() + tz) / DAY) - days + 1, from = day0 * DAY - tz, by = (t, c, w = '1') => db.prepare(`SELECT CAST((${c} + ?) / ${DAY} AS INTEGER) - ? AS d, COUNT(*) AS n FROM ${t} WHERE ${c} >= ? AND ${w} GROUP BY d`).bind(tz, day0, from).all(), one = (q, ...a) => db.prepare(q).bind(...a).first().then(r => r.n);
+  const [accounts, guests, bots, people, puzzles, nAccounts, nGuests, inGame, hour, today, open, unread, biggest] = await Promise.all([
+    by('users', 'created_at', 'guest = 0'), by('users', 'created_at', 'guest = 1'), by('games', 'created_at'), by('pvp_games', 'created_at'), by('puzzle_log', 'at'),
+    one('SELECT COUNT(*) AS n FROM users WHERE closed = 0 AND guest = 0'), one('SELECT COUNT(*) AS n FROM users WHERE guest = 1'),
+    one('SELECT COUNT(*) AS n FROM live_games WHERE started_at > ?', now() - 30 * 60e3), one('SELECT COUNT(*) AS n FROM users WHERE last_seen > ?', now() - 3600e3), one('SELECT COUNT(*) AS n FROM users WHERE last_seen > ?', Math.floor((now() + tz) / DAY) * DAY - tz),
+    one(`SELECT COUNT(*) AS n FROM reports WHERE status = 'open'`), one('SELECT COUNT(*) AS n FROM messages WHERE seen = 0'), one('SELECT COUNT(*) AS n FROM games')]);
+  const row = r => { const a = Array(days).fill(0); for (const x of r.results) if (x.d >= 0 && x.d < days) a[x.d] = x.n; return a; };
+  return json({ day0, accounts: row(accounts), guests: row(guests), bots: row(bots), people: row(people), puzzles: row(puzzles), total: { accounts: nAccounts, guests: nGuests, games: biggest }, now: { inGame, hour, today }, open, unread });
+}
+// ---- messages: anyone can write to the owner, only the owner reads them ----
+export async function message(req, env, who) {
+  const b = await body(req), text = String(b.text || '').trim().slice(0, 2000), contact = String(b.contact || '').trim().slice(0, 120), page = String(b.page || '').slice(0, 80);
+  if (text.length < 3) return bad('Write a few words first.'); const ip = req.headers.get('cf-connecting-ip') || '?'; await limit(env, 'msg:' + (await sha256(ip)).slice(0, 16), 6, 3600); await limit(env, 'msg', 300, 86400);
+  await env.DB.prepare('INSERT INTO messages (at, text, contact, page, name) VALUES (?, ?, ?, ?, ?)').bind(now(), text, contact || null, page || null, who && !who.guest ? who.name : null).run(); return json({ ok: true });
+}
+export async function messages(req, env) {
+  const me = await requireMod(req, env); if (me.role !== 'admin') return bad('Only for the owner', 403);
+  if (req.method === 'POST') { const b = await body(req); if (b.remove) await env.DB.prepare('DELETE FROM messages WHERE id = ?').bind(+b.remove).run(); else if (b.seen) await env.DB.prepare('UPDATE messages SET seen = 1 WHERE id = ?').bind(+b.seen).run(); return json({ ok: true }); }
+  return json({ messages: (await env.DB.prepare('SELECT id, at, text, contact, page, name, seen FROM messages ORDER BY at DESC LIMIT 200').all()).results });
 }
 export async function reports(req, env, url) {
   await requireMod(req, env);
@@ -47,7 +48,7 @@ export async function reports(req, env, url) {
 export async function player(req, env, name) {
   await requireMod(req, env);
   const db = env.DB;
-  const u = await db.prepare('SELECT id, name, email, lichess_id, chesscom, role, flair, marked, closed, banned_until, ban_reason, created_at FROM users WHERE name_lc = ?').bind(String(name).toLowerCase()).first();
+  const u = await db.prepare('SELECT id, name, email, lichess_id, chesscom, role, flair, marked, closed, banned_until, ban_reason, created_at, last_seen, guest FROM users WHERE name_lc = ?').bind(String(name).toLowerCase()).first();
   if (!u) return bad('No such player', 404);
   const [ratings, games, notes, actions, reps, sess] = await Promise.all([
     db.prepare('SELECT * FROM ratings WHERE user_id = ?').bind(u.id).all(),
@@ -59,7 +60,7 @@ export async function player(req, env, name) {
   ]);
   // other accounts seen on the same network ranges (/24 or /64)
   const ips = sess.results.map(r => r.ip).filter(Boolean).slice(0, 10);
-  const linked = ips.length ? (await db.prepare(`SELECT DISTINCT u.name, u.marked FROM auth_events e JOIN users u ON u.id = e.user_id WHERE e.ip IN (${ips.map(() => '?').join(',')}) AND u.id != ?`).bind(...ips, u.id).all()).results : [];
+  const linked = ips.length ? (await db.prepare(`SELECT DISTINCT u.name, u.marked FROM auth_events e JOIN users u ON u.id = e.user_id WHERE e.ip IN (${ips.map(() => '?').join(',')}) AND u.id != ? AND u.guest = 0 LIMIT 30`).bind(...ips, u.id).all()).results : [];
   const ipb = ips.length ? (await db.prepare(`SELECT prefix FROM ip_bans WHERE prefix IN (${ips.map(() => '?').join(',')})`).bind(...ips).all()).results.map(r => r.prefix) : [];
   return json({ user: u, ratings: ratings.results, games: games.results, notes: notes.results, actions: actions.results, reports: reps.results, linked, networks: ips, bannedNetworks: ipb });
 }
@@ -200,7 +201,8 @@ export async function liveGames(req, env) {
   await requireMod(req, env);
   const r = await env.DB.prepare(`SELECT l.id, l.pool, l.tc, l.bot_r, l.rated, l.started_at, u.name FROM live_games l JOIN users u ON u.id = l.user_id WHERE l.started_at > ? ORDER BY l.started_at DESC LIMIT 100`).bind(now() - 30 * 60e3).all();
   const recent = await env.DB.prepare(`SELECT g.id, g.pool, g.tc, g.bot_r, g.result, g.reason, g.rated, g.created_at, g.void, u.name FROM games g JOIN users u ON u.id = g.user_id ORDER BY g.created_at DESC LIMIT 60`).all();
-  return json({ live: r.results, recent: recent.results });
+  const people = await env.DB.prepare(`SELECT p.id, p.tc, p.result, p.reason, p.created_at, w.name AS white, b.name AS black FROM pvp_games p LEFT JOIN users w ON w.id = p.white_id LEFT JOIN users b ON b.id = p.black_id ORDER BY p.created_at DESC LIMIT 40`).all();
+  return json({ live: r.results, recent: recent.results, people: people.results });
 }
 export async function gameFull(req, env, id) {
   await requireMod(req, env);
@@ -267,11 +269,11 @@ export async function users(req, env, url) {
   const f = url.searchParams.get('f') || '';
   const where = ['1 = 1'], args = [];
   if (q) { where.push('u.name_lc LIKE ?'); args.push(q + '%'); }
-  if (!q) where.push('u.guest = 0'); // guest sessions only show up when searched for
-  if (f === 'banned') where.push('u.banned_until IS NOT NULL'); if (f === 'marked') where.push('u.marked = 1'); if (f === 'staff') where.push(`u.role != 'user'`); if (f === 'closed') where.push('u.closed = 1');
-  const r = await env.DB.prepare(`SELECT u.name, u.role, u.flair, u.marked, u.closed, u.banned_until, u.created_at,
+  if (f === 'guests') where.push('u.guest = 1'); else if (!q) where.push('u.guest = 0'); // guests only show up when asked for
+  if (f === 'reported') where.push(`EXISTS (SELECT 1 FROM reports WHERE target_id = u.id AND status = 'open')`); if (f === 'banned') where.push('u.banned_until IS NOT NULL'); if (f === 'marked') where.push('u.marked = 1'); if (f === 'staff') where.push(`u.role != 'user'`); if (f === 'closed') where.push('u.closed = 1');
+  const r = await env.DB.prepare(`SELECT u.name, u.role, u.flair, u.marked, u.closed, u.banned_until, u.created_at, u.last_seen, u.chesscom, u.guest, u.avatar_v,
       (SELECT r FROM ratings WHERE user_id = u.id AND pool = 'hyper') AS hyper, (SELECT r FROM ratings WHERE user_id = u.id AND pool = 'bullet') AS bullet,
-      (SELECT COUNT(*) FROM games WHERE user_id = u.id) AS games
+      (SELECT COUNT(*) FROM games WHERE user_id = u.id) + (SELECT COUNT(*) FROM pvp_games WHERE white_id = u.id OR black_id = u.id) AS games
     FROM users u WHERE ${where.join(' AND ')} ORDER BY u.created_at DESC LIMIT 200`).bind(...args).all();
   return json({ users: r.results });
 }

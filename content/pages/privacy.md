@@ -26,6 +26,10 @@ hypechess ("we", "the site") is a free chess website run by an individual develo
 - **Security information**: a shortened form of your IP address and your browser type, stored with your sign-in sessions and sign-in attempts. We use it to keep accounts safe, stop abuse and enforce bans.
 - **When you were last active**, shown on your public profile.
 
+**When you write to us**
+
+- Your message, the page you wrote it on, and an address to answer to if you gave one. Only the owner of the site reads it, and you can ask for it to be deleted.
+
 **Visit counts**
 
 - Every visit is counted, so we know how many people come, from where, and what they like. For each visit we keep: the country and city Cloudflare gives for the connection, the kind of device, browser and language, the page that linked here, which kinds of pages were opened and for how long, and what was played or trained.

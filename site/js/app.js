@@ -200,6 +200,7 @@ export async function boot() {
   addEventListener('popstate', route); addEventListener('hashchange', route); addEventListener('hc:nav', route);
   // links inside the app change the page without reloading; static pages (/learn, /privacy …) load normally
   document.addEventListener('click', e => {
+    if (e.target.closest && e.target.closest('#write')) { e.preventDefault(); import('./writeus.js').then(m => m.writeUs()); return; }
     const a = e.target.closest && e.target.closest('a'); if (!a || a.target || a.hasAttribute('download') || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const href = a.getAttribute('href'); if (!href || !href.startsWith('/') || href.startsWith('//')) return;
     if (/^\/(api|learn|privacy|terms|models|vendor|data|img|css|js|engine|board|piece|texture|flair|sound)(\/|$|\?)/.test(href) || /\.[a-z0-9]+$/i.test(href.split('?')[0])) return;

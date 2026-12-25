@@ -113,6 +113,8 @@ button, a, summary, label, select { -webkit-tap-highlight-color: transparent; }
 
 /* ---------- questions in the middle of the screen ---------- */
 .modal-veil { animation: veil .14s; } @keyframes veil { from { opacity: 0; } } .modal { border-radius: 12px; border: 0; background: var(--box); box-shadow: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 30px 80px rgba(0, 0, 0, .6); animation: pop .2s var(--spring); } @keyframes pop { from { opacity: 0; transform: scale(.94); } }
+.wu-m { width: min(520px, 100%); display: grid; gap: 12px; } .wu-m h2, .wu-m p { margin: 0; } .wu-m textarea { width: 100%; padding: 12px 14px; line-height: 1.45; resize: vertical; min-height: 130px; } .wu-m label { display: grid; gap: 6px; font-size: 13.5px; font-weight: 600; } .wu-m label i { font-style: normal; font-weight: 400; color: var(--dim); } .wu-m .row { gap: 10px; margin-top: 2px; }
+@media (max-width: 860px) { .te-toggle { padding: 0 9px; white-space: nowrap; } .te-toggle span { display: none; } [data-at=admin] #nav::before { display: none; } }
 .wait-box .button { width: 100%; margin-top: 9px; } .run-bar { border: 0; border-radius: 11px; background: var(--key); box-shadow: 0 1px 0 rgba(255, 255, 255, .08) inset, 0 16px 44px rgba(0, 0, 0, .6); animation: up .25s var(--spring); translate: 0; }
 
 @media (max-width: 1240px) {

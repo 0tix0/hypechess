@@ -59,7 +59,7 @@ export class Stats extends DurableObject {
       this.sql.exec('INSERT INTO visits (id, at, last, prev, n, country, region, city, lat, lon, zone, dev, os, br, w, lang, src, ref, first, path, acts, member, own, robot) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', id, now, now, int(b.q, 0, now), int(b.n, 1, 99999), cf.country || '', hide ? '' : cf.region || '', hide ? '' : cf.city || '', hide ? null : cf.lat ?? null, hide ? null : cf.lon ?? null, hide ? '' : cf.zone || '', w.dev, w.os, w.br, int(b.w, 0, 9999), cut(b.l, 12).slice(0, 2).toLowerCase(), sourceOf(b.f, b.r), b.r ? cut(b.r, 160) : '', page, JSON.stringify([[page, 0]]), act ? JSON.stringify([[act, 1]]) : '[]', b.m ? 1 : 0, b.o ? 1 : 0, CLOUD.test(cf.org || '') && !b.h ? 1 : 0);
       if (/^\d{14}$/.test(b.x || '') && this.ver !== b.x) { this.ver = b.x; this.sql.exec('INSERT OR IGNORE INTO versions (v, at) VALUES (?, ?)', b.x, now); }
       if (!this.swept || now - this.swept > DAY) { this.swept = now; this.sql.exec('DELETE FROM visits WHERE at < ?', now - KEEP * DAY); this.sql.exec('DELETE FROM faults WHERE last < ?', now - 60 * DAY); }
-      return { ok: true, every: this.every };
+      return { ok: true, every: this.every, ...(b.o ? { from: [cf.city, cf.country].filter(Boolean).join(', ') } : {}) };
     }
     const path = JSON.parse(old.path || '[]'), acts = JSON.parse(old.acts || '[]'), gone = now - old.last; let pages = old.pages;
     if (b.p && (path.at(-1) || [])[0] !== page) { pages++; path.push([page, Math.round((now - old.at) / 1000)]); if (path.length > 40) path.splice(20, 1); }
@@ -80,11 +80,13 @@ export class Stats extends DurableObject {
   when(r, tz) { const t = r.at + tz * 60e3; r._h = Math.floor(t / 3600e3) % 24; r._d = (Math.floor(t / DAY) + 3) % 7; }
   // everything else in one go over the rows of the period and of the one before it
   view({ from, to, tz = 0, f = {}, own = false }) {
-    const len = to - from, step = len > 3 * DAY ? DAY : 3600e3, off = tz * 60e3, blank = () => ({ visits: 0, people: 0, pages: 0, secs: 0, quick: 0, fresh: 0, played: 0, trained: 0, named: 0, back: 0, members: 0 }), S = { now: blank(), before: blank() };
+    const len = to - from, step = len > 110 * DAY ? 7 * DAY : len > 3 * DAY ? DAY : 3600e3, off = tz * 60e3 + (len > 110 * DAY ? 3 * DAY : 0), // weeks start on Monday
+      blank = () => ({ visits: 0, people: 0, pages: 0, secs: 0, quick: 0, fresh: 0, played: 0, trained: 0, did: 0, named: 0, back: 0, members: 0 }), edge = to > Date.now() ? Date.now() - len : to, S = { now: blank(), before: blank() };
     const T = Object.fromEntries(['country', 'src', 'ref', 'dev', 'br', 'os', 'lang', 'first', 'page', 'act'].map(k => [k, new Map()])), city = new Map(), line = new Map(), old = new Map(), hours = Array.from({ length: 7 }, () => Array(24).fill(0)), ms = [], add = (m, k, s = 0) => { if (!k) return; const o = m.get(k) || [0, 0]; o[0]++; o[1] += s; m.set(k, o); }; let robots = 0, mine = 0, hits = 0;
     for (const r of this.sql.exec('SELECT * FROM visits WHERE at >= ? AND at < ?', from - len, to)) {
       const cur = r.at >= from; if (r.robot) { if (cur) robots++; continue; } if (r.own) { if (cur) mine++; if (!own) continue; } const P = JSON.parse(r.path || '[]'), A = JSON.parse(r.acts || '[]'); this.when(r, tz); if (!this.passes(r, f, P, A)) continue;
-      const s = cur ? S.now : S.before, one = !r.prev || r.prev < (cur ? from : from - len); s.visits++; if (one) s.people++; s.pages += r.pages; s.secs += r.secs; if (r.pages === 1 && r.secs < 20 && !A.length) s.quick++; if (r.n === 1) s.fresh++; else s.back++; if (A.some(a => a[0] === 'name')) s.named++; if (A.some(a => played(a[0]))) s.played++; if (A.some(a => trained(a[0]))) s.trained++; if (r.member) s.members++;
+      // a period that is still running is compared with the same stretch of the one before
+      const s = cur ? S.now : r.at < edge ? S.before : blank(), one = !r.prev || r.prev < (cur ? from : from - len); s.visits++; if (one) s.people++; s.pages += r.pages; s.secs += r.secs; if (r.pages === 1 && r.secs < 20 && !A.length) s.quick++; if (r.n === 1) s.fresh++; else s.back++; if (A.some(a => a[0] === 'name')) s.named++; const pl = A.some(a => played(a[0])), tr = A.some(a => trained(a[0])); if (pl) s.played++; if (tr) s.trained++; if (pl || tr) s.did++; if (r.member) s.members++;
       const k = Math.floor((r.at + off) / step), L = cur ? line : old, o = L.get(k) || [0, 0, 0, 0]; o[0]++; if (!r.prev || Math.floor((r.prev + off) / step) < k) o[1]++; o[2] += r.pages; if (r.n === 1) o[3]++; L.set(k, o); if (!cur) continue;
       hits += r.hits; add(T.country, r.country, r.secs); add(T.src, r.src, r.secs); if (r.ref && r.src !== 'Direct') add(T.ref, r.ref, r.secs); add(T.dev, r.dev, r.secs); add(T.br, r.br, r.secs); add(T.os, r.os, r.secs); add(T.lang, r.lang, r.secs); add(T.first, r.first, r.secs); for (const x of new Set(P.map(x => x[0]))) add(T.page, x); for (const [x, n] of A) add(T.act, x, n); if (r.ms) ms.push(r.ms); hours[r._d][r._h]++;
       if (r.city) { const c = r.city + '|' + r.country, q = city.get(c) || { k: r.city, c: r.country, lat: r.lat, lon: r.lon, n: 0 }; q.n++; city.set(c, q); }
@@ -107,5 +109,5 @@ export async function dashboard(req, env, url, what) {
   const s = await requireMod(req, env); if (s.role !== 'admin') throw new HttpError(403, 'Only for the owner'); const P = url.searchParams, own = P.get('own') === '1';
   if (what === 'live') return json(await ask(env, '/live', { own })); if (what === 'fault') return json(await ask(env, '/fault', await req.json()));
   const to = Math.min(Date.now() + DAY, +P.get('to') || Date.now()), from = Math.max(to - 400 * DAY, +P.get('from') || to - 7 * DAY); let f = {}; try { f = JSON.parse(P.get('f') || '{}') || {}; } catch (e) { /* no filter */ }
-  return json(await ask(env, what === 'list' ? '/list' : '/view', { from, to, tz: int(P.get('tz'), -840, 840), f, own, before: +P.get('before') || 0 }));
+  return json(await ask(env, what === 'list' ? '/list' : '/view', { from, to, tz: int(P.get('tz'), -840, 840), f, own, before: +P.get('before') || 0, n: int(P.get('n') || 50, 1, 100) }));
 }

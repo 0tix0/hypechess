@@ -49,7 +49,7 @@ async function save(k, v) { await api('/admin/text', { k, v }); if (v.trim()) MA
 
 // ---------- the founder's editor ----------
 export function editButton() {
-  const b = h('button', { class: 'te-toggle', title: 'Edit any text on the site', hidden: true }, '✎ Edit');
+  const b = h('button', { class: 'te-toggle', title: 'Edit any text on the site', hidden: true }, '✎', h('span', null, ' Edit'));
   const bar = h('div', { class: 'te-bar', hidden: true },
     h('span', null, h('b', null, 'Editing text.'), ' Click any text to change it for everyone.'),
     h('button', { class: 'button small button-empty', onclick: () => cssEditor() }, 'Custom CSS'),

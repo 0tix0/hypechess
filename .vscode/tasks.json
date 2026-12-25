@@ -1,0 +1,31 @@
+{
+  // Ctrl+Shift+B shows these
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "See the site",
+      "detail": "Your own copy in the browser. It follows every file you save",
+      "type": "process", "command": "python3", "windows": { "command": "py" }, "args": ["tools/preview.py"],
+      "isBackground": true, "group": "build", "problemMatcher": [], "presentation": { "reveal": "silent", "panel": "dedicated", "group": "site" }, "runOptions": { "instanceLimit": 1 }
+    },
+    {
+      "label": "Put it online",
+      "detail": "Sends your changes to hypechess.pro. About a minute",
+      "type": "process", "command": "python3", "windows": { "command": "py" }, "args": ["tools/publish.py", "${input:words}"],
+      "group": "build", "problemMatcher": [], "presentation": { "reveal": "always", "panel": "shared", "focus": true, "clear": true }
+    },
+    {
+      "label": "Take back the last change",
+      "detail": "The site goes back to how it was before it",
+      "type": "process", "command": "python3", "windows": { "command": "py" }, "args": ["tools/publish.py", "--undo"],
+      "group": "build", "problemMatcher": [], "presentation": { "reveal": "always", "panel": "shared", "focus": true, "clear": true }
+    },
+    {
+      "label": "Get the newest version",
+      "detail": "Brings in changes made somewhere else",
+      "type": "process", "command": "git", "args": ["pull", "--rebase", "--autostash"],
+      "group": "build", "problemMatcher": [], "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    }
+  ],
+  "inputs": [{ "id": "words", "type": "promptString", "description": "What did you change? A few words", "default": "" }]
+}

@@ -86,7 +86,9 @@ export default {
       if ((x = p.match(/^\/api\/user\/([A-Za-z0-9_-]{3,30})$/))) return await profile(req, env, x[1]);
       if ((x = p.match(/^\/api\/avatar\/([A-Za-z0-9_-]{3,30})$/))) return await PR.serveAvatar(req, env, x[1]);
       if (p === '/api/report' && m === 'POST') { const s = await A.requireUser(req, env); return await M.report(req, env, s); }
-      if (p === '/api/admin/overview') return await M.overview(req, env);
+      if (p === '/api/message' && m === 'POST') return await M.message(req, env, await A.session(req, env));
+      if (p === '/api/admin/messages') return await M.messages(req, env);
+      if (p === '/api/admin/overview') return await M.overview(req, env, url);
       if (p === '/api/admin/reports') return await M.reports(req, env, url);
       if ((x = p.match(/^\/api\/admin\/user\/([A-Za-z0-9_-]{3,30})$/))) return await M.player(req, env, x[1]);
       if (p === '/api/admin/action' && m === 'POST') return await M.action(req, env);

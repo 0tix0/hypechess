@@ -1,0 +1,54 @@
+name: Check and publish
+# After every change on main, also one made in VS Code or on github.dev:
+#  1. is anything broken that would stop the site? Then the change is taken back, and this run says what was wrong
+#  2. if files of the site changed, the list of files (site/files.json) and the version are written again, so everyone
+#     gets the new files at once (site/sw.js keeps files on the device until this list changes)
+# Cloudflare puts main online by itself. Changes made by this job do not start it again.
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency: publish
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 40
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Is anything broken?
+        id: check
+        run: |
+          if node tools/check/check.mjs > /tmp/out 2>&1; then echo "ok=1" >> "$GITHUB_OUTPUT"; cat /tmp/out
+          else echo "ok=0" >> "$GITHUB_OUTPUT"; cat /tmp/out; { echo "### The change was taken back"; echo; echo "This would have stopped the site:"; echo '```'; cat /tmp/out; echo '```'; echo "Fix it in your copy and put it online again. Your work is not lost: it is in the history of the project."; } >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Take a broken change back
+        if: steps.check.outputs.ok == '0'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git config user.name "hypechess" && git config user.email "actions@users.noreply.github.com"
+          why=$(head -1 /tmp/out | cut -c1-150)
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then git revert --no-commit "$BEFORE..HEAD" || { git revert --abort; git checkout "$BEFORE" -- .; }; else git revert --no-commit HEAD; fi
+          date -u +%Y%m%d%H%M%S > site/version.txt; node tools/files.mjs || true
+          git add -A; git commit -q -m "Taken back, it would have stopped the site: $why"; git push -q origin HEAD:main
+          exit 1
+      - name: Names that do not exist (a warning only)
+        if: steps.check.outputs.ok == '1'
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/lint && cp tools/check/eslint.config.mjs /tmp/lint/ && npm i --silent --prefix /tmp/lint eslint@9 globals
+          /tmp/lint/node_modules/.bin/eslint --quiet --no-config-lookup -c /tmp/lint/eslint.config.mjs site/js worker/src > /tmp/names || { echo "::warning::A name in the code does not exist. See this step."; cat /tmp/names; }
+      - name: Write the list of files again if it changed
+        if: steps.check.outputs.ok == '1'
+        run: |
+          node tools/files.mjs
+          if git diff --quiet; then echo "The list is already right."; exit 0; fi
+          date -u +%Y%m%d%H%M%S > site/version.txt; node tools/files.mjs
+          git config user.name "hypechess" && git config user.email "actions@users.noreply.github.com"
+          git add -A; git commit -q -m "Files list for: $(git log -1 --format=%s | cut -c1-90)"
+          git pull -q --rebase || true; git push -q origin HEAD:main

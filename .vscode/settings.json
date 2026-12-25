@@ -1,0 +1,6 @@
+{
+  "files.exclude": { "**/__pycache__": true, "site/data/pz": true, "site/data/clones": true, "worker/node_modules": true, "worker/.wrangler": true },
+  "search.exclude": { "site/data": true, "site/files.json": true, "site/piece": true, "site/js/shared/won.js": true },
+  "editor.wordWrap": "on",
+  "git.autofetch": true, "git.confirmSync": false, "git.enableSmartCommit": true, "git.postCommitCommand": "push", "git.rebaseWhenSync": true
+}

@@ -1,0 +1,10 @@
+// Hypechess — a message to the person behind the site (AGPL-3.0-or-later). It lands in the owner's dashboard; nothing else is sent but the page it was written on
+import { h, toast, kv } from './util.js';
+import { api, ME } from './account.js';
+export async function writeUs(first = '') {
+  if (document.querySelector('.wu')) return; const old = first || await kv.get('draft', ''), text = h('textarea', { class: 'input', rows: 6, maxlength: 2000, placeholder: 'Something is broken, something is missing, or you just like it. Any language is fine.', 'aria-label': 'Your message' }), to = h('input', { class: 'input', maxlength: 120, placeholder: 'Email, Discord or chess.com name', 'aria-label': 'Where to answer' }), send = h('button', { class: 'button', type: 'submit' }, 'Send'); text.value = old;
+  const end = () => { kv.set('draft', text.value.trim()); veil.remove(); removeEventListener('keydown', esc, true); }, esc = e => { if (e.key === 'Escape') { e.stopPropagation(); end(); } };
+  const veil = h('div', { class: 'modal-veil wu', onclick: e => { if (e.target === veil) end(); } }, h('form', { class: 'modal wu-m', role: 'dialog', 'aria-label': 'Write to us', onsubmit: async e => { e.preventDefault(); if (text.value.trim().length < 3) return text.focus(); send.disabled = true; try { await api('/message', { text: text.value, contact: to.value, page: location.pathname }); text.value = ''; end(); toast('Sent. Thank you!', 'ok'); } catch (x) { toast(x.message, 'bad'); send.disabled = false; } } },
+    h('h2', null, 'Write to us'), h('p', null, 'It goes straight to the person who makes this site.'), text, h('label', null, h('span', null, 'Want an answer? Say where. ', h('i', null, 'You can leave this empty.')), to), h('div', { class: 'row' }, send, h('button', { class: 'button button-empty', type: 'button', onclick: end }, 'Cancel'))));
+  document.body.append(veil); addEventListener('keydown', esc, true); text.focus(); if (ME.user && !ME.user.guest && ME.user.chesscom) to.value = 'chess.com: ' + ME.user.chesscom;
+}
