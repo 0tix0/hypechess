@@ -15,6 +15,8 @@ export { GameRoom } from './game.js';
 export { Lobby, PvpRoom } from './pvp.js';
 import { isMode } from './mode.js';
 export { ModeRoom } from './mode.js';
+import * as ST from './stats.js';
+export { Stats } from './stats.js';
 export { KeyStore, RateLimiter } from './lib.js';
 
 const POOL_OF = Object.fromEntries(Object.entries(TCS).map(([k, v]) => [k, v.pool]));
@@ -45,7 +47,12 @@ export default {
       if (p === '/api/auth/recover' && m === 'POST') return await A.recover(req, env);
       if (p === '/api/account/recovery' && m === 'POST') return await A.newRecovery(req, env);
       if (p === '/api/save') return m === 'POST' ? await SV.put(req, env) : await SV.list(req, env, url);
-      if (p === '/api/used' && m === 'POST') return await SV.used(req, env);
+      if (p === '/api/used' && m === 'POST') return json({ ok: true }); // pages from before 25 December 2026 still call this
+      if (p === '/api/visit' && m === 'POST') return await ST.visit(req, env);
+      if (p === '/api/admin/stats') return await ST.dashboard(req, env, url);
+      if (p === '/api/admin/live') return await ST.dashboard(req, env, url, 'live');
+      if (p === '/api/admin/visits') return await ST.dashboard(req, env, url, 'list');
+      if (p === '/api/admin/fault' && m === 'POST') return await ST.dashboard(req, env, url, 'fault');
       if (p === '/api/account/email' && m === 'POST') return await A.setEmail(req, env);
       if (p === '/api/auth/lichess') return await A.lichessStart(req, env);
       if (p === '/api/auth/lichess/callback') return await A.lichessCallback(req, env, url);

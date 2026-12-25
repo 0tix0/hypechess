@@ -1,5 +1,5 @@
 // Hypechess — the hyperbullet trainer: where your seconds go, what costs you most, and the training for it (AGPL-3.0-or-later)
-import { h, go, prefs, kv } from '../util.js';
+import { h, go, prefs, kv, bus } from '../util.js';
 import { makeBoard, col } from '../board.js';
 import { ME, known } from '../account.js';
 import { nameOf, isLi } from '../data.js';
@@ -118,7 +118,7 @@ async function today(root, cx, plan = null) {
   const end = async () => {
     if (used && used.cleanup) used.cleanup(); const st = await getStreak(); if (cx.dead) return; const r = Rank(N, { done: N, cls: 'xl' }), li = isLi(myId());
     await swap(() => root.replaceChildren(h('div', { class: 'tr-end' }, h('h1', null, plan ? 'You are warmed up' : 'That’s today done'), r, plan ? h('p', null, 'Now go and play.') : h('p', null, st.current > 1 ? h('span', null, h('b', { class: 'n' }, st.current), ' days in a row') : 'Come back tomorrow to start a streak.'), h('div', { class: 'row' }, ...(plan ? [h('a', { class: 'button big', href: li ? 'https://lichess.org/' : 'https://www.chess.com/play/online', target: '_blank', rel: 'noopener' }, li ? 'Play on Lichess' : 'Play on chess.com'), h('a', { class: 'button big button-empty', href: '/' }, 'Play here')] : [h('a', { class: 'button big', href: '/' }, 'Play a game'), h('a', { class: 'button big button-empty', href: '/train' }, 'More training')])))));
-    play('win'); r.wave(); if (!plan) import('../saves.js').then(m => m.used('daydone'));
+    play('win'); r.wave(); bus.emit('did', 'train');
   };
   step();
 }

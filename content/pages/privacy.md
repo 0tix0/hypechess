@@ -1,7 +1,7 @@
 title: Privacy policy
 description: What Hypechess collects, why, who it is shared with, how advertising cookies work, and how to see or delete your data.
 
-*Last updated: 23 December 2026*
+*Last updated: 25 December 2026*
 
 hypechess ("we", "the site") is a free chess website run by an individual developer known as Tix. This policy explains what information the site collects, how it is used, and the choices you have. If you have a question, contact us on Discord at **@benthecreatord**.
 
@@ -25,6 +25,14 @@ hypechess ("we", "the site") is a free chess website run by an individual develo
 - Your **profile**: picture, bio and linked chess.com username, if you add them. These are public.
 - **Security information**: a shortened form of your IP address and your browser type, stored with your sign-in sessions and sign-in attempts. We use it to keep accounts safe, stop abuse and enforce bans.
 - **When you were last active**, shown on your public profile.
+
+**Visit counts**
+
+- Every visit is counted, so we know how many people come, from where, and what they like. For each visit we keep: the country and city Cloudflare gives for the connection, the kind of device, browser and language, the page that linked here, which kinds of pages were opened and for how long, and what was played or trained.
+- There is **no name, no account and no IP address** in these counts, and no cookie. Your browser itself remembers when it was last here, to tell a first visit from a return.
+- They are deleted after 400 days and never shared or sold. If your browser sends the *Global Privacy Control* signal, only your country is counted.
+- If a page breaks, the error message and the place in our code are sent, so it can be fixed.
+- We also use **Cloudflare Web Analytics**, which works without cookies and records the page, the linking site, the country and the kind of device, in totals only.
 
 **Stored only in your own browser**
 

@@ -59,5 +59,3 @@ export function startSaves() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (dirty.size) flush().catch(() => {}); } else if (Date.now() - last > 3e5) sync(); });
   if (on()) sync();
 }
-// which parts of the site get used, counted once a day per browser; no name, no id
-export function used(part) { const d = new Date().toISOString().slice(0, 10), u = prefs.get('used', {}); if (u.d !== d) { u.d = d; u.p = []; } if (u.p.includes(part)) return; u.p.push(part); prefs.set('used', u); fetch('/api/used', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ p: [part] }), keepalive: true }).catch(() => {}); }

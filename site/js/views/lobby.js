@@ -116,7 +116,7 @@ export function cleanup() { leaveHome(); if (live) live.kill(); live = null; cle
 export async function game(root, poolId = '30', botR = '1200', colour) {
   cleanup();
   if (ME.user) return import('./rated.js').then(m => m.newRated(poolId, botR, colour)); // signed in: always the refereed game
-  const P = poolOf(poolId), R = Math.max(400, Math.min(3000, +botR || 1200));
+  bus.emit('did', 'bot'); const P = poolOf(poolId), R = Math.max(400, Math.min(3000, +botR || 1200));
   const me = colour === 'w' || colour === 'b' ? colour : (prefs.get('colour', 'r') === 'r' ? rnd(['w', 'b']) : prefs.get('colour', 'r'));
   const ui = Round(root, { orientation: me, onLive: () => live && live.resync && live.resync() });
   const cg = ui.cg, clock = ui.clock; ui.orient(me);

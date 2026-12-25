@@ -18,7 +18,7 @@ export async function render(root, id) {
     }));
     const ask = () => { if (!done && LOBBY.up) peek(id); }; off.push(bus.on('lobby', ask)); ask(); return;
   }
-  off.push(bus.on('invite', m => share(root, m.id, m.tc)));
+  off.push(bus.on('invite', m => { bus.emit('did', 'friend'); share(root, m.id, m.tc); }));
   let tc = localStorage.getItem('hc:pvpTc') || '60', side = 'r'; if (!PVP_TCS.includes(tc)) tc = '60'; const one = (el, b) => el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   const tcs = h('div', { class: 'keys tcs', role: 'group', 'aria-label': 'Time' }, ...PVP_TCS.map(id => { const { base, inc } = TCS[id], [n, u] = inc ? [`${base / 60}+${inc}`, 'min'] : base < 60 ? [base, 'sec'] : [base / 60, 'min']; return h('button', { class: 'key', 'aria-pressed': String(id === tc), onclick: e => { tc = id; localStorage.setItem('hc:pvpTc', id); one(tcs, e.currentTarget); } }, h('b', { class: 'n' }, n), h('span', null, u)); }));
   const sides = h('div', { class: 'keys sides', role: 'group', 'aria-label': 'Side' }, ...[['w', 'White'], ['r', 'Random'], ['b', 'Black']].map(([c, t]) => h('button', { class: 'key', title: t, 'aria-label': t, 'aria-pressed': String(c === side), onclick: e => { side = c; one(sides, e.currentTarget); } }, ...(c === 'r' ? [h('span', { class: 'half' }, men('wK'), men('bK'))] : [men(c + 'K')]))));

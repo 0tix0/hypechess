@@ -1,7 +1,7 @@
 // Hypechess — Game Review page (AGPL-3.0-or-later)
 // /review/<source>/<id>: bot (server games), live (games vs people), cc (loaded chess.com games),
 // pgn and tmp (pasted or just-played games kept in this browser).
-import { h, s, kv, go, fx, toast, prefs } from '../util.js';
+import { h, s, kv, go, fx, toast, prefs, bus } from '../util.js';
 import { info } from '../info.js';
 import { makeBoard, col, clockText } from '../board.js';
 import { Chess, dests } from '../chesslib.js';
@@ -59,6 +59,7 @@ const boardBadge = kind => { const K = KINDS[kind]; // drawn on the destination 
 
 // /review/cc/<player>/<game>; the other sources have only the game
 export async function render(root, src, a, b) {
+  bus.emit('did', 'review');
   const id = b || a, player = b ? a : ''; cleanup(); const me = cur = { on: true }; // this page only: a review left behind can't draw or run on
   const word = h('p', null, 'Loading game…'); root.replaceChildren(h('div', { class: 'box loading' }, word));
   let G; try { G = await loadGame(src, id, player, t => { word.textContent = t; }); } catch (e) { root.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Game not found'), h('p', { class: 'muted' }, e.message), h('a', { class: 'button', href: '/analysis' }, 'Analysis'))); return; }

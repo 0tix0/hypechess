@@ -1,7 +1,7 @@
 // Hypechess — Fix your blunders: a position from your own game, at the speed you play (AGPL-3.0-or-later)
 // The last moves of the real game are played for you, then the clock runs: three seconds for hyperbullet, more for slower
 // games. Miss it and you see what it runs into, then the same position again, without a clock, until it is right.
-import { h, s, kv, prefs } from '../util.js';
+import { h, s, kv, prefs, bus } from '../util.js';
 import { makeBoard, col, flipBtn, clockText } from '../board.js';
 import { Chess, dests } from '../chesslib.js';
 import { moveSound, play, note } from '../sound.js';
@@ -75,7 +75,7 @@ export async function render(root, _kind = null, set = null) {
     if (!a) return later(again, 1300); cg.set({ fen: a.after, turnColor: col(me), lastMove: [a.from, a.to], movable: none });
     later(() => { if (b) { moveSound(b); cg.set({ fen: b.after, lastMove: [b.from, b.to], drawable: { autoShapes: [{ orig: b.from, dest: b.to, brush: 'red' }] } }); } later(() => { cg.set({ fen: c.at, lastMove: undefined, drawable: { autoShapes: [] } }); again(); }, 1050); }, 520);
   }
-  function mark(ok, ms) { S.n++; if (ok) S.ok++; S.ms += ms; recent.push(c.id); answer(id, B, c, ok, ms < limit * 500); markActivity('blunders').catch(() => {}); drawRun(); drawPat(); }
+  function mark(ok, ms) { bus.emit('did', 'blunder'); S.n++; if (ok) S.ok++; S.ms += ms; recent.push(c.id); answer(id, B, c, ok, ms < limit * 500); markActivity('blunders').catch(() => {}); drawRun(); drawPat(); }
   function drawRun() { runEl.replaceChildren(S.n ? h('span', null, h('b', null, `${S.ok}/${S.n}`), ` · ${(S.ms / S.n / 1000).toFixed(1)}s each`) : '', phase !== 'idle' ? h('button', { class: 'linkish small', onclick: pause }, 'Pause') : ''); }
 
   // ---------- the game it comes from ----------

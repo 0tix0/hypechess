@@ -4,7 +4,7 @@
 import { applyToken, replay } from '../shared/replay.js';
 import { gameSocket, again } from '../gamesock.js';
 import { PREMOVE_S, tcOf } from '../shared/config.js';
-import { h, toast, now, prefs, liveGames, go } from '../util.js';
+import { h, toast, now, prefs, liveGames, go, bus } from '../util.js';
 import { col, needsPromo, pickPromotion } from '../board.js';
 import { Round, confirmBtn, plainBtn, resultText, winnerOf, reasonWord } from '../round.js';
 import { flairSrc } from '../config.js';
@@ -176,7 +176,7 @@ export async function render(root, id) {
 export function backToGame(e, again) { const p = e.data && e.data.playing; if (!p || !p.id) return false; alreadyPlaying(p, again); return true; }
 export async function newRated(tc, bot, colour, again = 0) {
   const { api } = await import('../account.js');
-  try { const j = await api('/game/new', { tc: +tc, bot: +bot, colour }); go('/play/rated/' + j.id); }
+  try { const j = await api('/game/new', { tc: +tc, bot: +bot, colour }); bus.emit('did', 'bot'); go('/play/rated/' + j.id); }
   catch (e) {
     if (again && again < 8 && e.status === 409) { await new Promise(r => setTimeout(r, 700)); return newRated(tc, bot, colour, again + 1); } // the old game is just closing
     if (!backToGame(e, () => newRated(tc, bot, colour, 1))) toast(e.message, 'bad');

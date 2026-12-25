@@ -2,7 +2,7 @@
 // Rated puzzles, one after another, and a themes page. Puzzles come from the Lichess puzzle database (CC0), cut into
 // small files (tools/build-puzzles.py): /data/pz/c/<rating>/<n>.json = [[id, fen, moves, rating, themeIdx '3.15', openingIdx], ...],
 // so one puzzle needs one ~7 KB file, and the next one is fetched while you think.
-import { h, prefs, toast, sleep, tick, rnd } from '../util.js';
+import { h, prefs, toast, sleep, tick, rnd, bus } from '../util.js';
 import { api, ME, known } from '../account.js';
 import { makeBoard, col, flipBtn } from '../board.js';
 import { Chess, dests } from '../chesslib.js';
@@ -213,7 +213,7 @@ async function rated(root, I, st, set = null) {
     const cur0 = cur; // the player may already be on the next puzzle when the answer arrives
     st.ids.add(cur.id); prefs.set('pzSeen', [...st.ids].slice(-3000));
     try {
-      const r = await api('/puzzle/result', { id: cur.id, rating: cur.rating, at: cur.at, win, line: win ? board.line : [] });
+      bus.emit('did', 'puzzle'); const r = await api('/puzzle/result', { id: cur.id, rating: cur.rating, at: cur.at, win, line: win ? board.line : [] });
       if (!r.repeat) {
         Object.assign(me, { r: r.r, rd: r.rd, vol: r.vol ?? me.vol, n: (me.n || 0) + 1, wins: (me.wins || 0) + (win ? 1 : 0) }); roll(rating, r.r);
         delta.textContent = (r.delta >= 0 ? '+' : '') + r.delta; delta.className = 'pz-delta ' + (r.delta >= 0 ? 'good' : 'bad');

@@ -2,7 +2,7 @@
 // The server (worker/src/pvp.js, game.js) owns the clocks and the rules; this page shows the game, sends moves
 // and offers, and follows Lichess for everything around them. Whenever this page and the server disagree about
 // the position, the page asks for the real game and redraws it; it never guesses.
-import { h, now, go, prefs, toast } from '../util.js';
+import { h, now, go, prefs, toast, bus } from '../util.js';
 import { col, needsPromo, pickPromotion } from '../board.js';
 import { Chess, dests, START } from '../chesslib.js';
 import { moveSound, play } from '../sound.js';
@@ -132,7 +132,7 @@ async function show(root, id, src) {
     if (m.t === 'state') return onState(m);
     if (!G) return;
     if (m.t === 'move') {
-      if (m.offers) G.offers = m.offers; G.started = m.started; G.firstLeft = m.firstLeft; if (m.firstLeft != null) firstDeadline = now() + m.firstLeft; if (m.free) G.free = true;
+      if (m.started && !G.started && isPlayer()) bus.emit('did', 'game'); if (m.offers) G.offers = m.offers; G.started = m.started; G.firstLeft = m.firstLeft; if (m.firstLeft != null) firstDeadline = now() + m.firstLeft; if (m.free) G.free = true;
       const last = ui.list.at(-1);
       if (m.ply === plies() && last && last.uci === m.uci) { /* our own move, confirmed */ if (pend && pend.ply === m.ply - 1) pend = null; setClocks(m.clocks); controls(); offers(); return; }
       if (m.ply !== plies() + 1 || pend) return resync();

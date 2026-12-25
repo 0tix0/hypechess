@@ -1,6 +1,6 @@
 import { startBar } from './running.js';
 import { startFeel, swap, calm } from './feel.js';
-import { startSaves, used } from './saves.js';
+import { startSaves } from './saves.js';
 import { flairSrc } from './config.js';
 // hypechess — app shell and router (AGPL-3.0-or-later)
 // Sections: Play (home) · Train · Clone · Analysis, plus profiles, About and Settings.
@@ -18,6 +18,7 @@ import { applyLook } from './skin.js';
 import { applySite } from './look.js';
 import { navIcon } from './icons.js';
 import { startLobby, challengeButton } from './lobbysock.js';
+import { startVisits } from './visits.js';
 
 const USED = new Set(); // only pages that were opened need cleaning up (this used to download every page on the first visit)
 const load = file => { USED.add(file); return import(`./views/${file}.js`); };
@@ -122,7 +123,7 @@ function pageEnd(my) { PG.first = false; if (my !== seq) return; clearTimeout(PG
 // open tabs pick up a new site version on their next page change (a real reload), never in the middle of a game. Asked for on the side: no page waits for it
 const VER = { v: null, at: Date.now(), old: false };
 const getVer = () => fetch('/version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(t => t && t.trim()).catch(() => null);
-setTimeout(() => getVer().then(v => { VER.v = v; }), 1500);
+setTimeout(() => getVer().then(v => { VER.v = v; startVisits(v); }), 900);
 function newer() { if (!VER.v || VER.old || Date.now() - VER.at < 60000) return; VER.at = Date.now(); getVer().then(v => { VER.old = !!v && v !== VER.v; }); }
 // the site's files stay on this device (sw.js); then the other pages are made ready, so opening one asks nobody
 const AHEAD = ['lobby', 'train', 'modes', 'clone', 'home', 'user', 'puzzles', 'blunders', 'settings', 'review'], asked = new Set(), ahead = f => { if (!f || asked.has(f)) return; asked.add(f); import(`./views/${f}.js`).catch(() => asked.delete(f)); };
@@ -157,7 +158,7 @@ export async function route() {
   }
   if (isHidden(key)) { go('/', true); return; } // paused features (see features.js)
   if (ME.user === undefined) await known(); if (my !== seq) return;
-  const top = key.split('/')[0]; { const u = { '': 'play', play: 'play', train: args[0] === 'today' || args[0] === 'warmup' ? args[0] : args[0] ? 'drill' : 'train' }[top] || top; if (['play', 'train', 'today', 'warmup', 'drill', 'blunders', 'puzzles', 'modes', 'clone', 'analysis', 'review'].includes(u)) used(u); }
+  const top = key.split('/')[0];
   // each public page names its own address for search engines (index.html ships with the home page's)
   { const c = document.querySelector('link[rel="canonical"]'); if (c) c.href = 'https://hypechess.pro/' + path; }
   document.title = (TITLES[key] || TITLES[top] ? (TITLES[key] || TITLES[top]) + ' · Hypechess' : 'Hypechess');
@@ -177,7 +178,7 @@ export async function route() {
       if (section) { root = h('div'); main.replaceChildren(h('div', { class: 'page' }, tabs(section, key === 'play/game' ? '' : key), root)); }
       if (first) { if (!calm() && !document.getElementById('hold')) { main.classList.add('come'); setTimeout(() => main.classList.remove('come'), 400); } } else window.scrollTo({ top: 0 }); shown = Promise.resolve(fn(root, ...args.map(decodeURIComponent))); shown.catch(() => {});
       await Promise.race([shown, new Promise(r => setTimeout(r, 160))]); // long loaders show their own progress
-      if (first) { const w = document.getElementById('hold'); if (w) w.remove(); }
+      if (first) { const w = document.getElementById('hold'); if (w) w.remove(); window.HC_drawn = performance.now(); }
     });
     pageEnd(my); await shown;
   } catch (e) { console.error(e); pageEnd(my); main.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Something went wrong'), h('pre', null, String(e && e.message || e)), h('a', { class: 'button', href: '/' }, 'Back to Play'))); }

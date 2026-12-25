@@ -1,6 +1,6 @@
 // hypechess — sign in, create account, and the way back in without an email (AGPL-3.0-or-later)
 import { CFG, ready as cfgReady } from '../config.js';
-import { h, toast, go } from '../util.js';
+import { h, toast, go, bus } from '../util.js';
 import { ME, login, signup, recover, recoveryCode } from '../account.js';
 import { F } from '../features.js';
 import { chord } from '../sound.js';
@@ -23,7 +23,7 @@ export async function render(root, mode = 'in') {
   const form = authForm([field(up ? 'Pick a name' : 'Name', name), pwf], up ? 'Create account' : 'Log in', up ? 'Creating…' : 'Logging in…', async () => {
     const n = name.value.trim(), p = pw.value;
     if (up && !/^[A-Za-z][A-Za-z0-9_-]{2,19}$/.test(n)) return 'A name has 3 to 20 letters, numbers, _ or -, and starts with a letter.'; if (up && p.length < MIN) return `Use at least ${MIN} characters.`;
-    if (up) { fresh = { password: p, next }; try { await signup(n, p, ''); } catch (e) { fresh = null; throw e; } codePage(root); } else { await login(n, p); toast('Welcome back', 'ok'); go(next, true); }
+    if (up) { fresh = { password: p, next }; try { await signup(n, p, ''); } catch (e) { fresh = null; throw e; } bus.emit('did', 'signup'); codePage(root); } else { await login(n, p); bus.emit('did', 'login'); toast('Welcome back', 'ok'); go(next, true); }
   });
   root.replaceChildren(h('div', { class: 'panel auth' }, h('h1', null, up ? 'Create account' : 'Log in'), h('p', { class: 'cl-p' }, up ? 'Free. Your games, streak and training follow you to every device.' : ''),
     mode === 'up' && !C.accounts.signups ? h('p', { class: 'alert' }, 'New sign-ups are closed right now.') : null, form,

@@ -18,7 +18,7 @@ export function setMyId(text, site) {
   const id = playerId(text, site), was = myId(); prefs.set('me', id ? { site: isLi(id) ? 'lc' : 'cc', user: nameOf(id) } : null);
   if (id && (!S.user || ((S.site === 'lc' ? 'li:' : '') + S.user).toLowerCase() === was.toLowerCase())) setUser(isLi(id) ? 'lc' : 'cc', nameOf(id));
   if (id && !isLi(id) && ME.user && !ME.user.guest && ME.user.chesscom !== id) import('./account.js').then(a => a.api('/account/chesscom', { name: id })).then(() => { ME.user.chesscom = id; }).catch(() => {});
-  bus.emit('kv', 'me'); bus.emit('whoami', id); return id;
+  bus.emit('kv', 'me'); bus.emit('whoami', id); if (id) bus.emit('did', 'name'); return id;
 }
 
 // ---------- looking a name up: picture, title and ratings. Found names are kept for a day ----------

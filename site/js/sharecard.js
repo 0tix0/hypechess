@@ -1,5 +1,5 @@
 // Hypechess — your page as one picture to send or post: your last 64 games, your rating, your records (AGPL-3.0-or-later)
-import { h, toast, prefs } from './util.js';
+import { h, toast, prefs, bus } from './util.js';
 import { pieceName } from './skin.js';
 import { painted, readMen } from './men.js';
 const W = 1200, H = 630, BG = '#181613', INK = '#f6f3ed', DIM = '#928b81';
@@ -19,6 +19,7 @@ async function draw({ name, S, key, stats }) {
   try { const im = await load('/img/logo.svg'); c.drawImage(im, X - 6, 553, 44, 44); } catch (e) { /* the address is enough */ } text('hypechess.pro', X + 48, 584, 27, { w: 600 }); return cv;
 }
 export async function sharePicture(o) {
+  bus.emit('did', 'share');
   const cv = await draw(o), blob = await new Promise(ok => cv.toBlob(ok, 'image/png')), file = new File([blob], `${o.name}-hypechess.png`.replace(/[^\w.-]/g, '_'), { type: 'image/png' }), url = URL.createObjectURL(blob), touch = matchMedia('(pointer: coarse)').matches;
   if (touch && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], url: o.link }); URL.revokeObjectURL(url); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const close = () => { veil.remove(); URL.revokeObjectURL(url); removeEventListener('keydown', key); }, key = e => { if (e.key === 'Escape') close(); }; addEventListener('keydown', key);

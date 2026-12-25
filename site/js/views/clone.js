@@ -1,7 +1,7 @@
 // hypechess — Play the clone: a bot that plays like one specific person (AGPL-3.0-or-later)
 // The clone (their openings, style, care and pace) is built from their own games by brain/persona6.js and kept in this browser;
 // brain/clone6.js plays it. The moves come from our human-move engine (brain/hype.js), not from Stockfish.
-import { h, fint, toast, rnd, prefs, kv } from '../util.js';
+import { h, fint, toast, rnd, prefs, kv, bus } from '../util.js';
 import { S, syncPlayer, playerId, isLi, nameOf } from '../data.js';
 import { START } from '../chesslib.js';
 import { Live } from '../board.js';
@@ -255,7 +255,7 @@ export async function render(root, preset) {
       if (vid !== liveView || !P) { if (castId) { openCast(castId); endCast(); } return; }
       if (castId) openCast(castId);
     }
-    import('../saves.js').then(m => m.used('clone-game')); const began = Date.now(), me = mePick, T = T0, inc = inc0, tcNow = tc;
+    bus.emit('did', 'clone'); const began = Date.now(), me = mePick, T = T0, inc = inc0, tcNow = tc;
     const pool = POOL[T];
     // who sits opposite decides how they play: your own rating at this speed, else your rating here, else an average player (a master) or an equal
     const siteR = ME.user && ME.user.ratings && pool && ME.user.ratings[pool] && ME.user.ratings[pool].games > 4 ? ME.user.ratings[pool].r : null, myR = (await myRating(speedOfTc(tc))) ?? siteR ?? (fam ? 1500 : P.rating), O1 = useOdds() ? odds : null, master = fam, foe = strong();

@@ -1,7 +1,7 @@
 // Hypechess — Modes: chess with one rule changed, against the computer, a friend with a link, or whoever is around (AGPL-3.0-or-later)
 // One board for everything: it shows what a mode is about, and the same board is played on when you press Play. The rules are in
 // shared/variant.js and shared/room.js; a match is carried by `net` (this tab, or the server) and drawn by vargame.js or freegame.js.
-import { h, kv, go, prefs, toast } from '../util.js';
+import { h, kv, go, prefs, toast, bus } from '../util.js';
 import { col } from '../board.js';
 import { Round, confirmBtn } from '../round.js';
 import { START } from '../chesslib.js';
@@ -93,7 +93,7 @@ async function match(root, mode, id) {
     if (m.mode !== mode) return go(`/modes/${m.mode}/${id}`, true); const was = V && V.phase; V = m; seat = m.you; names = m.names; seen = true; people(); scene(m.phase === 'wait');
     if (m.phase === 'wait') { cover(watching() ? h('b', null, 'Waiting for the players') : m.opt && m.opt.open ? waitBox(mode, id, () => { go('/modes/' + mode); }) : shareBox(mode, id)); veil.classList.add('low'); return; } veil.classList.remove('low');
     if (m.phase === 'count') { over = false; ui.result('', ''); ui.after(); ui.post.replaceChildren(); ui.controls(); D.ready(m, who(), watching()); stop(); stop = countdown(cover, m.in, h('b', null, watching() ? `${names.a} plays ${m.col.a === 'w' ? 'White' : 'Black'}` : `You are ${m.col[seat] === 'w' ? 'White' : 'Black'}`), m.round === 1 ? h('span', null, K.line) : ''); if (was === 'wait') sound('start'); return; }
-    stop(); cover(); if (m.phase === 'play') { over = false; ui.result('', ''); ui.after(); ui.hush(true); D.begin(m, who(), watching()); if (was !== 'play') sound('start'); if (!watching()) ui.controls(confirmBtn('flag', 'Resign', () => net.send({ t: 'quit' }, true))); return; }
+    stop(); cover(); if (m.phase === 'play') { over = false; ui.result('', ''); ui.after(); ui.hush(true); D.begin(m, who(), watching()); if (was !== 'play') { sound('start'); if (!watching()) bus.emit('did', 'mode:' + mode); } if (!watching()) ui.controls(confirmBtn('flag', 'Resign', () => net.send({ t: 'quit' }, true))); return; }
     D.begin(m, who(), true); end(m, true);
   }
   if (!id) net.begin(); else cover(h('b', null, 'Connecting…')); // from here on the referee talks
