@@ -1,3 +1,5 @@
+<img src="site/img/logo.svg" alt="Hypechess logo" width="72">
+
 # Hypechess
 
 The code of [hypechess.pro](https://hypechess.pro): a free chess site for people who play fast. Trainer for 30-second and 1-minute chess, clones of real players, modes with one changed rule, game review. No build step: what you see here is what runs.
