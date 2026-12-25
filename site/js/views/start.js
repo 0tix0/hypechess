@@ -9,7 +9,8 @@ export async function render(root) {
     box.replaceWith(h('div', { class: 'st-w' }, h('i', { class: 'wait-spin' }), h('b', null, p ? p.name : nameOf(id)))); if (mine) setMyId(id); setUser(isLi(id) ? 'lc' : 'cc', nameOf(id));
     try { await loadUser({ sync: true, onProgress: t => { msg.textContent = t; } }); bus.emit('user'); bus.emit('rerender'); } catch (e) { toast(e.message, 'bad'); prefs.set('user', ''); render(root); }
   } });
-  root.replaceChildren(h('div', { class: 'st3' }, h('section', { class: 'panel' }, h('h1', null, 'Analysis'), h('p', { class: 'cl-p' }, 'What costs you points, and every game one click from a review.'), box, msg),
+  root.replaceChildren(h('div', { class: 'st3' }, h('section', { class: 'panel' }, h('h1', null, 'Analysis'), h('p', { class: 'cl-p' }, 'What costs you points, and every game one click from a review.'), box, msg,
+      h('p', { class: 'st-e' }, 'Or see how it looks for ', ...[['imrosen', 'Eric Rosen'], ['gothamchess', 'Levy Rozman'], ['annacramling', 'Anna Cramling']].flatMap(([u, n], i) => [i ? (i === 2 ? ' or ' : ', ') : '', h('a', { href: '/u/' + u }, n)]), '.')),
     h('details', { class: 'panel st-p' }, h('summary', null, 'Paste one game instead'), pgn)));
   const { importPage } = await import('./review.js'); await importPage(pgn, false);
 }

@@ -2,6 +2,7 @@
 // Everybody plays good moves, only the traitor plays bad ones. You watch the game and name it, with three guesses. The same game for
 // everyone on the same day. The games are made by tools/daily/gen.py; a run without end uses the rest of them.
 import { h, kv, toast, now, shuffle, bus } from '../util.js';
+import { dayNo, dateOf, results, keep, streakOf } from '../today.js';
 import { Round } from '../round.js';
 import { Chess } from '../chesslib.js';
 import { Stage, sign } from '../stage.js';
@@ -12,13 +13,9 @@ import { signOf } from '../modesign.js';
 import { markActivity } from '../streak.js';
 import { api } from '../account.js';
 
-const DAY = 864e5, FIRST = '2026-12-26', NAME = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' }, local = (d = new Date()) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
-export const dayNo = (d = new Date()) => Math.round((local(d) - Date.parse(FIRST)) / DAY) + 1, dateOf = n => new Date(Date.parse(FIRST + 'T12:00') + (n - 1) * DAY);
+const NAME = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' };
 let D = null, live = null; export const load = () => (D ||= fetch('/data/daily.json').then(r => (r.ok ? r.json() : Promise.reject(new Error('The games did not load.')))).catch(e => { D = null; throw e; }));
 export function cleanup() { if (live) live(); live = null; }
-export const results = () => kv.get('traitorDays', {});
-// days in a row that you found it, up to today (or yesterday, while today is still open)
-export function streakOf(R, n = dayNo()) { let k = R[n] ? n : n - 1, c = 0; while (R[k] && R[k].ok) { c++; k--; } return c; }
 
 // the whole game: the position after every half-move, and which piece (named by the square it began on) stands where
 function unroll(P) {
@@ -68,7 +65,7 @@ function puzzle(root, P, o) {
   async function finish(ok) {
     let told = false; over = true; const ms = Math.round(now() - (t0 || now())), k = wrong.size + (ok ? 1 : 0); if (ui.at !== end) ui.view(end); dress(); const s = squareOf(traitor); if (s) stage.cinema(sq(s), ok ? 'Traitor found' : 'It got away', { good: ok, sub: ok ? `The ${kindOf(traitor)} worked for ${foe}` : `It was the ${kindOf(traitor)}` });
     if (run) { run.lives = lives; if (ok) run.n++; const B = await kv.get('traitorRun', 0); if (run.n > B) await kv.set('traitorRun', run.n); run.best = Math.max(B, run.n); setTimeout(() => !dead && draw(), 1100); return; }
-    if (!was) { const all = await results(); all[o.n] = { ok, k, ms, w: [...wrong], late: o.n !== o.today || undefined }; await kv.set('traitorDays', all); o.R = all; if (o.n === o.today) { markActivity('daily').catch(() => {}); bus.emit('did', 'daily'); api('/daily', { d: o.n, r: ok ? k : 0 }).then(j => { o.all = j.n; if (!dead && told) draw(); }).catch(() => {}); } }
+    if (!was) { const all = await results(); all[o.n] = { ok, k, ms, w: [...wrong], late: o.n !== o.today || undefined }; await keep(all); o.R = all; if (o.n === o.today) { markActivity('daily').catch(() => {}); bus.emit('did', 'daily'); api('/daily', { d: o.n, r: ok ? k : 0 }).then(j => { o.all = j.n; if (!dead && told) draw(); }).catch(() => {}); } }
     setTimeout(() => { told = true; if (dead) return; if (ok) chord(6); draw(); }, 1100);
   }
 

@@ -1,4 +1,5 @@
 // hypechess — Play: quick pairing lobby and bot games (AGPL-3.0-or-later)
+import { todayLine } from '../today.js';
 import { TCS } from '../shared/config.js';
 import { h, kv, prefs, rnd, toast, now, go, bus } from '../util.js';
 import { Live, col } from '../board.js';
@@ -65,12 +66,14 @@ export async function render(root) {
     people.replaceChildren(...list.slice(0, 5).map(p => h('div', { class: 'ol-row' + (p.playing ? ' busy' : '') }, h('i', { class: 'ol-dot', title: p.playing ? 'Playing' : 'Online' }),
       h('a', { class: 'ol-name', href: '/member/' + encodeURIComponent(p.name) }, p.name, p.flair ? h('img', { class: 'flair', src: flairUrl(p.flair), alt: '' }) : null),
       p.playing ? h('a', { class: 'ol-act', href: watchHref(p.playing), title: 'Watch ' + p.name }, icon('eye'), 'Watch') : h('button', { class: 'ol-act go', title: 'Challenge ' + p.name, onclick: () => challengeDialog(p.name) }, 'Play'))),
-      list.length > 5 ? h('p', { class: 'muted small' }, `and ${list.length - 5} more online`) : '', h('a', { class: 'fr-open', href: '/friend' }, 'Play a friend'));
+      list.length > 5 ? h('p', { class: 'muted small' }, `and ${list.length - 5} more online`) : '');
   };
   drawPeople(); const off = bus.on('lobby', () => { if (!people.isConnected) return off(); drawPeople(); });
 
+  // what else there is today, at the foot of the panel
+  const td = h('em'), day = h('nav', { class: 'tn-m hm-m' }, h('a', { href: '/daily' }, h('span', null, 'Find the traitor'), td), h('a', { href: '/modes' }, h('span', null, 'Chess with secrets'))); todayLine().then(t => { td.textContent = t.text; td.classList.toggle('new', t.open); }).catch(() => {});
   const you = h('section', { class: 'hm-you' }), frame = ui.root; frame.classList.add('home'); ui.side.remove();
-  frame.querySelector('.r-table').replaceWith(h('section', { class: 'panel hm-go' }, h('h1', null, 'Play'), h('div', { class: 'pn' }, tcs), h('div', { class: 'pn pn-f' }, foes, note), h('div', { class: 'pn pn-s' }, sides), h('div', { class: 'pn dock' }, goBtn, hint), h('div', { class: 'pn' }, people))); frame.append(you);
+  frame.querySelector('.r-table').replaceWith(h('section', { class: 'panel hm-go' }, h('h1', null, 'Play'), h('div', { class: 'pn' }, tcs), h('div', { class: 'pn pn-f' }, foes, note), h('div', { class: 'pn pn-s' }, sides), h('div', { class: 'pn dock' }, goBtn, h('a', { class: 'button big button-empty hm-f', href: '/friend' }, 'Play a friend'), hint), people, day)); frame.append(you);
   ready(); bars(); import('../you.js').then(m => m.youCard(you)).catch(e => console.error(e));
   // the keyboard works too: Enter plays, 1 to 5 picks the level
   home = e => { if (!goBtn.isConnected) return leaveHome(); if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (e.target.closest && e.target.closest('input, select, textarea, button, a, .modal-veil'))) return; if (e.key === 'Enter') { e.preventDefault(); goBtn.click(); } else if (foes.children[+e.key - 1]) foes.children[+e.key - 1].click(); };

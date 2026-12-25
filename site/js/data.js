@@ -294,7 +294,7 @@ export function mergeGames(list) {
 }
 
 // Full load for the current user: local cache → precomputed → (optionally) live sync
-export async function loadUser({ sync = false, onProgress = () => {} } = {}) {
+export async function loadUser({ sync = false, onProgress = () => {}, months = 0 } = {}) { // months: only the last ones, for a look at somebody else
   await loadLocal();
   const pre = await loadPrecomputed(S.site, S.user, onProgress);
   if (pre.games && S.site !== 'cc') mergeGames(pre.games);
@@ -302,7 +302,7 @@ export async function loadUser({ sync = false, onProgress = () => {} } = {}) {
   if (S.site !== 'li') {
     const li = S.site === 'lc', last = await kv.get('synced:' + key(), 0);
     if (sync || !S.games.length || Date.now() - last > 3600e3) {
-      try { const recs = await (li ? liSync : ccSync)(S.user, onProgress); mergeGames(recs); await kv.set('synced:' + key(), Date.now()); }
+      try { const recs = await (li ? liSync : ccSync)(S.user, onProgress, { months }); mergeGames(recs); await kv.set('synced:' + key(), Date.now()); }
       catch (e) { syncError = e; if (sync || !S.games.length) { await saveLocal(); bus.emit('data'); throw e; } }
     }
     try { S.profile = await (li ? liProfile : ccProfile)(S.user); } catch (e) { S.profile = null; }

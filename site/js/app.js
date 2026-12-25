@@ -19,6 +19,7 @@ import { applySite } from './look.js';
 import { navIcon } from './icons.js';
 import { startLobby, challengeButton } from './lobbysock.js';
 import { startVisits } from './visits.js';
+import { todayLine } from './today.js';
 
 const USED = new Set(); // only pages that were opened need cleaning up (this used to download every page on the first visit)
 const load = file => { USED.add(file); return import(`./views/${file}.js`); };
@@ -93,6 +94,8 @@ function header() {
     const msg = ME.banned || (ME.site && ME.site.announce) || (ME.site && ME.site.maintenance === 'on' ? 'Games are paused for maintenance. Analysis and training still work.' : '');
     if (msg) document.getElementById('top').after(h('div', { id: 'announce', class: ME.banned ? 'alert' : 'announce', role: 'status' }, msg));
   });
+  // a dot on Daily until you have done today's
+  const dot = () => todayLine().then(t => { const a = document.querySelector('#nav [data-k=daily]'); if (a) a.classList.toggle('fresh', t.open); }).catch(() => {}); setTimeout(dot, 400); bus.on('today', dot); document.addEventListener('visibilitychange', () => { if (!document.hidden) dot(); });
   return h('header', { id: 'top' },
     h('div', { class: 'site-title' }, h('a', { href: '/', 'aria-label': 'Hypechess home' }, h('img', { src: '/img/logo.svg?v=4', alt: '' }), h('b', null, 'Hypechess'))),
     h('nav', { id: 'nav', 'aria-label': 'Main' }, ...NAV.map(([k, t, sec]) => h('a', { href: '/' + k, dataset: { k: sec } }, navIcon(k), h('span', null, t))), adminTab),
@@ -106,7 +109,7 @@ async function openPlayer(main, name) {
   if (name.toLowerCase() !== S.user.toLowerCase() || S.site !== site || !S.games.length) {
     setUser(site, name); bus.emit('user');
     main.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Loading ' + name + '…'), h('p', { class: 'muted small', id: 'bootmsg' })));
-    try { await loadUser({ sync: true, onProgress: t => { const m = $('#bootmsg'); if (m) m.textContent = t; } }); }
+    try { await loadUser({ sync: true, months: id.toLowerCase() === myId().toLowerCase() ? 0 : 3, onProgress: t => { const m = $('#bootmsg'); if (m) m.textContent = t; } }); }
     catch (e) { if (my !== seq) return; pageEnd(my); main.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Could not load ' + name), h('p', null, e.message), h('a', { class: 'button', href: '/analysis' }, 'Try another name'))); return; }
   }
   playerKey = S.site + ':' + S.user.toLowerCase(); if (my === seq) go('/analysis', true); // unless they went somewhere else meanwhile
@@ -174,6 +177,7 @@ export async function route() {
   document.documentElement.dataset.at = UNDER[navKey] || navKey; document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.k === (UNDER[navKey] || navKey)));
   const main = $('#main');
   try {
+    if (needsPlayer && !S.user && myId()) setUser(isLi(myId()) ? 'lc' : 'cc', nameOf(myId())); // the name you gave on another page or another device
     if (needsPlayer && !S.user) { const m = await import('./views/start.js'); if (my !== seq) return; await swap(async () => { await cleanup(); const r = h('div'); main.replaceChildren(r); await m.render(r); }); pageEnd(my); return; }
     if (needsPlayer) { const t = setTimeout(() => { if (my === seq) main.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Getting ' + S.user + '’s games…'))); }, 250); await player(); clearTimeout(t); if (my !== seq) return; }
     const fn = await loader(); if (my !== seq) return; // a newer navigation started while this one loaded
