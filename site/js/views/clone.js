@@ -114,7 +114,7 @@ export async function render(root, preset) {
   if (game) game.kill(); if (detach) { detach(); detach = null; }
   const vid = ++liveView, ui = Round(root, { onLive: () => game && game.resync() }), cg = ui.cg, clock = ui.clock, side = h('section', { class: 'panel cl' });
   ui.metaEl.hidden = true; ui.side.insertBefore(side, ui.post); ui.root.classList.add('clone-round');
-  const meP = () => ({ name: myName() });
+  const meP = () => ({ name: myName(), pic: myId() ? photo(myId(), 'bar', myName()) : null }), faceOf = () => (fam ? tile(fam, 'bar') : P && P.name ? photo(P.name, 'bar') : null); // a master is shown as a piece: a photo next to a computer player would say they are part of this
   ui.players({ name: 'Clone', bot: true }, meP()); cg.set({ viewOnly: false, fen: START, movable: { color: undefined } });
   Hype.load().catch(() => {}); // get the engine ready while they type
 
@@ -236,7 +236,7 @@ export async function render(root, preset) {
       show(p);
     } catch (e) { if (now(my) && !e.cancelled) fail(e); }
   }
-  const newName = () => { if (!ui.root.classList.contains('on')) { if (fam) showing || cg.set({ orientation: colour === 'b' ? 'black' : 'white' }); ui.players({ name: `${fam ? first(fam.name) : called(P)} (clone)`, bot: true }, meP()); showClock(); } };
+  const newName = () => { if (!ui.root.classList.contains('on')) { if (fam) showing || cg.set({ orientation: colour === 'b' ? 'black' : 'white' }); ui.players({ name: `${fam ? first(fam.name) : called(P)} (clone)`, bot: true, pic: faceOf() }, meP()); showClock(); } };
   function show(p, quiet = false) {
     P = p; setBar(1, quiet); go.disabled = false; line.textContent = opens(P); newName(); remember(); drawOdds(); if (running() && bot && bot.learn) bot.learn(p); // a game that started early: from now on it plays with everything it learned
     if (fam) return; const c = P.check, n = (v, t, suf = '') => { const b = h('b', { class: 'n' }, v + suf); if (!quiet) roll(b, v, { from: 0, ms: 700, text: x => Math.round(x) + suf }); return h('span', null, b, t); };
@@ -261,7 +261,7 @@ export async function render(root, preset) {
     const siteR = ME.user && ME.user.ratings && pool && ME.user.ratings[pool] && ME.user.ratings[pool].games > 4 ? ME.user.ratings[pool].r : null, myR = (await myRating(speedOfTc(tc))) ?? siteR ?? (fam ? 1500 : P.rating), O1 = useOdds() ? odds : null, master = fam, foe = strong();
     const B = bot = new ClonePlayer6(P, { base: T0, borrowed: P.cls !== speedOfTc(tc), pace: O1 ? Math.max(.62, Math.min(1, .55 + .45 * O1.t / T0)) : 1 }); let ended = false;
     const cloneP = { name: `${called(P)} (clone)`, bot: true };
-    ui.orient(me); ui.players(fam ? { ...cloneP, name: `${first(fam.name)} (clone)` } : cloneP, meP()); ui.reset(START, []); ui.result('', ''); ui.after(); ui.post.replaceChildren(); ui.root.classList.add('on'); ui.root.classList.remove('over'); trk.replaceChildren();
+    ui.orient(me); ui.players({ ...cloneP, ...(fam ? { name: `${first(fam.name)} (clone)` } : {}), pic: faceOf() }, meP()); ui.reset(START, []); ui.result('', ''); ui.after(); ui.post.replaceChildren(); ui.root.classList.add('on'); ui.root.classList.remove('over'); trk.replaceChildren();
     ui.metaEl.hidden = false; ui.meta({ tc: clockName(tc), kind: SPEED_NAME[speedOfTc(tc)], mode: 'Casual', white: me === 'w' ? meP() : cloneP, black: me === 'w' ? cloneP : meP() });
     side.classList.add('playing'); window.scrollTo({ top: 0 });
     const resign = () => game.log.filter(l => l.by === 'me').length < 1 ? confirmBtn('x', 'Abort game', () => game.finish('abort', 'Game aborted.')) : confirmBtn('flag', 'Resign', () => game.finish('loss', 'You resigned.', 'resign'));

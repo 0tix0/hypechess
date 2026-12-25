@@ -29,7 +29,8 @@ export const speedIcon = kind => icon(/hyper|bullet/i.test(kind) ? 'bolt' : 'rab
 function userLine() {
   const dot = h('i', { class: 'r-dot' }), name = h('a', { class: 'r-name' }), extra = h('span', { class: 'r-rating' }), flair = h('span', { class: 'r-flair' }), mat = h('span', { class: 'r-mat' });
   const el = h('div', { class: 'r-user' }, dot, name, flair, extra, mat);
-  el.set = ({ name: n, href = null, rating = '', flair: f = null, online = null, bot = false }) => {
+  el.set = ({ name: n, href = null, rating = '', flair: f = null, online = null, bot = false, pic = null }) => {
+    const had = el.querySelector(':scope > .face'); if (had) had.remove(); if (pic) el.prepend(pic); el.classList.toggle('has-pic', !!pic);
     name.textContent = n || '?'; if (href) name.href = href; else name.removeAttribute('href');
     extra.textContent = rating ? String(rating) : ''; flair.replaceChildren(f ? h('img', { src: f, alt: '' }) : '');
     dot.className = 'r-dot' + (bot ? ' bot' : online === true ? ' on' : online === false ? ' off' : ' none');

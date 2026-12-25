@@ -13,7 +13,8 @@ import { ring, roll, calm, land } from '../feel.js';
 import { ONE, FAST, readAll, speedFor } from '../habits.js';
 import { loadTrain, saveTrain, learn, queue, bestOf, midnight } from '../positions.js';
 import { loadGames } from '../blunders.js';
-import { myId, setMyId, myName, whoBox } from '../who.js';
+import { myId, setMyId, myName, whoBox, photo } from '../who.js';
+import { isLi } from '../data.js';
 import { reviewLink } from '../data.js';
 import { markActivity } from '../streak.js';
 import { men } from './lobby.js';
@@ -34,7 +35,7 @@ export async function render(root) {
   // ---------- one position: their last move is played on the board, then your time runs ----------
   function lay(x, free = false) {
     q = x; before = null; live = false; fix = free; const p = new Chess(x.pf), g = x; cg.set({ fen: x.pf, orientation: col(x.side), turnColor: col(p.turn()), lastMove: undefined, check: false, viewOnly: false, movable: none, animation: { enabled: false }, drawable: { autoShapes: [] } });
-    ui.players({ name: x.opp || (x.r ? 'Real game' : 'Opponent'), rating: x.opp ? [x.or, when(x.end)].filter(Boolean).join(', ') : x.r ? `rated ${x.r}` : '' }, { name: myName() }); ch = new Chess(x.fen); const lim = timeFor(n, sp); time(free ? null : lim);
+    ui.players({ name: x.opp || (x.r ? 'Real game' : 'Opponent'), rating: x.opp ? [x.or, when(x.end)].filter(Boolean).join(', ') : x.r ? `rated ${x.r}` : '', pic: x.opp ? photo((isLi(id) ? 'li:' : '') + x.opp, 'bar') : null }, { name: myName(), pic: id ? photo(id, 'bar', myName()) : null }); ch = new Chess(x.fen); const lim = timeFor(n, sp); time(free ? null : lim);
     later(() => { if (q !== g) return; const m = p.move({ from: x.u.slice(0, 2), to: x.u.slice(2, 4), promotion: x.u[4] || 'q' }); cg.set({ fen: x.fen, turnColor: col(x.side), lastMove: [m.from, m.to], check: ch.inCheck() ? col(x.side) : false, animation: { enabled: true, duration: 120 }, movable: { free: false, color: col(x.side), dests: dests(ch) } }); if (on) moveSound(m); t0 = performance.now(); live = true; if (on && !free) burn(lim); Eng.go(x.fen, { nodes: 14000 }).then(r => { if (q === g) before = r.top; }).catch(() => {}); }, on && !calm() ? 140 : 60);
   }
   function burn(lim) { cancelAnimationFrame(cx.raf); const f = () => { if (cx.dead || !live || fix) return; const s = lim - (performance.now() - t0) / 1000; if (s <= 0) { time(0, 0); return wrong(null, { why: 'slow' }); } time(s, s / lim, true); cx.raf = requestAnimationFrame(f); }; f(); }
