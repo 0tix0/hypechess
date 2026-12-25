@@ -92,8 +92,11 @@ const short = n => n.split(' ').at(-1), lineText = L => L.map((m, i) => (i % 2 ?
 // all your games against a clone: { id: { w, l, d } }
 async function tally(id, res) { const S0 = await kv.get('clonescore', {}), k = id.toLowerCase(), s = S0[k] ||= { w: 0, l: 0, d: 0 }; if (res) { s[res === 'win' ? 'w' : res === 'loss' ? 'l' : 'd']++; await kv.set('clonescore', S0); } return s; }
 
-// a master is shown as the piece they move the most, on a square of your board
-const tile = (f, cls = '') => h('span', { class: 'face pt ' + cls }, men('w' + f.man));
+// a master is shown the way you are: their last 64 games as a board, light for a win, dark for a loss, with the piece they move most
+function tile(f, cls = '') {
+  const L = f.last || '', at = i => [i % 8, i >> 3], d = { w: '', d: '' }; [...L.padStart(64, 'w')].forEach((r, i) => { const [x, y] = at(i); if (r === 'w') d.w += `M${x} ${y}h1v1h-1z`; else if (r === 'd') d.d += `M${x} ${y}h1l-1 1z`; });
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 8 8'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = `<path d="${d.w}${d.d}"/>`; return h('span', { class: 'face pt ' + cls }, s, men('w' + f.man));
+}
 // the tricks a clone tried in this game, and which ones worked
 function trickList(T, who, ui, cg) {
   const L = T.filter(t => t.reply || t.pet), hit = L.filter(t => t.fell).length; if (!L.length) return '';
@@ -153,7 +156,8 @@ export async function render(root, preset) {
     more.replaceChildren(); line.textContent = ''; oddsEl.replaceChildren();
     if (!fam) { side.className = 'panel cl has'; side.replaceChildren(headEl, trk, h('div', { class: 'cl-m' }, grid, say), line, tcs, oddsEl, from1, sides, go, more); return drawHead(); }
     const f = fam, num = (v, t) => h('span', null, h('b', { class: 'n' }, v), t), wk = c => f.weak[c].top.filter(x => x[1] >= 8).slice(0, 3).map(([m, pc]) => h('span', null, h('b', null, (c === 'w' ? '1.' : '…') + m), ` ${pc}%`)); side.className = 'panel cl has mst';
-    side.replaceChildren(headEl, trk, h('div', { class: 'mh-f' }, num(f.mid.toFixed(1) + 's', 'a move'), num(f.premove + '%', 'premoves'), num(f.won + '%', 'wins')), h('dl', { class: 'mh-o' }, h('dt', null, 'White vs you'), h('dd', null, ...wk('w')), h('dt', null, 'Black vs you'), h('dd', null, ...wk('b'))),
+    last = f.last || ''; resetBar(); say.replaceChildren(h('div', { class: 'cl-n' }, num(f.r, 'rating'), num(f.won + '%', 'wins'), num(f.premove + '%', 'premoves'), num(f.mid.toFixed(1) + 's', 'a move')));
+    side.replaceChildren(headEl, trk, h('div', { class: 'cl-m' }, grid, say), h('dl', { class: 'mh-o' }, h('dt', null, 'White vs you'), h('dd', null, ...wk('w')), h('dt', null, 'Black vs you'), h('dd', null, ...wk('b'))),
       f.trick ? h('button', { class: 'mh-k', type: 'button', onclick: () => showTrick(f) }, h('b', null, 'Favourite trick'), h('span', null, lineText(f.trick.line)), h('small', null, `${f.trick.n} times this year, scored ${f.trick.score}%. Tap to watch it.`)) : '', tcs, oddsEl, sides, go, h('p', { class: 'cl-from' }, `A computer player made from public games. ${first(f.name)} is not involved.`)); drawHead();
   }
   // their favourite trick, played out on the board
@@ -218,7 +222,7 @@ export async function render(root, preset) {
     const most = top(counts[s].tcs).map(x => x[0]).find(t => speedOfTc(t) === s && +t.split('+')[0] <= 1800); if (!(keep && speedOfTc(keep) === s)) tc = most || (s === 'bullet' ? '60' : s === 'blitz' ? '180' : '600'); setTimes(); showClock();
     if (detach) { detach(); detach = null; }
     try {
-      if (!force) { const p = await loadPersona(name, src); if (!now(my)) return; if (p) { if (job && job.name.toLowerCase() === name.toLowerCase() && job.cls !== src) stopJob(); return show(p, true); } }
+      if (!force) { const p = await loadPersona(name, src); if (!now(my)) return; if (p) { if (job && job.name.toLowerCase() === name.toLowerCase() && job.cls !== src) stopJob(); return show(p, !fam); } }
       games = games || await gamesOf(name).p; if (!now(my)) return;
       // not many games at this speed this year: read the years before as well
       if (!isLi(name) && counts[src].n < 1000) { tell('Older games', 'there are few from this year'); try { games = await syncPlayer(name, (t, f, n) => { if (now(my)) tell(fint(n), 'games so far'); }, { months: 48 }); } catch (e) { /* this year's are enough */ } if (!now(my)) return; }
