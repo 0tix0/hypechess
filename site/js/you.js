@@ -4,7 +4,7 @@ import { recentGames, isLi, nameOf, reviewLink } from './data.js';
 import { myId, setMyId, whoBox, lookup, face, photo } from './who.js';
 import { Sixty } from './sixty.js';
 import { Rank, roll, land } from './feel.js';
-import { loadDay, SQUARES } from './day.js';
+import { loadDay } from './day.js';
 import { getStreak } from './streak.js';
 import { climb, climbOf, stale } from './climb.js';
 
@@ -43,8 +43,8 @@ export async function youCard(el, { fresh = false } = {}) {
   }
 }
 async function drawDay(el) {
-  const [d, st] = await Promise.all([loadDay(), getStreak()]); if (!el.isConnected) return; const r = Rank(SQUARES, { done: d.done });
-  el.replaceChildren(h('h2', null, 'Hyperbullet training', st.current > 1 ? h('small', null, `${st.current} days in a row`) : ''), r, h('div', { class: 'yc-b' }, h('a', { class: 'button button-empty', href: '/train/today' }, d.done >= SQUARES ? 'Go again' : d.done ? 'Carry on' : 'Start training'), h('a', { class: 'button button-empty', href: '/train/warmup', title: 'Two minutes before your first game' }, 'Warm up')));
+  const [d, st] = await Promise.all([loadDay(), getStreak()]); if (!el.isConnected) return; const N = d.parts.length, r = Rank(N, { done: d.done });
+  el.replaceChildren(h('h2', null, 'Today’s training', st.current > 1 ? h('small', null, `${st.current} days in a row`) : ''), r, h('div', { class: 'yc-b' }, h('a', { class: 'button button-empty', href: '/train/today' }, d.done >= N ? 'Go again' : d.done ? 'Carry on' : 'Start training'), h('a', { class: 'button button-empty', href: '/train/warmup', title: 'Two minutes before your first game' }, 'Warm up')));
 }
 function nameless(el, change = false) {
   const day = h('div', { class: 'yc-d' }), box = whoBox({ big: true, focus: change, pick: id => { setMyId(id); youCard(el, { fresh: true }); } });

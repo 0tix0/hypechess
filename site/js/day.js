@@ -1,18 +1,26 @@
-// Hypechess — today's training: eight squares, a few minutes. Races, with your own mistakes in between; and the short warm-up before you play (AGPL-3.0-or-later)
+// Hypechess — one habit a week, and three parts a day against it (AGPL-3.0-or-later)
+// The habit that costs you most in your real games is the week's. Every day: a field of your own positions, something for your clock, and one game to win back.
 import { kv } from './util.js';
 import { today } from './streak.js';
-import { loadRace, raceBase, orderOf } from './race.js';
-import { myId, loadBox } from './blunders.js';
-export const SQUARES = 8;
+import { HABITS } from './habits.js';
+
 // two minutes before the first game: hands, your own openings, eyes. The first game after an hour away scores 3 points in 100 below a player's usual, the second 1.5, and
 // from the sixth on it is gone (164,000 rated 30-second games of 152 players)
-export const WARM = ['s:ans', 's:open', 'mates'];
-const V = 2, dayNo = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
-export async function loadDay() {
-  const s = await kv.get('day', null); if (s && s.v === V && s.d === today() && s.steps) return s;
-  const [R, B] = await Promise.all([loadRace(), loadBox(myId())]), t = Date.now(), order = orderOf(R, raceBase()), L = order.filter(k => k !== 'hang'), other = L[2 + dayNo() % 3], [a, b] = L;
-  // what costs you most comes first and last; a third part takes turns. Do hung pieces cost you most? Then more of your own mistakes
-  const plan = order[0] === 'hang' ? ['fix', 's:' + a, 'fix', 'fix', 's:' + b, 'fix', 'fix', 's:' + other] : ['s:' + a, 'fix', 'fix', 's:' + b, 'fix', 's:' + other, 'fix', 's:' + a];
-  let own = B.cards.filter(c => !c.due || c.due <= t).length, k = dayNo() % 2; return { v: V, d: today(), steps: plan.map(x => (x === 'fix' && own-- <= 0 ? ['mates', 'traps'][k++ % 2] : x)), done: 0 }; // no mistakes of yours waiting: positions other bullet players got wrong take those squares
+export const WARM = ['s:ans', 's:open', 'mines:into'];
+export const PART = { 'mines:into': ['Minefield', 'mine'], 'mines:hang': ['Minefield', 'mine'], 'mines:mated': ['Minefield', 'mine'], 'mines:free': ['Free pieces', 'mine'], 'mines:long': ['No thinking', 'fast'], 's:open': ['Opening', 'fast'], 's:won': ['Winning', 'fast'], 's:ans': ['Reactions', 'fast'], back: ['Win it back', 'back'], mates: ['Missed mates', 'mate'] };
+export const pathOf = p => (p === 'back' ? '/train/back' : p === 'mates' ? '/train/missed-mates' : p === 's:open' ? '/train/opening' : p === 's:won' ? '/train/winning' : p === 's:ans' ? '/train/answers' : p === 'mines:into' ? '/train/minefield' : '/train/minefield/' + p.slice(6));
+const V = 3, WEEK = 7 * 864e5, trains = k => (HABITS[k].drill ? 'mines:' + k : k === 'quit' ? 'back' : 's:' + k);
+
+// what the week is about: kept for seven days, then the dearest habit of that moment
+export async function focusOf(P, base) {
+  const f = await kv.get('focus', null), L = P ? P.list.filter(x => x.pts >= 5 && x.pts > x.sure * .8) : []; if (f && f.base === base && (Date.now() - f.at < WEEK || (L[0] && L[0].k === f.k)) && HABITS[f.k]) { if (Date.now() - f.at >= WEEK) { f.at += WEEK * Math.floor((Date.now() - f.at) / WEEK); f.done = []; await kv.set('focus', f); } return f; }
+  if (!P) return null; const x = L[0] || P.list[0], n = { k: x.k, base, at: Date.now(), start: Date.now(), was: +x.n.toFixed(3), wasC: +x.cost.toFixed(2), done: [] }; await kv.set('focus', n); return n;
 }
-export const saveDay = s => kv.set('day', s);
+export async function setFocus(P, base, k) { const x = P.list.find(q => q.k === k); await kv.set('focus', { k, base, at: Date.now(), start: Date.now(), was: +x.n.toFixed(3), wasC: +x.cost.toFixed(2), done: [] }); await kv.del('day'); }
+// today's three parts
+export function partsFor(P, f, back) {
+  const k = f ? f.k : 'into', one = trains(k), rest = P ? P.list.filter(x => x.k !== k && x.pts >= 3).map(x => x.k) : [], clock = rest.find(q => ['open', 'long', 'won'].includes(q)), eye = rest.find(q => HABITS[q].drill && q !== 'long'), two = clock ? trains(clock) : eye ? trains(eye) : 's:open', three = back && one !== 'back' ? 'back' : eye && trains(eye) !== two ? trains(eye) : 'mates';
+  return [...new Set([one, two, three, 's:open', 'mines:into'])].slice(0, 3);
+}
+export async function loadDay(P = null, f = null, back = false) { const s = await kv.get('day', null); if (s && s.v === V && s.d === today() && s.parts) return s; return { v: V, d: today(), parts: partsFor(P, f, back), done: 0 }; }
+export async function saveDay(s) { await kv.set('day', s); if (s.done >= s.parts.length) { const f = await kv.get('focus', null); if (f && !f.done.includes(s.d)) { f.done = [...f.done, s.d].slice(-7); await kv.set('focus', f); } } }

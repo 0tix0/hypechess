@@ -1,124 +1,113 @@
-// Hypechess — the hyperbullet trainer: where your seconds go, what costs you most, and the training for it (AGPL-3.0-or-later)
-import { h, go, prefs, kv, bus } from '../util.js';
+// Hypechess — the trainer: the one habit that costs you most, your own positions to train it, and whether it works in your real games (AGPL-3.0-or-later)
+import { h, s, go, prefs, kv, bus, fint } from '../util.js';
 import { makeBoard, col } from '../board.js';
+import { Chess } from '../chesslib.js';
 import { ME, known } from '../account.js';
 import { nameOf, isLi } from '../data.js';
-import { myId, setMyId, loadBox, loadGames, pickCard, findBlunders, groupOf, WHY } from '../blunders.js';
-import { STAGES, KEYS, stageOf, stageNorm, fits, budget, loadPace } from '../pace.js';
-import { LINES, loadRace, raceBase, keyOf, levelOf, orderOf, myClock } from '../race.js';
-import { loadDay, saveDay, SQUARES, WARM } from '../day.js';
+import { myId, setMyId, loadGames } from '../blunders.js';
+import { stageOf, STAGES } from '../pace.js';
+import { raceBase, myClock } from '../race.js';
+import { HABITS, readAll, price, road, goalOf, threwAway, moments } from '../habits.js';
+import { loadDay, saveDay, focusOf, setFocus, PART, WARM } from '../day.js';
+import { loadField } from './mines.js';
+import { loadBack, order, when } from './back.js';
 import { getStreak, markActivity } from '../streak.js';
-import { whoBox } from '../who.js';
-import { Rank, land, swap } from '../feel.js';
+import { whoBox, photo } from '../who.js';
+import { Rank, swap, calm } from '../feel.js';
 import { play } from '../sound.js';
-import { navIcon } from '../icons.js';
 
-let cur = null;
-export function cleanup() { if (cur) { cur.dead = true; cur.stop && cur.stop(); } cur = null; }
-const mini = (fen, side, last) => { const el = h('div', { class: 'cg-board-el' }); requestAnimationFrame(() => el.isConnected && makeBoard(el, { fen, orientation: col(side), lastMove: last, viewOnly: true, coordinates: false, animation: { enabled: false } })); return h('div', { class: 'tb' }, el); };
-const an = r => (/^(8|11|18)/.test(String(r)) && String(r).length !== 3 ? 'an ' : 'a ') + r, f1 = v => v.toFixed(1), top = r => (r >= 2800 ? '2800+' : r <= 600 ? 'under 600' : String(r));
+let cur = null; export function cleanup() { if (cur) { cur.dead = true; clearTimeout(cur.t); cur.stop && cur.stop(); } cur = null; }
+const RUNS = { 'missed-mates': 'mates', 'free-or-trap': 'traps' }, r1 = v => (v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2)), PC = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+const SIGN = { mine: '<path d="M12 5.500a6.800 6.800 0 1 0 0 13.600 6.800 6.800 0 0 0 0-13.600z"/><path d="M11 2h2v4h-2zM11 18.500h2v4h-2zM2 11.300h4v2H2zM18 11.300h4v2h-4zM4.600 6l1.400-1.400 2.800 2.800-1.400 1.400zM15.200 16.600l1.400-1.400 2.800 2.800-1.400 1.400zM4.600 18.600l2.800-2.800 1.400 1.400L6 20zM15.200 8l2.800-2.800 1.400 1.400-2.800 2.800z"/>', fast: '<path d="M13.4 1.8 4.8 13.6h5.3L8.8 22.2l9.9-12.9h-5.6z"/>', back: '<path d="M12 4a8 8 0 1 1-7.700 10.200l2.500-.7A5.400 5.400 0 1 0 8 8.300L10.800 11H3V3.200l3.100 3.200A8 8 0 0 1 12 4z"/>', mate: '<path d="M9 3h2.600l-.8 5h3.400l.8-5h2.600l-.8 5H20v2.500h-3.600l-.5 3H19V16h-3.500l-.8 5H12l.8-5H9.500l-.8 5H6l.8-5H4v-2.500h3.200l.5-3H5V8h3.100zm1.400 7.500-.5 3h3.300l.5-3z"/>' };
+const icon = k => { const e = h('span', { class: 'ni' }); e.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${SIGN[k]}</svg>`; return e; };
 
-// what waits on a square, in chess signs: ?? one of your blunders, # a mate, ?! a trap, a bolt for speed
-const SIGN = { fix: ['??', 'One of your blunders'], mates: ['#', 'Missed mates'], traps: ['?!', 'Free or trap'] };
-const sign = s => { const x = SIGN[s], e = x ? h('b', { class: 'sg' }, x[0]) : navIcon(s === 'puzzle' ? 'puzzles' : 'bullet'); e.title = x ? x[1] : s === 'puzzle' ? 'A puzzle' : STAGES[s.slice(2)].name; return e; };
-
-// runs on positions that other bullet players got wrong
-const RUNS = { 'missed-mates': 'mates', 'free-or-trap': 'traps' };
-export async function render(root, which) {
-  cleanup(); const cx = cur = { dead: false, stop: null }; if (which === 'today') return today(root, cx); if (which === 'warmup') return today(root, cx, WARM); const run = RUNS[which]; if (which) { if (!run && !stageOf(which)) return go('/train', true); const m = await import(run ? './rush.js' : './race.js'); if (cx.dead) return; cx.stop = m.cleanup; return m.render(root, run || which); }
-  await known(); const id = myId(), base = raceBase(), [day, st, R, B] = await Promise.all([loadDay(), getStreak(), loadRace(), loadBox(id)]); if (cx.dead) return;
-
-  // ---------- who it is for ----------
-  const pick = h('div', { class: 'seg' }, ...[[30, '30 seconds'], [60, '1 minute']].map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === base), onclick: () => { if (v === base) return; prefs.set('raceBase', v); render(root); } }, t)));
-  const intro = h('header', { class: 'tr-top' }, h('div', null, h('h1', null, 'Hyperbullet trainer'), h('p', null, 'Built for 15, 30 and 60-second chess. You race the real speed of rated players.')), pick);
-
-  // ---------- today ----------
-  const over = day.done >= SQUARES, rank = Rank(SQUARES, { done: day.done, cls: 'xl', icons: day.steps.map(sign) });
-  const head = h('section', { class: 'tr-day' }, h('div', { class: 'tr-dh' }, h('h2', null, over ? 'Done for today' : 'Today’s training'), st.current > 1 ? h('span', { class: 'tr-st' }, h('b', { class: 'n' }, st.current), 'days in a row') : ''), rank,
-    h('a', { class: 'button big' + (over ? ' button-empty' : ''), href: '/train/today' }, over ? 'Go again' : day.done ? 'Carry on' : 'Start'));
-  // ---------- before the first game ----------
-  const warm = h('section', { class: 'tr-warm' }, h('div', null, h('b', null, 'Warm up before you play'), h('span', null, 'The first games after a break go worse. Measured on 164,000 games.')), h('a', { class: 'button button-empty', href: '/train/warmup' }, 'Warm up, 2 min'));
-
-  // ---------- your clock: what each part costs you, against the real speed of a better player ----------
-  const clock = h('section', { class: 'ck' }), PARTS = ['open', 'ans', 'mid', 'won'];
-  const strip = (who, b, hot) => { const used = PARTS.reduce((a, k) => a + b[k], 0), left = Math.max(0, base - used); return h('div', { class: 'ck-r' }, h('b', { class: 'ck-w' }, who), h('div', { class: 'ck-b' }, ...PARTS.map(k => h('i', { class: k === hot ? 'hot' : '', style: `flex-grow:${b[k].toFixed(2)}`, title: `${STAGES[k].name}, ${f1(b[k])} seconds` }, h('span', { dataset: { s: { open: 'Open', ans: 'React', mid: 'Middle', won: 'Win' }[k] } }, STAGES[k].short || STAGES[k].name), h('b', { class: 'n' }, f1(b[k])))), left > .05 ? h('i', { class: 'left', style: `flex-grow:${left.toFixed(2)}` }, h('span', { dataset: { s: 'Left' } }, 'Left'), h('b', { class: 'n' }, f1(left))) : '')); };
-  const level = k => { const s = R.st[keyOf(k, base)]; return s && s.n ? h('small', null, 'Training level ', h('b', null, levelOf(R, k, base))) : ''; };
-  const row = (k, text, mid, cost, hot) => h('a', { class: 'ck-l' + (hot ? ' hot' : ''), href: k === 'hang' ? '/blunders' : '/train/' + STAGES[k].path }, h('div', { class: 'ck-n' }, h('b', null, k === 'hang' ? 'Blunders' : STAGES[k].name), h('p', null, text), k === 'hang' ? '' : level(k)), mid, cost, h('span', { class: 'button' + (hot ? '' : ' button-empty') }, k === 'hang' ? 'Fix them' : 'Train'));
-  const plain = () => h('div', { class: 'ck-ls plain' }, ...KEYS.map(k => row(k, LINES[k], '', '', false)));
-  async function blank(note) { // nobody's games yet: what the difference between ratings looks like, and the training
-    const P = await loadPace(); if (cx.dead) return; const at = r => budget(P, base, k => stageNorm(P, base, k, r));
-    clock.replaceChildren(h('div', { class: 'ck-h' }, h('h2', null, `Where ${base} seconds go`), h('p', null, note || 'Thirty moves, by players of three ratings. Better players save it everywhere.')), h('div', { class: 'ck-s' }, ...[1200, 1800, 2400].map(r => strip(String(r), at(r)))),
-      id ? '' : h('div', { class: 'ck-ask' }, h('h3', null, 'Where do yours go?'), whoBox({ big: true, pick: x => { setMyId(x); render(root); } })), plain());
-  }
-  function draw(C) {
-    const { P, M, now, goal, leaks: K, was } = C, hot = K[0].sec > .05 ? K[0].k : null, lo = Math.floor((Math.min(now, ...K.map(x => x.r)) - 100) / 200) * 200, hi = Math.ceil((Math.max(goal, ...K.map(x => Math.min(2800, x.r))) + 100) / 200) * 200, a = Math.max(400, Math.min(lo, now - 500)), z = Math.min(3000, Math.max(hi, now + 500)), X = r => `${(100 * (Math.max(a, Math.min(z, r)) - a) / (z - a)).toFixed(1)}%`;
-    const v = k => M.stages[k]?.v ?? stageNorm(P, base, k, M.r), G = an(goal), per = { open: x => `${f1(x.v)}s for eight moves. ${G[0].toUpperCase() + G.slice(1)}: ${f1(x.g)}s.`, ans: x => `${x.v.toFixed(2)}s to reply to a threat. ${G[0].toUpperCase() + G.slice(1)}: ${x.g.toFixed(2)}s.`, mid: x => `${x.v.toFixed(2)}s a move. ${G[0].toUpperCase() + G.slice(1)}: ${x.g.toFixed(2)}s.`,
-      won: x => `${x.v.toFixed(2)}s a move, a rook or more up. ${G[0].toUpperCase() + G.slice(1)}: ${x.g.toFixed(2)}s.`, low: x => `${x.v.toFixed(2)}s a move with ${base / 6}s left. ${G[0].toUpperCase() + G.slice(1)}: ${x.g.toFixed(2)}s.`, hang: x => `${f1(x.v)} in 30 moves. ${G[0].toUpperCase() + G.slice(1)}: ${f1(x.g)}.` };
-    const SAY = { hang: 'Blunders cost you more than your speed.', open: 'You use too much time in the opening.', ans: 'You react too slowly when they take, check or attack.', mid: 'You use too much time in the middlegame.', won: 'You play too slowly in winning positions.', low: 'You are too slow in time scrambles.' };
-    const ticks = []; for (let r = Math.ceil(a / 400) * 400; r <= z; r += 400) if (Math.abs(r - now) > (z - a) / 11) ticks.push(h('span', { style: `left:${X(r)}` }, r));
-    clock.replaceChildren(h('div', { class: 'ck-h' }, h('h2', null, hot ? SAY[hot] : `You are already as quick as ${G}.`), h('p', null, `${nameOf(id)}, last ${M.n} games of ${base === 30 ? '30 seconds' : '1 minute'}`)),
-      h('div', { class: 'ck-s' }, strip('You', budget(P, base, v), hot), strip(String(goal), budget(P, base, k => stageNorm(P, base, k, goal)))),
-      h('div', { class: 'ck-ls' }, h('div', { class: 'ck-ax' }, h('span'), h('div', null, ...ticks, h('b', { style: `left:${X(now)}` }, `You, ${now}`)), h('span', null, 'Time lost per game'), h('span')),
-        ...K.map((x, i) => { const b = now, l = Math.min(x.r, b), r = Math.max(x.r, b), w = was && was.stages[x.k]; return row(x.k, per[x.k](x), h('div', { class: 'ck-x ' + (x.r < b ? 'bad' : 'good') }, h('i', { class: 'me', style: `left:${X(b)}` }), h('i', { class: 'bar', style: `left:${X(l)};width:calc(${X(r)} - ${X(l)})` }), w ? h('i', { class: 'was', style: `left:${X(w.r)}`, title: `${top(w.r)} in the 300 games before` }) : '', h('i', { class: 'dot', style: `left:${X(x.r)}` }), h('b', { class: 'n' + (x.r < b ? ' l' : ''), style: `left:${X(x.r)}` }, top(x.r))),
-          h('span', { class: 'ck-c' }, x.k === 'won' && M.thrownTime > 2 ? [h('b', { class: 'n' }, M.thrownTime), h('small', null, 'wins lost on time')] : x.sec > .05 ? h('b', { class: 'n' }, f1(x.sec) + 's') : h('em', null, 'Nothing')), i === 0 && hot === x.k); })),
-      was ? h('p', { class: 'ck-k' }, h('i', { class: 'was' }), 'the 300 games before') : '');
-  }
-  if (id) clock.replaceChildren(h('div', { class: 'ck-h' }, h('h2', null, 'Reading your clock…'), h('p', null, nameOf(id))), plain()); else blank().catch(() => clock.remove());
-
-  // ---------- your own mistakes: the next one, on a board ----------
-  const fix = h('section', { class: 'tr-fix' });
-  const drawFix = () => {
-    const c = pickCard(B), n = B.cards.filter(x => !x.due || x.due <= Date.now()).length, done = B.cards.filter(x => x.box > 0).length;
-    if (!id) return fix.replaceChildren(h('a', { class: 'tr-big tile', href: '/blunders' }, mini('r2q1rk1/pp2bppp/2n1bn2/3p4/3N4/2N1B1P1/PP2PPBP/R2Q1RK1 w - - 0 1', 'w'), h('div', { class: 'tr-t' }, h('h2', null, 'Your blunders'), h('p', null, 'Every piece you left hanging and every mate you missed comes back until you find the right move.'), h('span', { class: 'button' }, 'Find them'))));
-    if (!c) return fix.replaceChildren(h('a', { class: 'tr-big tile', href: '/blunders' }, mini('8/8/8/8/8/8/8/8 w - - 0 1', 'w'), h('div', { class: 'tr-t' }, h('h2', null, 'Your blunders'), h('p', null, B.cards.length ? 'All of them are fixed for now.' : `Find them in ${nameOf(id)}'s newest games.`), h('span', { class: 'button' }, B.cards.length ? 'Look for more' : 'Find them'))));
-    const g = B.games[c.gid], by = {}; for (const x of B.cards) (by[x.why] ||= [0, 0])[x.box > 0 ? 1 : 0]++;
-    const kinds = Object.entries(by).sort((a, b) => b[1][0] + b[1][1] - a[1][0] - a[1][1]).slice(0, 4), mx = Math.max(...kinds.map(([, [a, b]]) => a + b));
-    fix.replaceChildren(h('a', { class: 'tr-big tile', href: '/blunders' }, mini(c.at, c.at.split(' ')[1], c.lead && c.lead.m.length ? [c.lead.m.at(-1).slice(0, 2), c.lead.m.at(-1).slice(2, 4)] : undefined),
-      h('div', { class: 'tr-t' }, h('h2', null, 'Your blunders'), h('p', null, 'You played ', h('b', null, c.san), g ? ` against ${g.opp}.` : '.', ' What was better?'),
-        h('div', { class: 'tr-ks' }, ...kinds.map(([k, [a, b]]) => h('div', null, h('span', null, WHY[k]), h('i', { style: `--w:${(100 * (a + b) / mx).toFixed(1)}%;--d:${(100 * b / (a + b)).toFixed(1)}%` }), h('b', { class: 'n' }, a + b)))),
-        h('span', { class: 'button' }, n ? 'Fix them' : 'Practise'), h('small', null, `${n} waiting, ${done} fixed`))));
-  };
-  drawFix();
-
-  // ---------- puzzles ----------
-  const pz = h('section', { class: 'tr-pz' }, h('a', { class: 'tr-big tile', href: '/puzzles' }, mini('8/8/8/8/8/8/8/8 w - - 0 1', 'w'), h('div', { class: 'tr-t' }, h('h2', null, 'Puzzles'), h('p', null, ' '))));
-  import('./puzzles.js').then(m => m.peekPuzzle()).then(p => { if (!p || cx.dead) return pz.remove(); pz.replaceChildren(h('a', { class: 'tr-big tile', href: '/puzzles' }, mini(p.fen, p.side, p.last), h('div', { class: 'tr-t' }, h('h2', null, 'Puzzles'), h('p', null, `${p.side === 'w' ? 'White' : 'Black'} to move. Picked for your level.`), h('div', { class: 'tr-pr' }, h('b', { class: 'n' }, p.mine), h('span', null, 'your puzzle rating')), h('span', { class: 'button' }, 'Solve it')))); }).catch(() => pz.remove());
-
-  // ---------- mates they missed, pieces that are not free ----------
-  const best = async (el, k) => { const m = (await kv.get('modes', {}))[k]; if (m && m.best) el.textContent = `Best ${m.best}`; }, runTile = (k, path, art, name, text) => { const b = h('small', null, 'One minute'); best(b, k); return h('a', { class: 'tr-big tile', href: '/train/' + path }, art, h('div', { class: 'tr-t' }, h('h2', null, name), h('p', null, text), h('span', { class: 'button' }, 'Start'), b)); };
-  const mates = runTile('mates', 'missed-mates', mini('r1n2rk1/pbpn3p/1pBPp1p1/1N2bpq1/8/2N5/PPP3PP/R2Q1RK1 b - - 0 1', 'b', ['d3', 'c4']), 'Missed mates', 'Mate in one. A real bullet player had each of these and missed it.'), traps = runTile('traps', 'free-or-trap', mini('r1bqkb1r/pppp1ppp/2n5/4p3/2B1n3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 1', 'w', ['f6', 'e4']), 'Free or trap', 'A piece looks free. Take it, or leave it?');
-
-  const keep = ME.user && ME.user.guest && (day.done || Object.values(B.cards).some(c => c.n)) ? h('p', { class: 'tr-keep' }, 'This is only saved in this browser. ', h('a', { href: '/signup?next=/train' }, 'Create an account'), ' and it follows you everywhere.') : '';
-  // ---------- what decides these games ----------
-  const facts = h('section', { class: 'tr-why' }, h('div', { class: 'tr-h' }, h('h2', null, 'What decides 30-second games'), h('span', null, 'Measured on 177,000 rated games from chess.com')), h('div', { class: 'tr-nums' }, ...[['2 of 3', 'losses below 2200 are on time'], ['Half', 'of the players who lose were a rook or more ahead at some point'], ['35 points', 'is what one second is worth by move 20'], ['70%', 'of the gap between ratings is explained by speed alone']].map(([a, b]) => h('div', null, h('b', { class: 'n' }, a), h('span', null, b)))));
-  root.replaceChildren(h('div', { class: 'train' }, intro, h('div', { class: 'tr-now' }, head, warm), keep, clock, h('div', { class: 'tr-two' }, fix, mates, traps, pz), facts,
-    h('nav', { class: 'tr-read', 'aria-label': 'Guides' }, h('h2', null, 'Guides'), ...[['premoves', 'Premoves without blundering'], ['time-management', 'Spending 30 seconds well'], ['time-scrambles', 'Winning time scrambles'], ['flagging', 'Winning on time'], ['openings-for-bullet', 'Openings for bullet'], ['bullet-endgames', 'Endgames you must play instantly']].map(([k, t]) => h('a', { href: '/learn/' + k }, t)), h('a', { href: '/learn' }, 'All guides'))));
-  if (!id) return;
-  try {
-    const C = await myClock(base); if (cx.dead) return; const games = C.games;
-    if (prefs.get('raceBase', null) == null && base === 30 && !C.M && games.filter(g => fits(g, 60)).length >= 10) { prefs.set('raceBase', 60); return render(root); } // a 1-minute player
-    if (C.M) { draw(C); if (!day.done) loadDay().then(d => { if (!cx.dead && d.steps.join() !== day.steps.join()) [...rank.children].forEach((e, i) => e.replaceChildren(sign(d.steps[i]))); }); }
-    else await blank(C.n ? `${nameOf(id)} has ${C.n} games at this speed. After ten, this page shows where your seconds go.` : `${nameOf(id)} has no games at this speed yet.`);
-    // nothing to fix yet: look for the first few while they read this page
-    if (!B.cards.length && games.length) { const n = {}; for (const g of games) { const k = groupOf(g.tc); n[k] = (n[k] || 0) + 1; } const gr = Object.keys(n).sort((x, y) => n[y] - n[x])[0]; await findBlunders(id, B, games, gr, { want: 6, maxGames: 24, stop: () => cx.dead, onCard: () => { if (!cx.dead && B.cards.length % 3 === 1) drawFix(); } }); if (cx.dead) return; drawFix(); }
-  } catch (e) { if (!cx.dead) blank('Could not get your games. Training works without them.').catch(() => {}); }
+export async function render(root, which, arg) {
+  cleanup(); const cx = cur = { dead: false, t: 0, stop: null }; if (which === 'today') return today(root, cx); if (which === 'warmup') return today(root, cx, WARM);
+  if (which === 'minefield' || which === 'back') { const m = await import(which === 'back' ? './back.js' : './mines.js'); if (cx.dead) return; cx.stop = m.cleanup; return m.render(root, which === 'back' ? arg : arg || 'into'); }
+  const run = RUNS[which]; if (which) { if (!run && !stageOf(which)) return go('/train', true); const m = await import(run ? './rush.js' : './race.js'); if (cx.dead) return; cx.stop = m.cleanup; return m.render(root, run || which); }
+  await known(); const id = myId(), base = raceBase(); if (cx.dead) return;
+  const pick = h('div', { class: 'seg' }, ...[[30, '30 seconds'], [60, '1 minute']].map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === base), onclick: () => { if (v === base) return; prefs.set('raceBase', v); kv.del('day').then(() => render(root)); } }, t))), sub = h('p', null, id ? 'Reading your games…' : 'Built for 30-second and 1-minute chess.'), hero = h('section', { class: 'fo' }), back = h('section', { class: 'wb', hidden: true }), lad = h('section', { class: 'la', hidden: true }), proof = h('section', { class: 'pf2', hidden: true });
+  root.replaceChildren(h('div', { class: 'train t3' }, h('header', { class: 'tr-top' }, h('div', null, h('h1', null, 'Train'), sub), pick), hero, proof, back, lad, await extra()));
+  if (!id) return stranger(hero, root, cx); hero.append(h('div', { class: 'fo-w' }, h('i', { class: 'wait-spin' }), h('p', null, `Reading ${nameOf(id)}’s games…`)));
+  let A = null; try { const g = await loadGames(id, t => { if (!cx.dead) sub.textContent = t; }); if (cx.dead) return; A = await readAll(id, g, base, { stop: () => cx.dead }); } catch (e) { if (!cx.dead) { sub.textContent = 'Could not get your games. The training works without them.'; stranger(hero, root, cx, true); } return; } if (cx.dead) return;
+  if (A.list.length < 20) { if (prefs.get('raceBase', null) == null && base === 30) { const B = await readAll(id, await loadGames(id), 60, { stop: () => cx.dead }); if (cx.dead) return; if (B.list.length >= 20) { prefs.set('raceBase', 60); return render(root); } } sub.textContent = `${nameOf(id)} has ${A.list.length} rated games at this speed. From 20 on, this page is made from them.`; return stranger(hero, root, cx, true); }
+  const now = Math.round(A.list.slice(0, 12).reduce((a, x) => a + (x.g.r || 0), 0) / Math.min(12, A.list.length)), goal = goalOf(now), P = price(A, { to: 400, goal }), f = await focusOf(P, base), W = threwAway(A), B = await loadBack(); if (cx.dead) return;
+  sub.replaceChildren('Made from ', h('b', null, fint(A.list.length)), ` ${base === 30 ? '30-second' : '1-minute'} games of `, h('b', null, nameOf(id)), '.');
+  focus(hero, { A, P, f, W, goal, now, root, cx }); drawProof(proof, A, P, f, goal); drawBack(back, W, B, id); ladder(lad, P, f, goal, root, base);
+  myClock(base).catch(() => {}); // the races use your real speed
 }
 
-// ---------- today's training: one square after another, each on its own page of the same board ----------
+// ---------- the week's habit: a real moment of it on the board, and today's three parts ----------
+async function focus(el, { A, P, f, W, goal, now, root, cx }) {
+  const x = P.list.find(q => q.k === f.k), day = await loadDay(P, f, W.length > 0), st = await getStreak(); if (cx.dead) return; const H = HABITS[f.k], over = day.done >= day.parts.length, wk = Array.from({ length: 7 }, (_, i) => { const d = new Date(f.at + i * 864e5), key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return h('i', { class: f.done.includes(key) ? 'on' : d.toDateString() === new Date().toDateString() ? 'now' : '', title: d.toLocaleDateString('en-GB', { weekday: 'long' }) }, d.toLocaleDateString('en-GB', { weekday: 'narrow' })); });
+  const NUM = { open: () => [`${((A.list.slice(0, 300).reduce((a, { g }) => a + (A.base - (g.clk[g.c === 'w' ? 14 : 15] ?? A.base)), 0)) / Math.min(300, A.list.length)).toFixed(1)}s`, 'for your first eight moves'], quit: () => [`${x.times}`, `times in ${P.n} games`], won: () => ['', ''] }, [big, unit] = NUM[f.k] ? NUM[f.k]() : [r1(x.n), x.n >= .3 ? 'times a game' : 'a game'];
+  const parts = h('ol', { class: 'fo-p' }, ...day.parts.map((p, i) => h('li', { class: i < day.done ? 'on' : i === day.done ? 'now' : '' }, icon(PART[p][1]), h('span', null, PART[p][0])))), art = h('div', { class: 'fo-b' });
+  el.replaceChildren(art, h('div', { class: 'fo-t' }, h('div', { class: 'fo-wk' }, h('span', null, 'This week'), h('div', { class: 'fo-d' }, ...wk)), h('h2', null, H.say),
+    h('div', { class: 'fo-n' }, big ? h('div', null, h('b', { class: 'n' }, big), h('span', null, unit)) : '', !NUM[f.k] ? h('div', null, h('b', { class: 'n dim' }, r1(x.gn)), h('span', null, `for players rated ${goal}`)) : '', x.pts > 2 ? h('div', { class: 'up' }, h('b', { class: 'n' }, '+' + x.pts), h('span', null, 'rating points in it for you')) : ''),
+    parts, h('div', { class: 'row fo-go' }, h('a', { class: 'button big', href: '/train/today' }, over ? 'Go again' : day.done ? 'Carry on' : 'Start today’s training'), st.current > 1 ? h('span', null, h('b', { class: 'n' }, st.current), ' days in a row') : h('span', null, over ? 'Done for today. Now play.' : 'About five minutes'))));
+  show(art, A, f.k, cx);
+}
+// real moments, one after another: what you did, and what they did with it
+function show(el, A, k, cx) {
+  const L = (moments(A, k, 40).length ? moments(A, k, 40) : moments(A, 'into', 40)).filter(m => m.cost >= .08).slice(0, 8), b = h('div', { class: 'cg-board-el' }), cap = h('p'); el.replaceChildren(h('div', { class: 'fo-bb' }, b), cap); if (!L.length) return; let cg = null, i = 0;
+  const wait = (ms, fn) => { cx.t = setTimeout(() => { if (!cx.dead && el.isConnected) fn(); }, ms); };
+  const one = () => {
+    const m = L[i++ % L.length], g = m.g, ch = new Chess(); let last = null; try { for (let j = 0; j < m.ply; j++) last = ch.move(g.san[j]); } catch (e) { return; } const side = ch.turn(), fen = ch.fen(), set = { fen, orientation: col(side), lastMove: last ? [last.from, last.to] : undefined, drawable: { autoShapes: [] }, animation: { enabled: false } };
+    if (!cg) cg = makeBoard(b, { ...set, viewOnly: true, coordinates: false }); else cg.set(set); const t = g.clk[m.ply - 2]; cap.replaceChildren(h('b', null, g.opp), ` ${when(g.end)}`, t != null ? h('span', { class: 'n' }, `${t.toFixed(t < 10 ? 1 : 0)}s`) : '');
+    wait(calm() ? 100 : 900, () => { let a; try { a = ch.move(g.san[m.ply]); } catch (e) { return; } cg.set({ fen: ch.fen(), lastMove: [a.from, a.to], animation: { enabled: true, duration: 190 } }); cap.replaceChildren('You: ', h('b', null, a.san), t != null ? h('span', { class: 'n' }, `${t.toFixed(t < 10 ? 1 : 0)}s`) : '');
+      wait(900, () => { const r = g.san[m.ply + 1]; let c = null; if (r) try { c = ch.move(r); } catch (e) { /* the game ended here */ } if (c) cg.set({ fen: ch.fen(), lastMove: [c.from, c.to], drawable: { autoShapes: c.captured ? [{ orig: c.from, dest: c.to, brush: 'red' }] : [] } }); cap.replaceChildren(c ? (c.captured ? `${g.opp} takes the ${PC[c.captured]}` : c.san.endsWith('#') ? `${g.opp}: mate` : `${g.opp}: ${c.san}`) : 'The end'); if (!calm()) wait(2400, one); }); }); };
+  one();
+}
+
+// ---------- does it work? the habit in your real games ----------
+function drawProof(el, A, P, f, goal) {
+  const R = road(A, f.k, A.list.length >= 800 ? 50 : 25, 20), x = P.list.find(q => q.k === f.k); if (R.length < 3 || HABITS[f.k].per !== 'a game') { el.hidden = true; return; } const since = A.list.filter(({ g }) => g.end * 1000 > f.start), n = since.length, rate = n ? since.reduce((a, q) => a + q.x.n[Object.keys(HABITS).indexOf(f.k)], 0) / n : 0;
+  const W0 = 1000, H0 = 104, mx = Math.max(x.gn * 1.25, ...R.map(r => r.n)) * 1.1, X = i => 30 + i * (W0 - 60) / Math.max(1, R.length - 1), Y = v => H0 - 14 - (H0 - 30) * v / mx, tip = h('span', { class: 'prf-t' }), plain = () => { tip.replaceChildren(n >= 5 ? h('span', null, 'Since you started: ', h('b', { class: 'n ' + (rate < f.was ? 'good' : '') }, r1(rate)), ` a game over ${n} game${n === 1 ? '' : 's'}. Before: `, h('b', { class: 'n' }, r1(f.was)), n < 60 ? '. After about 100 games it is clear.' : '.') : 'Play your normal games. They are read here by themselves, and this line shows whether the training works.'); };
+  const pic = s('svg', { viewBox: `0 0 ${W0} ${H0}`, role: 'img', 'aria-label': `${HABITS[f.k].name} per game, oldest to newest: ${R.map(r => r.n.toFixed(2)).join(', ')}` }, s('line', { class: 'g', x1: 0, x2: W0, y1: Y(x.gn), y2: Y(x.gn) }), s('polyline', { class: 'l', points: R.map((r, i) => `${X(i)},${Y(r.n)}`).join(' ') }), ...R.map((r, i) => { const q = s('rect', { class: r.from * 1000 > f.start ? 'd new' : 'd', x: X(i) - 6, y: Y(r.n) - 6, width: 12, height: 12, rx: 1.5 }); const z = s('rect', { class: 'z', x: X(i) - (W0 - 60) / R.length / 2, y: 0, width: (W0 - 60) / R.length, height: H0 }); z.addEventListener('pointerenter', () => { tip.replaceChildren(h('b', { class: 'n' }, r.n.toFixed(2)), ` a game, ${new Date(r.from * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} to ${new Date(r.to * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`); }); return s('g', null, q, z); }));
+  pic.addEventListener('pointerleave', plain); plain(); el.hidden = false; el.replaceChildren(h('div', { class: 't3-h' }, h('h2', null, 'In your real games'), h('span', null, `${HABITS[f.k].name}, per game. The line is a ${goal} player.`)), pic, tip);
+}
+
+// ---------- games to win back ----------
+function drawBack(el, W, B, id) {
+  if (!W.length) return; const won = W.filter(q => B[q.g.id] && B[q.g.id].w).length, L = order(W, B).slice(0, 8); el.hidden = false;
+  el.replaceChildren(h('div', { class: 't3-h' }, h('h2', null, 'You were winning these'), h('span', null, won ? [h('b', { class: 'n' }, won), ` of ${W.length} won back`] : 'Take over from the moment it was still yours.')), h('div', { class: 'wb-l' }, ...L.map(q => { const o = B[q.g.id] || {}; return h('a', { class: 'wb-c' + (o.w ? ' won' : ''), href: '/train/back/' + encodeURIComponent(q.g.id) }, photo((isLi(id) ? 'li:' : '') + q.g.opp, '', q.g.opp), h('span', { class: 'wb-n' }, h('b', null, q.g.opp), h('i', null, `${q.g.or || ''}, ${when(q.g.end)}`)), h('span', { class: 'wb-q' }, h('b', { class: 'n' }, Math.min(99, Math.round(q.p * 100)) + '%'), h('i', null, o.w ? 'won back' : o.n ? `${o.n} tr${o.n === 1 ? 'y' : 'ies'}` : 'to win'))); })));
+}
+
+// ---------- everything that costs you points, the dearest first ----------
+function ladder(el, P, f, goal, root, base) {
+  const L = P.list.filter(x => x.pts >= 3), ok = P.list.filter(x => x.pts < 3), sum = L.reduce((a, x) => a + x.pts, 0), of = { into: 'mines:into', hang: 'mines:hang', mated: 'mines:mated', free: 'mines:free', long: 'mines:long', open: 's:open', won: 's:won', quit: 'back' }, LINK = { into: '/train/minefield', hang: '/train/minefield/hang', mated: '/train/minefield/mated', free: '/train/minefield/free', long: '/train/minefield/long', open: '/train/opening', won: '/train/winning', quit: '/train/back' };
+  el.hidden = false; el.replaceChildren(h('div', { class: 't3-h' }, h('h2', null, `What keeps you from ${goal}`), h('span', null, L.length ? [`Your last ${P.n} games against players rated ${goal}. Together about `, h('b', { class: 'n' }, sum), ' points.'] : `Nothing here costs you more than it costs a ${goal}.`)),
+    h('div', { class: 'la-l' }, ...L.map(x => h('div', { class: 'la-r' + (x.k === f.k ? ' on' : '') }, h('div', { class: 'la-n' }, h('b', null, HABITS[x.k].name), h('span', null, HABITS[x.k].per ? `${r1(x.n)} a game. A ${goal}: ${r1(x.gn)}` : { open: 'Too many seconds on the first eight moves', long: `${r1(x.n)} long thinks a game. A ${goal}: ${r1(x.gn)}`, won: 'A rook up, and the clock still runs out', quit: `${x.times} times in ${P.n} games` }[x.k])), h('div', { class: 'la-q', 'aria-hidden': 'true' }, ...Array.from({ length: Math.min(14, Math.max(1, Math.round(x.pts / 4))) }, () => h('i'))), h('b', { class: 'n la-p' }, x.pts, h('small', null, 'points')), x.k === f.k ? h('span', { class: 'la-t' }, 'This week') : h('button', { class: 'linkish', type: 'button', onclick: async () => { await setFocus(P, base, x.k); render(root); scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); } }, 'Make it this week’s'), h('a', { class: 'button small' + (x.k === f.k ? '' : ' button-empty'), href: LINK[x.k] }, 'Train')))),
+    ok.length ? h('p', { class: 'la-ok' }, h('b', null, 'Fine already: '), ok.map(x => HABITS[x.k].name.toLowerCase()).join(', ') + '.') : '');
+}
+
+// ---------- nobody's games yet ----------
+function stranger(el, root, cx, quiet = false) {
+  const art = h('div', { class: 'fo-b' }); el.replaceChildren(art, h('div', { class: 'fo-t' }, h('h2', null, 'Stop giving pieces away.'), h('p', { class: 'fo-s' }, 'Below 2000, players put a piece where it is simply taken in two of every three 30-second games. Measured on 176,000 games.'), h('div', { class: 'row fo-go' }, h('a', { class: 'button big', href: '/train/minefield' }, 'Try the Minefield'), h('span', null, 'One minute, no account')), quiet ? '' : h('div', { class: 'fo-a' }, h('h3', null, 'Or make it from your own games'), whoBox({ big: true, pick: x => { setMyId(x); render(root); } }))));
+  fetch('/data/mines.json').then(r => r.json()).then(D => { if (cx.dead) return; const L = D.filter(d => d[4] === 'i'), b = h('div', { class: 'cg-board-el' }), cap = h('p'); art.replaceChildren(h('div', { class: 'fo-bb' }, b), cap); let cg = null, i = Math.floor(Math.random() * L.length); const wait = (ms, fn) => { cx.t = setTimeout(() => { if (!cx.dead && art.isConnected) fn(); }, ms); };
+    const one = async () => { const { risk } = await import('../tactics.js'), [f, u, p, r] = L[i++ % L.length], ch = new Chess(f + ' 0 1'); ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); const side = ch.turn(), set = { fen: ch.fen(), orientation: col(side), lastMove: [u.slice(0, 2), u.slice(2, 4)], drawable: { autoShapes: [] }, animation: { enabled: false } }; if (!cg) cg = makeBoard(b, { ...set, viewOnly: true, coordinates: false }); else cg.set(set); cap.textContent = `A player rated ${r}`; const q = risk(ch.fen(), p);
+      wait(1000, () => { const m = ch.move({ from: p.slice(0, 2), to: p.slice(2, 4), promotion: p[4] || 'q' }); cg.set({ fen: ch.fen(), lastMove: [m.from, m.to], animation: { enabled: true, duration: 190 } }); cap.replaceChildren('plays ', h('b', null, m.san)); wait(1000, () => { if (q.by) { const c = ch.move({ from: q.by.from, to: q.by.to, promotion: 'q' }); cg.set({ fen: ch.fen(), lastMove: [c.from, c.to], drawable: { autoShapes: [{ orig: c.from, dest: c.to, brush: 'red' }] } }); cap.replaceChildren('and loses the ', h('b', null, PC[c.captured] || 'piece')); } if (!calm()) wait(2200, one); }); }); }; one(); }).catch(() => {});
+}
+// ---------- the rest: train any part whenever you like ----------
+async function extra() {
+  const [M, F] = await Promise.all([kv.get('modes', {}), loadField()]), last = F.runs.at(-1), row = (href, t, sub) => h('a', { href }, h('b', null, t), h('span', null, sub));
+  return h('section', { class: 'mo2' }, h('div', { class: 't3-h' }, h('h2', null, 'Train anything')), h('div', { class: 'mo2-l' }, row('/train/minefield', 'Minefield', last ? `Last time ${last.safe} of ${last.n} safe` : 'Your own positions, some of them blunders'), row('/blunders', 'Your blunders', 'One by one, until you find the right move'), row('/train/opening', 'Opening sprint', 'Your own first eight moves, fast'), row('/train/minefield/long', 'No thinking', 'The moves you froze on, against a short clock'), row('/train/missed-mates', 'Missed mates', M.mates && M.mates.best ? `Best ${M.mates.best} in a minute` : 'Mate in one, one minute'), row('/train/free-or-trap', 'Free or trap', M.traps && M.traps.best ? `Best ${M.traps.best} in a minute` : 'Take it, or leave it'), row('/train/answers', 'Reactions', 'They take, check or attack: answer at once'), row('/train/winning', 'Winning positions', 'A rook up: finish it on the clock'), row('/train/scramble', 'Time scramble', 'Five seconds left'), row('/puzzles', 'Puzzles', 'Picked for your level'), row('/train/warmup', 'Warm-up', 'Two minutes before your first game'), row('/learn', 'Guides', 'Premoves, flagging, endgames')));
+}
+
+// ---------- today's training: three parts, one after another ----------
 async function today(root, cx, plan = null) {
-  await known(); let S = plan ? { steps: plan, done: 0 } : await loadDay(); if (cx.dead) return; if (S.done >= SQUARES) S = { ...S, done: 0, again: true };
-  const N = S.steps.length, rank = Rank(N, { done: S.done }); let used = null; cx.stop = () => used && used.cleanup && used.cleanup();
-  const step = async () => {
-    if (cx.dead) return; if (S.done >= N) return end(); const s = S.steps[S.done]; let gone = false;
-    // the view fills its own square; here it is only counted
-    const next = async () => { if (gone || cx.dead) return; gone = true; S.done = Math.max(S.done + 1, rank.n); rank.set(S.done); if (!plan) await saveDay(S); markActivity('today').catch(() => {}); step(); }, set = { rank, next, n: 1 };
-    const m = s.startsWith('s:') ? await import('./race.js') : s === 'fix' ? await import('./blunders.js') : s === 'puzzle' ? await import('./puzzles.js') : await import('./rush.js'); if (cx.dead) return;
-    await swap(() => { if (used && used !== m && used.cleanup) used.cleanup(); used = m; const r = s.startsWith('s:') ? m.step(root, s.slice(2), set) : s === 'fix' ? m.render(root, null, set) : m.render(root, s === 'puzzle' ? 'rated' : s, set); scrollTo({ top: 0 }); return Promise.race([r, new Promise(f => setTimeout(f, 150))]); });
+  await known(); let S = plan ? { parts: plan, done: 0 } : await loadDay(); if (!plan && !S.parts.length) return go('/train', true); if (cx.dead) return;
+  if (!plan && (await kv.get('day', null)) == null && myId()) { try { const A = await readAll(myId(), await loadGames(myId()), raceBase(), { stop: () => cx.dead }), now = A.list.length ? A.list[0].g.r : 1500; if (A.list.length >= 20) { const P = price(A, { to: 400, goal: goalOf(now) }), f = await focusOf(P, raceBase()); S = await loadDay(P, f, threwAway(A).length > 0); } } catch (e) { /* the standard plan */ } if (cx.dead) return; }
+  if (S.done >= S.parts.length) S = { ...S, done: 0, again: true }; const N = S.parts.length, rank = Rank(N, { done: S.done, cls: 'xl t3-r', icons: S.parts.map(p => icon(PART[p][1])) }); let used = null; cx.stop = () => used && used.cleanup && used.cleanup();
+  const part = async () => {
+    if (cx.dead) return; if (S.done >= N) return end(); const p = S.parts[S.done]; let gone = false; const next = async () => { if (gone || cx.dead) return; gone = true; S.done++; rank.set(S.done); if (!plan && !S.again) await saveDay(S); markActivity('today').catch(() => {}); part(); }, set = { rank, head: rank, next, n: 1 };
+    const m = p.startsWith('mines:') ? await import('./mines.js') : p === 'back' ? await import('./back.js') : p === 'mates' ? await import('./rush.js') : await import('./race.js'); if (cx.dead) return;
+    await swap(() => { if (used && used !== m && used.cleanup) used.cleanup(); used = m; const r = p.startsWith('mines:') ? m.render(root, p.slice(6), set) : p === 'back' ? m.render(root, null, set) : p === 'mates' ? m.render(root, 'mates', set) : m.step(root, p.slice(2), set); scrollTo({ top: 0 }); return Promise.race([r, new Promise(f => setTimeout(f, 150))]); });
   };
   const end = async () => {
-    if (used && used.cleanup) used.cleanup(); const st = await getStreak(); if (cx.dead) return; const r = Rank(N, { done: N, cls: 'xl' }), li = isLi(myId());
-    await swap(() => root.replaceChildren(h('div', { class: 'tr-end' }, h('h1', null, plan ? 'You are warmed up' : 'That’s today done'), r, plan ? h('p', null, 'Now go and play.') : h('p', null, st.current > 1 ? h('span', null, h('b', { class: 'n' }, st.current), ' days in a row') : 'Come back tomorrow to start a streak.'), h('div', { class: 'row' }, ...(plan ? [h('a', { class: 'button big', href: li ? 'https://lichess.org/' : 'https://www.chess.com/play/online', target: '_blank', rel: 'noopener' }, li ? 'Play on Lichess' : 'Play on chess.com'), h('a', { class: 'button big button-empty', href: '/' }, 'Play here')] : [h('a', { class: 'button big', href: '/' }, 'Play a game'), h('a', { class: 'button big button-empty', href: '/train' }, 'More training')])))));
+    if (used && used.cleanup) used.cleanup(); const st = await getStreak(), f = await kv.get('focus', null); if (cx.dead) return; const r = Rank(N, { done: N, cls: 'xl t3-r', icons: S.parts.map(p => icon(PART[p][1])) }), li = isLi(myId());
+    await swap(() => root.replaceChildren(h('div', { class: 'tr-end' }, h('h1', null, plan ? 'You are warmed up' : 'That’s today done'), r, h('p', null, plan ? 'Now go and play.' : f && HABITS[f.k] ? h('span', null, 'Now play your games. The Train page reads them and shows whether ', h('b', null, HABITS[f.k].name.toLowerCase()), ' get fewer.') : 'Come back tomorrow.'), st.current > 1 ? h('p', { class: 'muted' }, h('b', { class: 'n' }, st.current), ' days in a row') : '', h('div', { class: 'row' }, myId() ? h('a', { class: 'button big', href: li ? 'https://lichess.org/' : 'https://www.chess.com/play/online', target: '_blank', rel: 'noopener' }, li ? 'Play on Lichess' : 'Play on chess.com') : h('a', { class: 'button big', href: '/' }, 'Play a game'), h('a', { class: 'button big button-empty', href: '/train' }, 'Train')))));
     play('win'); r.wave(); bus.emit('did', 'train');
   };
-  step();
+  part();
 }

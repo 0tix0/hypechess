@@ -21,12 +21,16 @@ export async function render(root) {
     done: async (res, el) => { if (res === 'abort') return; const B2 = await loadBox(id), x = B2.cards.find(q => q.id === c.id); if (x && res === 'win') { x.saved = 1; await kv.set('blunders2:' + id.toLowerCase(), B2); } if (my !== seq) return; const all = lossCards(B2), s = all.filter(q => q.saved).length; el.prepend(h('p', { class: 'cl-next' }, h('b', null, res === 'win' ? 'You turned it around.' : res === 'draw' ? 'Saved half a point.' : 'Lost again.'), all.length > 1 ? ` ${s} of ${all.length} lost games turned around.` : '')); }, next: res => go('/blunders/play' + (res === 'win' ? '' : '?c=' + encodeURIComponent(c.id))) });
 }
 
-async function play({ root, my, me, bot, foe, rating, fen, time, base, intro, done, next }) {
-  const ui = Round(root, { orientation: me, onLive: () => live && live.resync() }), { cg, clock } = ui, meP = { name: myName() }, foeP = { name: foe, rating, bot: true }; ui.orient(me); ui.players(foeP, meP); ui.metaEl.hidden = true; ui.reset(fen, []);
-  const side = h('section', { class: 'panel mo-p' }, h('a', { class: 'linkish', href: '/blunders' }, 'Your blunders'), h('h1', null, NAME), h('p', null, ...intro)); ui.side.insertBefore(side, ui.post); ui.root.classList.add('mo-round');
+// the same game from any position. back: where the page belongs, head: what stands above the title, cover: more than the intro before the start
+export async function playOut({ root, me, bot, foe, foeId, rating, fen, time, base, intro, done, next, name = NAME, back = ['/blunders', 'Your blunders'], head = null, cover = null, more = null }) {
+  cleanup(); return play({ root, my: seq, me, bot, foe, foeId, rating, fen, time, base, intro, done, next, name, back, head, cover, more });
+}
+async function play({ root, my, me, bot, foe, foeId, rating, fen, time, base, intro, done, next, name = NAME, back = ['/blunders', 'Your blunders'], head = null, cover = null, more = null }) {
+  const ui = Round(root, { orientation: me, onLive: () => live && live.resync() }), { cg, clock } = ui, meP = { name: myName() }, foeP = { name: foe, rating, ...(foeId ? { id: foeId } : { bot: true }) }; ui.orient(me); ui.players(foeP, meP); ui.metaEl.hidden = true; ui.reset(fen, []);
+  const side = h('section', { class: 'panel mo-p' }, head || h('a', { class: 'linkish', href: back[0] }, back[1]), h('h1', null, name), h('p', null, ...intro)); ui.side.insertBefore(side, ui.post); ui.root.classList.add('mo-round');
   cg.set({ fen, orientation: col(me), movable: { color: undefined } }); clock.setup(time[0], time[1]);
   const veil = h('div', { class: 'bl-cover' }, h('b', null, 'Loading your opponent…')); ui.boardEl.parentNode.append(veil); try { await Hype.load(); } catch (e) { veil.replaceChildren(h('b', null, 'The engine did not load.'), h('button', { class: 'button', onclick: () => next() }, 'Try again')); return; } if (my !== seq) return;
-  veil.replaceChildren(h('b', null, NAME), h('span', null, ...intro.map(x => (x instanceof Node ? x.cloneNode(true) : x))), h('button', { class: 'button big', onclick: () => begin() }, 'Start')); const key = e => { if (e.key === 'Enter' && veil.isConnected) { e.preventDefault(); removeEventListener('keydown', key); begin(); } }; addEventListener('keydown', key);
+  veil.replaceChildren(...(cover || [h('b', null, name), h('span', null, ...intro.map(x => (x instanceof Node ? x.cloneNode(true) : x)))]), h('button', { class: 'button big', onclick: () => begin() }, 'Start')); const key = e => { if (e.key === 'Enter' && veil.isConnected) { e.preventDefault(); removeEventListener('keydown', key); begin(); } }; addEventListener('keydown', key);
   let made = 0, ended = false;
   function begin() {
     removeEventListener('keydown', key); if (!veil.isConnected || my !== seq) return; veil.remove();
@@ -37,7 +41,7 @@ async function play({ root, my, me, bot, foe, rating, fen, time, base, intro, do
       onMove: gm => { const H = gm.ch.history({ verbose: true }), m = H.at(-1); if (m && H.length === ui.list.length + 1) ui.push(m.san, gm.ch.fen(), [m.from, m.to], { by: m.color }); made = gm.log.filter(l => l.by === 'me').length; if (!gm.over && gm.ch.turn() === me) bot.ponder(gm.ch, { left: clock.t.op, oppLeft: clock.t.me, base, inc: 0, oppElo: rating }); if (!gm.over) ui.controlsFor(made > 0, () => [leave()]); },
       onEnd: async (res, why, gm, kind) => {
         ended = true; bot.end(); const [score, line] = resultText(winnerOf(res, me), res === 'abort' ? '' : reasonWord(kind === 'resign' ? (me === 'w' ? 'White resigned' : 'Black resigned') : why)); ui.result(score, line); ui.controls();
-        ui.after(h('button', { class: 'button', onclick: () => next(res) }, res === 'win' ? 'Next game' : 'Again'), h('a', { class: 'button button-empty', href: '/blunders' }, 'Your blunders')); await done(res, ui.post); if (res !== 'abort') markActivity('mode').catch(() => {});
+        ui.after(...(more ? more(res) : [h('button', { class: 'button', onclick: () => next(res) }, res === 'win' ? 'Next game' : 'Again'), h('a', { class: 'button button-empty', href: back[0] }, back[1])])); await done(res, ui.post); if (res !== 'abort') markActivity('mode').catch(() => {});
       } }); ui.controls(leave()); live.begin();
   }
 }
