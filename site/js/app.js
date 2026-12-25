@@ -93,7 +93,7 @@ function header() {
     if (msg) document.getElementById('top').after(h('div', { id: 'announce', class: ME.banned ? 'alert' : 'announce', role: 'status' }, msg));
   });
   return h('header', { id: 'top' },
-    h('div', { class: 'site-title' }, h('a', { href: '/', 'aria-label': 'Hypechess home' }, h('img', { src: '/img/logo.svg?v=3', alt: '' }), h('b', null, 'Hypechess'))),
+    h('div', { class: 'site-title' }, h('a', { href: '/', 'aria-label': 'Hypechess home' }, h('img', { src: '/img/logo.svg?v=4', alt: '' }), h('b', null, 'Hypechess'))),
     h('nav', { id: 'nav', 'aria-label': 'Main' }, ...NAV.map(([k, t, sec]) => h('a', { href: '/' + k, dataset: { k: sec } }, navIcon(k), h('span', null, t))), adminTab),
     h('div', { class: 'site-buttons' }, editButton(), challengeButton(), gear, acct));
 }

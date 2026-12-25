@@ -18,7 +18,7 @@ async function draw({ name, S, key, stats }) {
   // the rating line, the last 90 days with games
   const P = road.slice(-90); if (P.length > 2) { const a = X, b = R, t = 296, h0 = 104, lo = Math.min(...P.map(p => p[1])), hi = Math.max(...P.map(p => p[1])), px = i => a + i * (b - a) / (P.length - 1), py = r => t + h0 - (r - lo) / Math.max(1, hi - lo) * h0; c.beginPath(); P.forEach((p, i) => (i ? c.lineTo(px(i), py(p[1])) : c.moveTo(px(i), py(p[1])))); c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = accent; c.stroke(); c.lineTo(b, t + h0 + 12); c.lineTo(a, t + h0 + 12); c.closePath(); c.globalAlpha = .12; c.fillStyle = accent; c.fill(); c.globalAlpha = 1; c.beginPath(); c.arc(b, py(P.at(-1)[1]), 8, 0, 7); c.fillStyle = accent; c.fill(); }
   const best = stats && stats['chess_' + cls] && stats['chess_' + cls].best, rec = A.rec, T = [[best ? best.rating : road.length ? Math.max(...road.map(p => p[1])) : null, 'highest'], [rec.foe && rec.foe.v, 'best win'], [rec.run && rec.run.v, 'wins in a row'], [rec.close && rec.close.v.toFixed(1) + ' s', 'closest win']].filter(x => x[0]); T.forEach(([a, b], i) => { const x = X + i * (R - X) / 4; text(String(a), x, 486, 46, { w: 800, narrow: true }); text(b, x, 516, 18, { w: 500, col: DIM }); });
-  try { const im = await load('/img/logo.svg?v=3'); c.drawImage(im, X - 6, 553, 44, 44); } catch (e) { /* the address is enough */ } text('hypechess.pro', X + 48, 584, 27, { w: 600 }); return cv;
+  try { const im = await load('/img/logo.svg?v=4'); c.drawImage(im, X - 6, 553, 44, 44); } catch (e) { /* the address is enough */ } text('hypechess.pro', X + 48, 584, 27, { w: 600 }); return cv;
 }
 export async function sharePicture(o) {
   bus.emit('did', 'share');
