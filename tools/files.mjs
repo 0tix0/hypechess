@@ -43,7 +43,7 @@ const FREE = 'Free, no account needed.', modes = [...text('js/shared/room.js').m
 
 // ---------- the list ----------
 const f = { '/': hash(read('index.html')) }; for (const d of ['js', 'css', 'font', 'img', 'piece', 'sound', 'texture', 'board', 'flair']) for (const p of walk('/' + d)) if (!/\.(txt|md|json)$/i.test(p) && !p.startsWith('/img/flags/')) f[p] = hash(read(p));
-const keep = Object.keys(f).filter(p => (p.startsWith('/js/') && p !== '/js/views/admin.js' && !p.startsWith('/js/admin/')) || (p.startsWith('/css/') && p !== '/css/admin.css') || ['/', '/font/noto-latin.woff2', '/img/logo.svg', '/img/nopic.svg'].includes(p));
+const keep = Object.keys(f).filter(p => (p.startsWith('/js/') && p !== '/js/views/admin.js' && !p.startsWith('/js/admin/')) || (p.startsWith('/css/') && p !== '/css/admin.css') || ['/', '/font/instrument-latin.woff2', '/img/logo.svg', '/img/nopic.svg'].includes(p));
 fs.writeFileSync(path.join(ROOT, 'files.json'), JSON.stringify({ v: text('version.txt').trim(), s: hash(read('_headers')).slice(0, 6), core: keep, f }));
 // every address of the app has to be known to sw.js, or it would open from the server only
 const APP = new RegExp(text('sw.js').match(/const APP = \/(.*)\/;/)[1]), lost = text('_redirects').split('\n').map(l => l.trim().split(/\s+/)).filter(l => l[0] && l[0][0] === '/' && l[2] === '200' && !APP.test(l[0].replace('*', 'x')));

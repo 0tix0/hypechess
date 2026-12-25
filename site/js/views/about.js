@@ -20,7 +20,8 @@ const CREDITS = [
   ['Toy pieces, by RhosGFX', 'piece set', 'CC0-1.0', 'https://rhosgfx.itch.io/'],
   ['Pixel pieces, by therealqtpi', 'piece set', 'AGPL-3.0-or-later', 'https://github.com/lichess-org/lila/tree/master/public/piece'],
   ['Lichess chess-openings', 'opening names', 'CC0-1.0', 'https://github.com/lichess-org/chess-openings'],
-  ['Noto Sans', 'font', 'OFL-1.1', 'https://fonts.google.com/noto/specimen/Noto+Sans'],
+  ['Instrument Sans', 'font', 'OFL-1.1', 'https://github.com/Instrument/instrument-sans'],
+  ['Noto Sans', 'font, for other alphabets', 'OFL-1.1', 'https://fonts.google.com/noto/specimen/Noto+Sans'],
   ['chess.com Published-Data API', 'your public games', 'chess.com terms', 'https://support.chess.com/en/articles/9650547-published-data-api'],
 ];
 

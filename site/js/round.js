@@ -10,7 +10,7 @@ const SVG = {
   flag: '<path d="M5 3v18M5 4h11l-2 4 2 4H5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
   x: '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
   ok: '<path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
-  half: '<text x="12" y="17" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor" font-family="Noto Sans, sans-serif">½</text>',
+  half: '<text x="12" y="17" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor" font-family="Instrument Sans, sans-serif">½</text>',
   back: '<path d="M9 7L4 12l5 5M4 12h10a5 5 0 010 10h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -3)"/>',
   first: '<rect x="5" y="5" width="2.6" height="14" rx="1" fill="currentColor"/><path d="M19 5.5v13L9.5 12z" fill="currentColor"/>', prev: '<path d="M16.5 5.5v13L7 12z" fill="currentColor"/>',
   next: '<path d="M7.5 5.5v13L17 12z" fill="currentColor"/>', last: '<rect x="16.4" y="5" width="2.6" height="14" rx="1" fill="currentColor"/><path d="M5 5.5v13l9.5-6.5z" fill="currentColor"/>',
