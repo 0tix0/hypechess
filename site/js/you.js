@@ -18,7 +18,7 @@ export async function youCard(el, { fresh = false } = {}) {
   el.replaceChildren(top, road, games, day, lost); drawTop(null); drawDay(day);
   function drawTop(p) {
     const best = p && p.r ? Object.entries(p.r).filter(x => x[1]) : [];
-    top.replaceChildren(face(p || { name: nameOf(id) }, 'lg'), h('div', { class: 'yc-n' }, h('b', null, p && p.title ? h('i', null, p.title) : null, p ? p.name : nameOf(id)), h('span', { class: 'yc-r' }, ...best.map(([k, v]) => { const b = h('b', { class: 'n' }, fresh ? '0' : String(v)); if (fresh) roll(b, v, { from: Math.max(100, v - 300), ms: 900 }); return h('span', null, b, ' ' + k); }))),
+    top.replaceChildren(face(p || { name: nameOf(id) }, 'lg'), h('div', { class: 'yc-n' }, h('a', { class: 'yc-me', href: '/profile', title: 'Your profile' }, h('b', null, p && p.title ? h('i', null, p.title) : null, p ? p.name : nameOf(id))), h('span', { class: 'yc-r' }, ...best.map(([k, v]) => { const b = h('b', { class: 'n' }, fresh ? '0' : String(v)); if (fresh) roll(b, v, { from: Math.max(100, v - 300), ms: 900 }); return h('span', null, b, ' ' + k); }))),
       h('button', { class: 'linkish yc-x', title: 'Use another name', onclick: () => nameless(el, true) }, 'Change'));
   }
   lookup(id).then(p => { if (p && my === ask && el.isConnected) drawTop(p); }).catch(() => {});

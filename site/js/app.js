@@ -43,7 +43,7 @@ const ROUTES = {
   'analysis/review': ['analysis', () => load('review').then(m => (root, id) => m.render(root, 'cc', id)), true],
   'analysis/import': ['analysis', v('review', 'importPage')],
   'review': ['analysis', v('review')],
-  'profile': [null, () => Promise.resolve(() => go(ME.user ? '/member/' + encodeURIComponent(ME.user.name) : '/login', true))],
+  'profile': [null, v('user', 'mine')],
   'settings': [null, v('settings')],
   'game': [null, v('gameview')],
   'about': [null, v('about')],
@@ -70,14 +70,13 @@ function header() {
     adminTab.hidden = !(u && (u.role === 'admin' || u.role === 'mod'));
     if (u === undefined) return acct.replaceChildren();
     // guests: their name, and one quiet way to keep it
-    if (!u || u.guest) return acct.replaceChildren(u ? h('a', { class: 'guest-name', href: '/member/' + encodeURIComponent(u.name), title: 'Your guest session' }, u.name) : '', h('a', { class: 'guest-in', href: '/login' }, 'Log in'));
+    if (!u || u.guest) return acct.replaceChildren(u ? h('a', { class: 'guest-name', href: '/profile', title: 'Your profile' }, u.name) : '', h('a', { class: 'guest-in', href: '/login' }, 'Log in'));
     const r = u.ratings && (u.ratings.hyper.games >= u.ratings.bullet.games ? u.ratings.hyper : u.ratings.bullet);
     // chess.com-style account menu: click your name for profile, settings and sign out
-    const profUrl = '/member/' + encodeURIComponent(u.name);
     const item = (href, t, sub) => h('a', { class: 'mm-item', href }, h('b', null, t), sub ? h('span', null, sub) : null);
     const menu = h('div', { class: 'me-menu', hidden: true, role: 'menu' },
-      item(profUrl, 'Profile', 'Your games and stats'), item('/settings/profile', 'Edit profile', 'Picture, bio, country'),
-      item('/settings/board', 'Board and pieces'), item('/settings/sound', 'Sound'), item('/settings/password', 'Password'),
+      item('/profile', 'Profile', 'Your rating, records and best hours'), item('/settings/profile', 'Edit profile', 'Picture, bio, country'),
+      item('/settings/board', 'Settings', 'Boards, pieces, clocks, sound'), item('/settings/account', 'Account', 'Password and devices'),
       u.role === 'admin' || u.role === 'mod' ? item('/admin', 'Admin') : null,
       h('button', { class: 'mm-item mm-out', onclick: async () => { const { logout } = await import('./account.js'); await logout(); go('/'); } }, h('b', null, 'Sign out')));
     const close = () => { menu.hidden = true; chip.setAttribute('aria-expanded', 'false'); };
@@ -110,7 +109,7 @@ async function openPlayer(main, name) {
   playerKey = S.site + ':' + S.user.toLowerCase(); if (my === seq) go('/analysis', true); // unless they went somewhere else meanwhile
 }
 
-const TITLES = { '': 'Hyperbullet chess trainer', play: 'Play', train: 'Hyperbullet trainer', blunders: 'Fix your blunders', friend: 'Play a friend', modes: 'Modes', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', analysis: 'Analysis', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'About', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
+const TITLES = { '': 'Hyperbullet chess trainer', play: 'Play', train: 'Hyperbullet trainer', blunders: 'Fix your blunders', friend: 'Play a friend', modes: 'Modes', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', analysis: 'Analysis', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'About', profile: 'Your profile', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
 let seq = 0;
 let userReady = Promise.resolve();
 // a page change is one quick motion (feel.js). The bar at the top only shows when something is slow to arrive
