@@ -108,7 +108,7 @@ async function openPlayer(main, name) {
   playerKey = S.site + ':' + S.user.toLowerCase(); if (my === seq) go('/analysis', true); // unless they went somewhere else meanwhile
 }
 
-const TITLES = { '': 'Hyperbullet chess trainer', play: 'Play', train: 'Hyperbullet trainer', blunders: 'Fix your blunders', friend: 'Play a friend', modes: 'Modes', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', analysis: 'Analysis', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'Licences', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
+const TITLES = { '': 'Hyperbullet chess trainer', play: 'Play', train: 'Hyperbullet trainer', blunders: 'Fix your blunders', friend: 'Play a friend', modes: 'Modes', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', analysis: 'Analysis', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'About', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
 let seq = 0;
 let userReady = Promise.resolve();
 // a page change is one quick motion (feel.js). The bar at the top only shows when something is slow to arrive

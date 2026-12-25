@@ -1,5 +1,5 @@
 import { CFG, ready as cfgReady } from '../config.js';
-// hypechess — Licences (AGPL-3.0-or-later)
+// hypechess — About: what this is, how the clones work, and what it is built with (AGPL-3.0-or-later)
 import { h, link } from '../util.js';
 
 const CREDITS = [
@@ -22,10 +22,18 @@ const CREDITS = [
 
 export async function render(root) {
   await cfgReady; const extra = CFG.v.content.about;
+  const part = (t, ...p) => h('section', null, h('h2', null, t), ...p.map(x => h('p', null, x)));
   root.replaceChildren(h('div', { class: 'box about' },
-    h('h1', null, 'Licences'),
+    h('h1', null, 'About Hypechess'),
+    h('p', { class: 'ab-l' }, 'A free chess site for bullet players, above all for 30-second games. Made by Tix, who plays them every day.'),
     ...(extra ? extra.split(/\n{2,}/).map(t => h('p', null, t)) : []),
-    h('p', null, link('https://github.com/0tix0/hypechess', 'Hypechess source'), ', AGPL-3.0-or-later'),
+    h('div', { class: 'ab-g' },
+      part('How a clone works', 'A clone is built from a year of somebody’s public games: the openings they choose, how careful they are, how long they think and when they premove.', 'Its moves come from a network trained on human games, not from a chess engine. Against someone rated lower it also looks for moves that are hard to answer, the way strong players do.'),
+      part('The masters', 'They are computer players made from public games. The players themselves are not involved.'),
+      part('Where the numbers come from', 'The trainer compares you with real rated games from chess.com: 177,000 of 30 seconds and 356,000 of one minute. The positions in Modes come from the same kind of games.'),
+      part('Your games', ['They are read from the public archives of chess.com and Lichess and kept in your browser. ', h('a', { href: '/privacy' }, 'Privacy')]),
+      part('Say hello', ['Something broken, or an idea? ', h('a', { href: 'mailto:contact@hypechess.pro' }, 'contact@hypechess.pro'), ', or @benthecreatord on Discord.'])),
+    h('h2', null, 'Built with'), h('p', null, 'Hypechess is free software: ', link('https://github.com/0tix0/hypechess', 'the source'), ' is AGPL-3.0-or-later. It stands on this work:'),
     h('div', { class: 'tbl' }, h('table', { class: 'slist' },
       h('thead', null, h('tr', null, h('th', null, 'Uses'), h('th', null, 'For'), h('th', null, 'Licence'))),
       h('tbody', null, ...CREDITS.map(([n, f, l, u]) => h('tr', null, h('td', null, link(u, n)), h('td', null, f), h('td', null, l))))))));

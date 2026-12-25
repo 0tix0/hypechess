@@ -4,6 +4,8 @@ import { PERSONA6 } from './persona6.js';
 let all = null;
 const data = () => (all ||= fetch('/data/clones/list.json').then(r => (r.ok ? r.json() : null)).then(j => j || { list: [], avg: null }).catch(() => { all = null; return { list: [], avg: null }; }));
 export const famous = async () => (await data()).list;
+// a different one every day
+export const ofDay = async () => { const L = await famous(); return L[Math.floor(Date.now() / 864e5) % Math.max(1, L.length)] || null; };
 export const famousOf = async id => (await famous()).find(f => f.id.toLowerCase() === String(id).toLowerCase()) || null;
 export async function famousPersona(id, cls) {
   const f = await famousOf(id); if (!f || !f.speeds[cls]) return null;

@@ -4,8 +4,9 @@ import { calm } from './feel.js';
 const WARM = [44, 24, 12], shade = (c, k) => `rgb(${c.map((v, i) => Math.round(v * k + WARM[i] * (1 - k))).join(',')})`;
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), css = (c, k = 1) => `rgb(${c.map(v => Math.max(0, Math.min(255, Math.round(v * k)))).join(',')})`;
 const IMG = {}, piece = p => (IMG[p] ||= new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = `/piece/${document.documentElement.dataset.piece || 'cburnett'}/${p}.svg`; }));
+// down: the piece has been knocked over
 // el: a canvas. sky: 64 numbers 0…99, a1 first. o: { light, dark, men: 'wN' (stands on `spot`), spot, tall (0…1 of the width), grow (ms, 0: at once) }
-export function skyline(el, sky, { light = '#f0d9b5', dark = '#b58863', man = null, spot = null, tall = .4, grow = 900, pad = .02 } = {}) {
+export function skyline(el, sky, { light = '#f0d9b5', dark = '#b58863', man = null, spot = null, tall = .4, grow = 900, pad = .02, down = false } = {}) {
   const L = rgb(light), D = rgb(dark), top = Math.max(1, ...sky), v = sky.map(x => x / top), at = spot ?? v.indexOf(1), c = el.getContext('2d'); let img = null, raf = 0, t0 = 0, dead = false;
   const size = () => { const k = Math.min(2, window.devicePixelRatio || 1), W = el.clientWidth || 260, H = el.clientHeight || 220; if (el.width !== Math.round(W * k)) { el.width = Math.round(W * k); el.height = Math.round(H * k); } return [el.width, el.height]; };
   // f(i): how far tower i has risen, 0…1
@@ -21,7 +22,7 @@ export function skyline(el, sky, { light = '#f0d9b5', dark = '#b58863', man = nu
       if (img && i === at) { stand = [a, b, z]; }
     }
     // their piece, on the square they go to more than anyone
-    if (stand) { const [a, b, z] = stand, q = P(a + .5, b + .5, z), cx = Math.max(S * .36, Math.min(W - S * .36, q[0])), cy = q[1]; c.fillStyle = 'rgba(30,14,4,.4)'; c.beginPath(); c.ellipse(cx, cy, w * .8, h * .8, 0, 0, 7); c.fill(); c.drawImage(img, cx - S / 2, cy - S * .885, S, S); }
+    if (stand) { const [a, b, z] = stand, q = P(a + .5, b + .5, z), cx = Math.max(S * .36, Math.min(W - S * .36, q[0])), cy = q[1]; c.fillStyle = 'rgba(30,14,4,.4)'; c.beginPath(); c.ellipse(cx, cy, w * .8, h * .8, 0, 0, 7); c.fill(); if (!down) c.drawImage(img, cx - S / 2, cy - S * .885, S, S); else { c.save(); c.translate(cx, cy - S * .2); c.rotate(-1.38); c.drawImage(img, -S / 2, -S * .5, S, S); c.restore(); } }
   }
   const ease = x => 1 - (1 - x) ** 3, still = () => 1;
   function rise(ms) { cancelAnimationFrame(raf); if (!ms || calm()) return draw(still); t0 = performance.now(); const go = t => { if (dead || !el.isConnected) return; const x = Math.max(0, (t - t0) / ms); draw(i => ease(Math.max(0, Math.min(1, x * 1.9 - ((i % 8) + (i >> 3)) / 14 * .9)))); if (x < 1) raf = requestAnimationFrame(go); else draw(still); }; raf = requestAnimationFrame(go); }

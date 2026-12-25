@@ -14,7 +14,7 @@ import { markActivity } from '../streak.js';
 import { roll, land } from '../feel.js';
 import { RUSH } from './rush.js';
 import { men } from './lobby.js';
-import { famous } from '../brain/famous.js';
+import { ofDay } from '../brain/famous.js';
 import { skyline } from '../skyline.js';
 
 let live = null, sub = null, seq = 0;
@@ -50,7 +50,7 @@ async function hall(root) {
       tile('mates', mini('r1n2rk1/pbpn3p/1pBPp1p1/1N2bpq1/8/2N5/PPP3PP/R2Q1RK1 b - - 0 1', 'b', ['d3', 'c4']), 'Mate in one, one minute. A real player had each of these and missed it.', 'Play'),
       tile('traps', mini('r1bqkb1r/pppp1ppp/2n5/4p3/2B1n3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 1', 'w', ['f6', 'e4'], [{ orig: 'c3', dest: 'e4', brush: 'blue' }]), 'A piece looks free. Two seconds to decide: take it, or leave it?', 'Play'),
       tile('one', clock, PLAY.one.line, 'Play'), tile('shrink', bars, PLAY.shrink.line, 'Play'), six)));
-  famous().then(L => { const f = L[Math.floor(Date.now() / 864e5) % Math.max(1, L.length)]; if (!f || my !== seq) return six.remove(); const cv = h('canvas', { 'aria-hidden': 'true' }), who = f.name.split(' ')[0]; six.href = '/clone/' + f.id; six.replaceChildren(h('div', { class: 'mo-sky', style: `--c:${f.colour}` }, cv), h('div', { class: 'tr-t' }, h('h2', null, `Beat ${who}`), h('p', null, `A clone of ${f.name}, with a few seconds on the clock against your thirty. Win and ${who} gets more time.`), h('span', { class: 'button' }, 'Play'), h('small', null, 'A different master every day'))); requestAnimationFrame(() => skyline(cv, f.tower, { man: 'w' + f.man, spot: f.spot })); });
+  ofDay().then(f => { if (!f || my !== seq) return six.remove(); const cv = h('canvas', { 'aria-hidden': 'true' }), who = f.name.split(' ')[0]; six.href = '/clone/' + f.id; six.replaceChildren(h('div', { class: 'mo-sky', style: `--c:${f.colour}` }, cv), h('div', { class: 'tr-t' }, h('h2', null, `Beat ${who}`), h('p', null, `A clone of ${f.name}, with a few seconds on the clock against your thirty. Win and ${who} gets more time.`), h('span', { class: 'button' }, 'Play'), h('small', null, 'A different master every day'))); requestAnimationFrame(() => skyline(cv, f.tower, { man: 'w' + f.man, spot: f.spot })); });
   land(root.querySelectorAll('.mo-t'), { step: 40 });
 }
 

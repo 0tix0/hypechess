@@ -17,6 +17,7 @@ import { backToGame } from './rated.js';
 import { saveClone, dropClone, keptClone } from '../running.js';
 import { whoBox, lookup, face, myId, myRating } from '../who.js';
 import { skyline } from '../skyline.js';
+import { masterCard, bestOf, oddsOf, saveOdds, evenWin, first, secs } from '../mastercard.js';
 import { Eng } from '../engine.js';
 import { moveSound } from '../sound.js';
 import { Chess } from '../chesslib.js';
@@ -88,23 +89,10 @@ function opens(P) {
   return [w.length ? `Opens ${w[0][0]} ${Math.round(100 * w[0][1] / n)}% of the time.` : '', e || d ? `Answers ${[e && 'e4 with ' + e, d && 'd4 with ' + d].filter(Boolean).join(', ')}.` : ''].filter(Boolean).join(' ');
 }
 
-// ---------- time odds: how much clock a much stronger player gets. Win and they get more, lose and they get less ----------
-const oddsKey = (id, tc) => id.toLowerCase() + ':' + tc, half = x => Math.round(x * 2) / 2;
-async function oddsOf(id, tc, theirs, mine) { const O = await kv.get('odds', {}), k = O[oddsKey(id, tc)], base = +tc.split('+')[0]; if (k) return k; return { t: half(base * Math.max(.3, Math.min(.85, 1 - (theirs - (mine || 1500)) / 2600))), w: 0, l: 0, d: 0, best: 0 }; }
-async function saveOdds(id, tc, o, res) { const O = await kv.get('odds', {}), base = +tc.split('+')[0], n = { ...o, [res === 'win' ? 'w' : res === 'loss' ? 'l' : 'd']: (o[res === 'win' ? 'w' : res === 'loss' ? 'l' : 'd'] || 0) + 1 }; if (res === 'win') { n.best = Math.max(n.best || 0, o.t); n.t = Math.min(base, half(Math.max(o.t + .5, o.t * 1.18))); } else if (res === 'loss') n.t = Math.max(2, half(Math.min(o.t - .5, o.t * .87))); O[oddsKey(id, tc)] = n; await kv.set('odds', O); return n; }
-const secs = t => (t % 1 ? t.toFixed(1) : String(t)) + 's', short = n => n.split(' ').at(-1), lineText = L => L.map((m, i) => (i % 2 ? '' : `${i / 2 + 1}.`) + m).join(' ');
+const short = n => n.split(' ').at(-1), lineText = L => L.map((m, i) => (i % 2 ? '' : `${i / 2 + 1}.`) + m).join(' ');
 // all your games against a clone: { id: { w, l, d } }
 async function tally(id, res) { const S0 = await kv.get('clonescore', {}), k = id.toLowerCase(), s = S0[k] ||= { w: 0, l: 0, d: 0 }; if (res) { s[res === 'win' ? 'w' : res === 'loss' ? 'l' : 'd']++; await kv.set('clonescore', S0); } return s; }
 
-// ---------- a master's card: their colour, their piece, and their sculpture ----------
-const first = n => n.split(' ')[0];
-// what they play far more often against weaker players than against equals
-function expect(f) { const L = []; for (const c of ['b', 'w']) for (const [m, pc] of f.weak[c].top) { const was = (f.even[c].top.find(x => x[0] === m) || [0, 0])[1]; if (pc >= 10) L.push([pc - was, (c === 'w' ? '1.' : '…') + m]); } return L.sort((a, b) => b[0] - a[0]).slice(0, 2).map(x => x[1]); }
-function masterCard(f, s, onclick) {
-  const cv = h('canvas', { 'aria-hidden': 'true' }), n = s ? s.w + s.l + s.d : 0; let art = null;
-  const el = h('button', { type: 'button', class: 'gmc', style: `--c:${f.colour}`, onclick, 'aria-label': `Play a clone of ${f.name}`, onpointerenter: e => { if (e.pointerType !== 'touch' && art) art.wave(); } }, h('span', { class: 'gmc-t' }, h('i', null, f.title), h('b', { class: 'n' }, f.r)), cv, h('span', { class: 'gmc-n' }, h('b', { class: f.name.length > 15 ? 'long' : '' }, f.name), h('small', null, n ? `You ${s.w}, ${first(f.name)} ${s.l}${s.d ? `, ${s.d} drawn` : ''}` : `Likes ${expect(f).join(' and ')}`)));
-  el.build = () => { art = skyline(cv, f.tower, { man: 'w' + f.man, spot: f.spot }); }; return el;
-}
 // the tricks a clone tried in this game, and which ones worked
 function trickList(T, who, ui, cg) {
   const L = T.filter(t => t.reply || t.pet), hit = L.filter(t => t.fell).length; if (!L.length) return '';
@@ -136,15 +124,16 @@ export async function render(root, preset) {
   // ---------- nobody chosen yet: a name, or someone who beat you ----------
   async function ask() {
     view++; if (detach) { detach(); detach = null; } P = null; name = ''; fam = null; side.className = 'panel cl ms'; ui.root.classList.remove('on'); ui.root.classList.add('pick'); ui.after(); ui.result('', ''); ui.post.replaceChildren(); ui.reset(START, []); cg.set({ fen: START, lastMove: undefined, check: false, drawable: { autoShapes: [] } }); ui.players({ name: 'Clone', bot: true }, meP()); showClock();
-    const lists = h('div', { class: 'ms-ls' }), cards = h('div', { class: 'mcs' }), sec = h('section', { class: 'ms-sec', hidden: true }), my = view; if (/^\/clone\/./.test(location.pathname)) history.replaceState(history.state, '', '/clone');
-    side.replaceChildren(h('div', { class: 'ms-top' }, h('div', { class: 'ms-ask' }, h('h1', null, 'Play a clone'), h('p', { class: 'cl-p' }, 'Any player on chess.com or Lichess. The clone plays their openings, at their speed, with their mistakes.'), whoBox({ big: true, focus: true, placeholder: 'Who do you want to play?', pick: (id, p) => { player = p; start(id); } })), lists), sec);
+    const self = h('div', { class: 'ms-me' }), lists = h('div', { class: 'ms-ls' }), cards = h('div', { class: 'mcs' }), sec = h('section', { class: 'ms-sec', hidden: true }), my = view; if (/^\/clone\/./.test(location.pathname)) history.replaceState(history.state, '', '/clone');
+    side.replaceChildren(h('div', { class: 'ms-top' }, h('div', { class: 'ms-ask' }, h('h1', null, 'Play a clone'), h('p', { class: 'cl-p' }, 'Any player on chess.com or Lichess. The clone plays their openings, at their speed, with their mistakes.'), whoBox({ big: true, focus: true, placeholder: 'Who do you want to play?', pick: (id, p) => { player = p; start(id); } }), self), lists), sec);
     const id = myId(), [six, old, masters, S, O] = await Promise.all([id ? kv.get('sixty:' + id.toLowerCase()) : null, kv.get('clones', []), famous().catch(() => []), kv.get('clonescore', {}), kv.get('odds', {})]); if (my !== view || vid !== liveView) return;
-    const seen = new Set([...(id ? [nameOf(id).toLowerCase()] : []), ...masters.map(f => f.id)]), row = (oid, small, t) => { const pic = face({ name: nameOf(oid) }); lookup(oid).then(p => { if (p && p.pic && pic.isConnected) pic.replaceWith(face(p)); }).catch(() => {}); return h('button', { class: 'yc-p key', type: 'button', onclick: () => { if (t) picked = tc = t; player = null; start(oid); } }, pic, h('span', null, h('b', null, nameOf(oid)), h('small', null, small))); };
+    const seen = new Set([...(id ? [nameOf(id).toLowerCase()] : []), ...masters.map(f => f.id)]), row = (oid, small, t) => { const pic = face({ name: nameOf(oid) }); lookup(oid).then(p => { if (p && p.pic && pic.isConnected) pic.replaceWith(face(p)); }).catch(() => {}); return h('button', { class: 'yc-p key', type: 'button', onclick: () => { if (t) picked = tc = t; player = null; start(oid); } }, pic, h('span', null, h('b', null, oid === id ? 'Play yourself' : nameOf(oid)), h('small', null, small))); };
+    if (id) self.replaceChildren(row(id, 'Your own openings and habits against you'));
     const beat = []; for (const g of six ? six.L.slice().reverse() : []) { const k = (g.opp || '').toLowerCase(); if (g.s !== 0 || !k || seen.has(k)) continue; seen.add(k); beat.push(row((isLi(id) ? 'li:' : '') + g.opp, [g.or, clockName(g.tc)].filter(Boolean).join(', '), g.tc)); if (beat.length === 3) break; }
     const had = old.filter(x => !seen.has(nameOf(x.id).toLowerCase())).slice(0, 3).map(x => row(x.id, x.r ? `about ${x.r}` : isLi(x.id) ? 'Lichess' : 'chess.com'));
     lists.replaceChildren(...[['They beat you', beat], ['Played before', had]].filter(x => x[1].length).map(([t, L]) => h('div', { class: 'cl-l' }, h('h2', null, t), ...L))); land(lists.querySelectorAll('.yc-p'), { step: 30 });
-    if (!masters.length) return; sec.hidden = false; cards.replaceChildren(...masters.map(f => masterCard(f, S[f.id], () => { player = null; start(f.id); })));
-    sec.replaceChildren(h('div', { class: 'tr-h' }, h('h2', null, 'Masters'), h('span', null, 'Built from a year of their own games. They know your rating, and they play like it.')), cards, h('p', { class: 'ms-note' }, 'Each sculpture is a chessboard: the higher a square, the more often their pieces go there. These are computer players made from public games. The players themselves are not involved.'));
+    if (!masters.length) return; sec.hidden = false; cards.replaceChildren(...masters.map(f => masterCard(f, { s: S[f.id], O, onclick: () => { player = null; start(f.id); } }))); const nb = masters.filter(f => bestOf(O, f.id)).length;
+    sec.replaceChildren(h('div', { class: 'tr-h' }, h('h2', null, 'Masters'), h('span', null, 'Built from a year of their own games. They know your rating, and they play like it.'), h('b', { class: 'ms-nb' }, nb ? `${nb} of ${masters.length} beaten` : '')), cards, h('p', { class: 'ms-note' }, 'Each sculpture is a chessboard: the higher a square, the more often their pieces go there. These are computer players made from public games. The players themselves are not involved.'));
     land(cards.children, { step: 34, from: 18 }); [...cards.children].forEach((c, i) => setTimeout(() => c.isConnected && c.build(), 60 + i * 45));
   }
 
@@ -291,6 +280,7 @@ export async function render(root, preset) {
             moves: histV, clocks: g.log.map(l => l.left), tc: T, result: res === 'draw' ? '½-½' : won === (me === 'w') ? '1-0' : '0-1', reason: why, orient: me, back: '/clone' })) }, 'Game Review') : null);
         if (res === 'abort') return;
         const whoN = master ? first(master.name) : called(P || { name }); tally(P.name, res).catch(() => {});
+        if (master && !O1 && won) oddsOf(master.id, tcNow, master.r, myR).then(o => evenWin(master.id, tcNow, o)).then(() => { if (ui.post.isConnected) ui.post.prepend(h('p', { class: 'cl-next' }, h('b', null, `You beat ${whoN} with the same clock.`))); chord(); });
         if (O1) saveOdds(master.id, tcNow, O1, res).then(n => { odds = n; if (ui.post.isConnected) ui.post.prepend(h('p', { class: 'cl-next' }, h('b', null, won ? `You beat ${whoN} with ${secs(O1.t)} on their clock.` : res === 'draw' ? `A draw against ${secs(O1.t)}.` : `${whoN} needed only ${secs(O1.t)}.`), ` Next time: ${secs(n.t)}.`)); });
         ui.post.append(trickList(B.tricks, whoN, ui, cg));
         { const { book: bk, premoves: pm } = B.stats, own = `came from ${called(P || { name })}'s own openings`; if (!master && bk + pm) ui.post.append(h('p', { class: 'pg-o' }, bk ? `${bk} of its moves ${own}${pm ? `, ${pm} were premoves` : ''}.` : `${pm} of its moves were premoves.`)); }

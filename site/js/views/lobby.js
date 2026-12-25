@@ -68,9 +68,11 @@ export async function render(root) {
   };
   drawPeople(); const off = bus.on('lobby', () => { if (!people.isConnected) return off(); drawPeople(); });
 
+  // on a tall screen there is room for the master of the day
+  const daily = h('a', { class: 'hm-day', hidden: true }); if (matchMedia('(min-height: 900px) and (min-width: 1241px)').matches) Promise.all([import('../brain/famous.js'), import('../skyline.js')]).then(async ([a, b]) => { const f = await a.ofDay(); if (!f || !daily.isConnected) return; const cv = h('canvas', { 'aria-hidden': 'true' }), who = f.name.split(' ')[0]; daily.href = `/clone/${f.id}?tc=30`; daily.style.setProperty('--c', f.colour); daily.replaceChildren(h('div', null, cv), h('span', null, h('b', null, `Beat ${who}`), h('small', null, `${f.title} ${f.r}. A few seconds against your thirty.`))); daily.hidden = false; b.skyline(cv, f.tower, { man: 'w' + f.man, spot: f.spot }); }).catch(() => {});
   const you = h('aside', { class: 'r-side hm-you' });
   root.replaceChildren(h('div', { class: 'round home' }, you, h('div', { class: 'r-board' }, h('div', { class: 'board-wrap' }, boardEl), hint),
-    h('section', { class: 'panel hm-go' }, h('h1', null, 'Play'), h('div', { class: 'pn' }, tcs), h('div', { class: 'pn pn-f' }, foes, note), h('div', { class: 'pn pn-s' }, sides), h('div', { class: 'pn dock' }, goBtn), h('div', { class: 'pn' }, people))));
+    h('section', { class: 'panel hm-go' }, h('h1', null, 'Play'), h('div', { class: 'pn' }, tcs), h('div', { class: 'pn pn-f' }, foes, note), h('div', { class: 'pn pn-s' }, sides), daily, h('div', { class: 'pn dock' }, goBtn), h('div', { class: 'pn' }, people))));
   ready(); import('../you.js').then(m => m.youCard(you)).catch(e => console.error(e));
   // the keyboard works too: Enter plays, 1 to 5 picks the level
   home = e => { if (!goBtn.isConnected) return leaveHome(); if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (e.target.closest && e.target.closest('input, select, textarea, button, a, .modal-veil'))) return; if (e.key === 'Enter') { e.preventDefault(); goBtn.click(); } else if (foes.children[+e.key - 1]) foes.children[+e.key - 1].click(); };

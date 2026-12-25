@@ -50,5 +50,12 @@ async function drawDay(el) {
 function nameless(el, change = false) {
   const day = h('div', { class: 'yc-d' }), box = whoBox({ big: true, focus: change, pick: id => { setMyId(id); youCard(el, { fresh: true }); } });
   el.replaceChildren(h('div', { class: 'yc-w' }, h('h2', null, change ? 'Who are you?' : 'Bring your games'), h('p', { class: 'muted' }, change ? '' : 'Train on your own mistakes and play clones of the people who beat you.'), box, change ? h('button', { class: 'linkish', onclick: () => youCard(el) }, 'Keep ' + nameOf(myId())) : ''), day);
-  if (!change) drawDay(day);
+  if (!change) { drawDay(day); masters(el); }
+}
+// somebody new: three famous players to try first
+async function masters(el) {
+  try {
+    const [{ famous }, { masterCard }, O] = await Promise.all([import('./brain/famous.js'), import('./mastercard.js'), kv.get('odds', {})]), all = await famous(), L = ['hikaru', 'magnuscarlsen', 'penguingm1'].map(id => all.find(f => f.id === id)).filter(Boolean); if (!L.length || !el.isConnected || myId()) return;
+    const cards = L.map(f => masterCard(f, { O, href: '/clone/' + f.id, mini: true })); el.append(h('div', { class: 'yc-l yc-m' }, h('h2', null, 'Play a clone', h('a', { href: '/clone' }, 'All players')), h('div', { class: 'mcs three' }, ...cards))); land(cards, { step: 60 }); cards.forEach((c, i) => setTimeout(() => c.isConnected && c.build(), 80 + i * 90));
+  } catch (e) { /* the page works without them */ }
 }
