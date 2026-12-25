@@ -16,7 +16,7 @@ export function startFeel() {
 // a number runs up (or down) to its new value
 export function roll(el, to, { from = null, ms = 650, text = v => String(Math.round(v)) } = {}) {
   const a = from ?? (parseFloat(String(el.textContent).replace(/[^\d.-]/g, '')) || 0); if (calm() || a === to) { el.textContent = text(to); return Promise.resolve(); }
-  return new Promise(res => { const t0 = performance.now(), my = el._roll = {}; const f = t => { if (el._roll !== my) return res(); const x = Math.min(1, (t - t0) / ms), e = 1 - (1 - x) ** 4; el.textContent = text(a + (to - a) * e); if (x < 1 && el.isConnected) requestAnimationFrame(f); else { el.textContent = text(to); res(); } }; requestAnimationFrame(f); });
+  return new Promise(res => { const t0 = performance.now(), my = el._roll = {}; const f = t => { if (el._roll !== my) return res(); const x = Math.max(0, Math.min(1, (t - t0) / ms)), e = 1 - (1 - x) ** 4; el.textContent = text(a + (to - a) * e); if (x < 1 && el.isConnected) requestAnimationFrame(f); else { el.textContent = text(to); res(); } }; requestAnimationFrame(f); });
 }
 
 // a rank of squares: progress on this site is always squares filling up, left to right

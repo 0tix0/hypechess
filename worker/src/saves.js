@@ -2,7 +2,7 @@
 // The browser merges; the server only keeps the newest copy of each part and refuses a write that was made without seeing it.
 import { json, bad, body, limit, now, sha256 } from './lib.js';
 import { requireUser } from './auth.js';
-const KEY = /^(me|streak|day|drills|(blunders2|weak2):[a-z0-9:_-]{1,40})$/, MAX = 700e3, KEYS = 14;
+const KEY = /^(me|streak|day|race|drills|(blunders2|weak2):[a-z0-9:_-]{1,40})$/, MAX = 700e3, KEYS = 14;
 export async function list(req, env, url) {
   const s = await requireUser(req, env); if (s.guest) return json({ rows: [] });
   const since = Math.max(0, +url.searchParams.get('since') || 0);

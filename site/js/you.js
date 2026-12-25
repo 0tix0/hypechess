@@ -43,7 +43,7 @@ export async function youCard(el, { fresh = false } = {}) {
 }
 async function drawDay(el) {
   const [d, st] = await Promise.all([loadDay(), getStreak()]); if (!el.isConnected) return; const r = Rank(SQUARES, { done: d.done });
-  el.replaceChildren(h('h2', null, 'Today', st.current > 1 ? h('small', null, `${st.current} days in a row`) : ''), r, h('a', { class: 'button button-empty', href: '/train/today' }, d.done >= SQUARES ? 'Done. Go again' : d.done ? 'Carry on' : 'Start training'));
+  el.replaceChildren(h('h2', null, 'Hyperbullet training', st.current > 1 ? h('small', null, `${st.current} days in a row`) : ''), r, h('a', { class: 'button button-empty', href: '/train/today' }, d.done >= SQUARES ? 'Done. Go again' : d.done ? 'Carry on' : 'Start training'));
 }
 function nameless(el, change = false) {
   const day = h('div', { class: 'yc-d' }), box = whoBox({ big: true, focus: change, pick: id => { setMyId(id); youCard(el, { fresh: true }); } });

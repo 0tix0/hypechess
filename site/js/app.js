@@ -32,7 +32,6 @@ const ROUTES = {
   'puzzles': ['puzzles', v('puzzles')],
   'puzzles/storm': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'storm'))],
   'puzzles/streak': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'streak'))],
-  'bullet': ['bullet', v('bullet')],
   'blunders': ['blunders', v('blunders')],
   'friend': ['play', v('friend')],
   'puzzles/themes': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'themes'))],
@@ -52,11 +51,11 @@ const ROUTES = {
   'admin': [null, v('admin')],
 };
 // old links keep working
-const LEGACY = { 'train/fix': 'blunders', fix: 'blunders', '@': 'member', members: 'member', games: 'analysis', dash: 'analysis', 'analysis/games': 'analysis', 'analysis/insights': 'analysis', 'analysis/openings': 'analysis', openings: 'analysis', start: 'analysis', review: 'analysis/review',
+const LEGACY = { 'train/fix': 'blunders', 'bullet/finish': 'train/winning', 'bullet/scramble': 'train/scramble', 'bullet/opening': 'train/opening', 'bullet/dodge': 'train/answers', 'bullet/retake': 'train/answers', 'bullet/check': 'train/answers', 'bullet/flow': 'train/middlegame', bullet: 'train', fix: 'blunders', '@': 'member', members: 'member', games: 'analysis', dash: 'analysis', 'analysis/games': 'analysis', 'analysis/insights': 'analysis', 'analysis/openings': 'analysis', openings: 'analysis', start: 'analysis', review: 'analysis/review',
   drills: 'train', daily: 'train', bots: 'play', convert: 'train', playbook: 'train', players: 'play', 'play/replay': 'play', 'play/clone': 'clone', forgot: 'recover', reset: 'recover',
   'train/daily': 'train', 'train/recap': 'train', 'train/won': 'train', 'train/mates': 'train', 'train/speedrun': 'train' };
 const NAV = [['play', 'Play', 'play'], ['train', 'Train', 'train'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis']];
-const UNDER = { blunders: 'train', bullet: 'train', puzzles: 'train' }; // pages that belong to a menu item
+const UNDER = { blunders: 'train', puzzles: 'train' }; // pages that belong to a menu item
 
 function header() {
   const gear = h('a', { class: 'gear', href: '/settings', title: 'Settings', 'aria-label': 'Settings' }, navIcon('settings'));
@@ -108,7 +107,7 @@ async function openPlayer(main, name) {
   playerKey = S.site + ':' + S.user.toLowerCase(); if (my === seq) go('/analysis', true); // unless they went somewhere else meanwhile
 }
 
-const TITLES = { train: 'Train', blunders: 'Fix your blunders', 'bullet/finish': 'Finish it', friend: 'Play a friend', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', bullet: 'Bullet trainer', analysis: 'Analysis', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'Licences', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
+const TITLES = { '': 'Hyperbullet chess trainer', play: 'Play', train: 'Hyperbullet trainer', blunders: 'Fix your blunders', friend: 'Play a friend', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', analysis: 'Analysis', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'Licences', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
 let seq = 0;
 let userReady = Promise.resolve();
 // a page change is one quick motion (feel.js). The bar at the top only shows when something is slow to arrive
@@ -147,7 +146,7 @@ export async function route() {
   }
   if (isHidden(key)) { go('/', true); return; } // paused features (see features.js)
   await (ME.ready || loadMe()); if (my !== seq) return;
-  const top = key.split('/')[0]; { const u = { '': 'play', play: 'play', bullet: 'drill', train: args[0] === 'today' ? 'today' : 'train' }[top] || top; if (['play', 'train', 'today', 'drill', 'blunders', 'puzzles', 'clone', 'analysis', 'review'].includes(u)) used(u); }
+  const top = key.split('/')[0]; { const u = { '': 'play', play: 'play', train: args[0] === 'today' ? 'today' : args[0] ? 'drill' : 'train' }[top] || top; if (['play', 'train', 'today', 'drill', 'blunders', 'puzzles', 'clone', 'analysis', 'review'].includes(u)) used(u); }
   // each public page names its own address for search engines (index.html ships with the home page's)
   { const c = document.querySelector('link[rel="canonical"]'); if (c) c.href = 'https://hypechess.pro/' + path; }
   document.title = (TITLES[key] || TITLES[top] ? (TITLES[key] || TITLES[top]) + ' · Hypechess' : 'Hypechess');

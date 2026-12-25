@@ -1,26 +1,23 @@
 // Hypechess — your training goes where your account goes (AGPL-3.0-or-later)
 // Everything is kept in this browser first and works without a connection. With an account, the parts that took you effort
-// (name, streak, today's squares, drills, blunder boxes, weaknesses) are also kept online and merged between devices:
+// (name, streak, today's squares, training levels, blunder boxes) are also kept online and merged between devices:
 // nothing you did on one device is lost because of another.
 import { kv, prefs, bus, liveGames } from './util.js';
 import { ME, api } from './account.js';
-import { DRILLS } from './drills.js';
-import { boxes } from './leaks.js';
 import { S, setUser } from './data.js';
 
-const ours = k => /^(me|streak|day|drills|(blunders2|weak2):[a-z0-9:_-]{1,40})$/.test(k), on = () => ME.user && !ME.user.guest;
-const read = async k => (k === 'me' ? prefs.get('me', null) : kv.get(k, null)), write = async (k, v) => { if (k === 'me') { prefs.set('me', v); if (v && v.user && !S.user) setUser(v.site, v.user); return; } quiet.add(k); try { await kv.set(k, v); } finally { quiet.delete(k); } if (k.startsWith('weak2:') && boxes[k.slice(6)]) Object.assign(await boxes[k.slice(6)], v); };
+const ours = k => /^(me|streak|day|race|blunders2:[a-z0-9:_-]{1,40})$/.test(k), on = () => ME.user && !ME.user.guest;
+const read = async k => (k === 'me' ? prefs.get('me', null) : kv.get(k, null)), write = async (k, v) => { if (k === 'me') { prefs.set('me', v); if (v && v.user && !S.user) setUser(v.site, v.user); return; } quiet.add(k); try { await kv.set(k, v); } finally { quiet.delete(k); } };
 const quiet = new Set(), dirty = new Set(); let timer = 0, busy = null, last = 0;
 
 // ---------- one part, two devices ----------
 const by = (a, b, f) => ((f(a) ?? 0) >= (f(b) ?? 0) ? a : b);
 const MERGE = {
   me: (a, b) => (a && a.user ? a : b),
-  day: (a, b) => (a.d === b.d ? by(a, b, x => x.done) : by(a, b, x => Date.parse(x.d))),
+  day: (a, b) => (a.d === b.d ? by(a, b, x => (x.v || 0) * 100 + x.done) : by(a, b, x => Date.parse(x.d))),
   streak: (a, b) => { const x = a.lastDay === b.lastDay ? by(a, b, s => s.current) : (a.lastDay || '') > (b.lastDay || '') ? a : b, days = [...new Set([...(a.days || []), ...(b.days || [])])].sort().slice(-61); return { ...x, best: Math.max(a.best || 0, b.best || 0), days }; },
-  drills: (a, b) => { const out = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const x = a[k], y = b[k]; if (!x || !y) { out[k] = x || y; continue; } const low = DRILLS[k] && DRILLS[k].low, runs = [...new Map([...y.runs, ...x.runs].map(r => [r.at || JSON.stringify(r), r])).values()].sort((p, q) => (p.at || 0) - (q.at || 0)).slice(-30), B = [x.best, y.best].filter(v => v != null); out[k] = { ...by(x, y, o => (o.runs.at(-1) || {}).at), best: B.length ? (low ? Math.min(...B) : Math.max(...B)) : null, runs }; } return out; },
+  race: (a, b) => { const st = {}, seen = { ...b.seen, ...a.seen }; for (const k of new Set([...Object.keys(a.st || {}), ...Object.keys(b.st || {})])) { const x = (a.st || {})[k], y = (b.st || {})[k]; if (!x || !y) { st[k] = x || y; continue; } const runs = [...new Map([...y.runs, ...x.runs].map(r => [r.at, r])).values()].sort((p, q) => p.at - q.at).slice(-60); st[k] = { r: (runs.at(-1) || x).r, n: Math.max(x.n, y.n), runs }; } for (const k in seen) { const x = (a.seen || {})[k], y = (b.seen || {})[k]; if (x && y) seen[k] = by(x, y, q => q.due); } return { st, seen, m: { ...b.m, ...a.m } }; },
   blunders2: (a, b) => { const C = new Map(); for (const c of [...(b.cards || []), ...(a.cards || [])]) { const o = C.get(c.id); C.set(c.id, o ? by(c, o, x => (x.n || 0) * 1e14 + (x.due || 0)) : c); } const cards = [...C.values()].sort((x, y) => y.end - x.end).slice(0, 600), keep = new Set(cards.map(c => c.gid)), games = {}; for (const [k, g] of Object.entries({ ...b.games, ...a.games })) if (keep.has(k)) games[k] = g; return { ...b, ...a, cards, games, done: { ...b.done, ...a.done } }; },
-  weak2: (a, b) => ({ ...b, ...a, g: { ...b.g, ...a.g }, seen: { ...b.seen, ...a.seen }, block: a.block || b.block, past: (a.past || []).length >= (b.past || []).length ? a.past : b.past }),
 };
 const merge = (k, a, b) => (a == null ? b : b == null ? a : MERGE[k.split(':')[0]](a, b));
 
@@ -36,7 +33,7 @@ async function take(k, row) { // a copy from the account: merge it in. true: our
 export function sync() { return busy ||= (async () => {
   if (!on()) return; const who = ME.user.name.toLowerCase(), was = prefs.get('savedFor', null); let changed = false;
   // this browser holds somebody else's training (they signed out here): theirs is safe in their account, so it makes room
-  if (was && was !== who) { for (const k of await kv.keys()) if (ours(k)) await kv.del(k); for (const k in boxes) delete boxes[k]; prefs.set('me', null); prefs.set('savedAt', {}); prefs.set('syncedTo', 0); changed = true; }
+  if (was && was !== who) { for (const k of await kv.keys()) if (ours(k)) await kv.del(k); prefs.set('me', null); prefs.set('savedAt', {}); prefs.set('syncedTo', 0); changed = true; }
   if (was !== who) { prefs.set('savedFor', who); prefs.set('savedAt', {}); prefs.set('syncedTo', 0); }
   const { rows } = await api('/save?since=' + prefs.get('syncedTo', 0)); last = Date.now();
   for (const r of rows) if (ours(r.k)) { try { changed = await take(r.k, r) || changed; } catch (e) { console.error('save', r.k, e); } prefs.set('syncedTo', Math.max(prefs.get('syncedTo', 0), r.at)); }

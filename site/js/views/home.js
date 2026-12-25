@@ -43,10 +43,10 @@ export async function render(root) {
 
   // ---------- what to work on: the leaks that show without an engine, biggest first ----------
   const work = [];
-  if (thrown.length >= 3) work.push([thrown.length / G.length * 3, `${thrown.length}`, `games lost on time while ahead on the board, out of your last ${G.length}`, '/bullet/finish', 'Practise finishing']);
-  if (L.length >= 10 && flagged.length / L.length > 0.35) work.push([flagged.length / G.length, `${pc(flagged.length, L.length)}%`, 'of your losses are on time', '/bullet/scramble', 'Practise scrambles']);
-  const p15 = at(15) || at(10); if (p15 && base && p15[2] - p15[1] > base * 0.03) work.push([(p15[2] - p15[1]) / base * 2, `${(p15[2] - p15[1]).toFixed(1)}s`, `behind on the clock by move ${p15[0]}`, '/bullet/opening', 'Practise fast openings']);
-  if (last5.length / (G.length || 1) > 0.12) work.push([last5.length / G.length, `${pc(last5.length, L.length)}%`, 'of your losses end in checkmate', '/bullet/dodge', 'Practise spotting threats']);
+  if (thrown.length >= 3) work.push([thrown.length / G.length * 3, `${thrown.length}`, `games lost on time while ahead on the board, out of your last ${G.length}`, '/train/winning', 'Train winning']);
+  if (L.length >= 10 && flagged.length / L.length > 0.35) work.push([flagged.length / G.length, `${pc(flagged.length, L.length)}%`, 'of your losses are on time', '/train/scramble', 'Train the last seconds']);
+  const p15 = at(15) || at(10); if (p15 && base && p15[2] - p15[1] > base * 0.03) work.push([(p15[2] - p15[1]) / base * 2, `${(p15[2] - p15[1]).toFixed(1)}s`, `behind on the clock by move ${p15[0]}`, '/train/opening', 'Practise fast openings']);
+  if (last5.length / (G.length || 1) > 0.12) work.push([last5.length / G.length, `${pc(last5.length, L.length)}%`, 'of your losses end in checkmate', '/train/answers', 'Practise spotting threats']);
   work.sort((a, b) => b[0] - a[0]);
   const workBox = h('section', { class: 'box an-work' }, h('h2', null, 'Work on this'), ...(work.length ? work.slice(0, 3).map(w => h('a', { class: 'an-leak', href: w[3] }, h('strong', null, w[1]), h('span', null, w[2]), h('em', null, w[4]))) : [h('p', { class: 'muted' }, 'Nothing stands out in these games.')]));
 
