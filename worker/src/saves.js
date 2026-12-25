@@ -21,7 +21,7 @@ export async function put(req, env) {
   return json({ ok: true, at });
 }
 // which parts of the site get used: one row per day, part and kind of visitor, nothing about who
-const PARTS = new Set(['play', 'train', 'today', 'drill', 'blunders', 'puzzles', 'modes', 'clone', 'clone-game', 'analysis', 'review', 'fix', 'named', 'daydone']);
+const PARTS = new Set(['play', 'train', 'today', 'drill', 'blunders', 'puzzles', 'modes', 'clone', 'clone-game', 'analysis', 'review', 'fix', 'named', 'daydone', 'warmup']);
 export async function used(req, env, ctx) {
   const b = await body(req); const P = Array.isArray(b.p) ? [...new Set(b.p)].filter(x => PARTS.has(x)).slice(0, 14) : []; if (!P.length) return json({ ok: true });
   await limit(env, 'used:' + (await sha256(req.headers.get('cf-connecting-ip') || '')).slice(0, 16), 60, 3600);

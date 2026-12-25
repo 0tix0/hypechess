@@ -147,7 +147,7 @@ export async function route() {
   }
   if (isHidden(key)) { go('/', true); return; } // paused features (see features.js)
   await (ME.ready || loadMe()); if (my !== seq) return;
-  const top = key.split('/')[0]; { const u = { '': 'play', play: 'play', train: args[0] === 'today' ? 'today' : args[0] ? 'drill' : 'train' }[top] || top; if (['play', 'train', 'today', 'drill', 'blunders', 'puzzles', 'modes', 'clone', 'analysis', 'review'].includes(u)) used(u); }
+  const top = key.split('/')[0]; { const u = { '': 'play', play: 'play', train: args[0] === 'today' || args[0] === 'warmup' ? args[0] : args[0] ? 'drill' : 'train' }[top] || top; if (['play', 'train', 'today', 'warmup', 'drill', 'blunders', 'puzzles', 'modes', 'clone', 'analysis', 'review'].includes(u)) used(u); }
   // each public page names its own address for search engines (index.html ships with the home page's)
   { const c = document.querySelector('link[rel="canonical"]'); if (c) c.href = 'https://hypechess.pro/' + path; }
   document.title = (TITLES[key] || TITLES[top] ? (TITLES[key] || TITLES[top]) + ' · Hypechess' : 'Hypechess');

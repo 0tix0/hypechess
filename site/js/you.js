@@ -6,15 +6,16 @@ import { Sixty } from './sixty.js';
 import { Rank, roll, land } from './feel.js';
 import { loadDay, SQUARES } from './day.js';
 import { getStreak } from './streak.js';
+import { climb, climbOf } from './climb.js';
 
 const slim = g => ({ id: g.id, s: g.s, opp: g.opp, or: g.or, r: g.r, end: g.end, how: g.how, tc: g.tc, site: g.site });
 const tcWord = tc => { const [b, i] = String(tc).split('+').map(Number); return i ? `${b / 60}|${i}` : b < 60 ? b + ' sec' : b / 60 + ' min'; };
 let ask = 0;
 export async function youCard(el, { fresh = false } = {}) {
-  const my = ++ask, id = myId();
+  const my = ++ask, id = myId(), road = h('section', { class: 'climb', 'aria-label': 'Your rating' });
   if (!id) return nameless(el);
   const games = h('div', { class: 'yc-g' }), lost = h('div', { class: 'yc-l' }), top = h('div', { class: 'yc-t' }), day = h('div', { class: 'yc-d' });
-  el.replaceChildren(top, games, day, lost); drawTop(null); drawDay(day);
+  el.replaceChildren(top, road, games, day, lost); drawTop(null); drawDay(day);
   function drawTop(p) {
     const best = p && p.r ? Object.entries(p.r).filter(x => x[1]) : [];
     top.replaceChildren(face(p || { name: nameOf(id) }, 'lg'), h('div', { class: 'yc-n' }, h('b', null, p && p.title ? h('i', null, p.title) : null, p ? p.name : nameOf(id)), h('span', { class: 'yc-r' }, ...best.map(([k, v]) => { const b = h('b', { class: 'n' }, fresh ? '0' : String(v)); if (fresh) roll(b, v, { from: Math.max(100, v - 300), ms: 900 }); return h('span', null, b, ' ' + k); }))),
@@ -24,11 +25,12 @@ export async function youCard(el, { fresh = false } = {}) {
   const grid = Sixty([], { open: g => go(reviewLink(id, g.id)) }), say = h('p', { class: 'yc-s' }); games.append(grid, say);
   const key = 'sixty:' + id.toLowerCase(), old = await kv.get(key); if (my !== ask || !el.isConnected) return;
   const show = (L, pour) => { grid.set(L, { pour }); say.textContent = L.length ? '' : 'No games in the last months.'; beaten(L); };
-  if (old && !fresh) show(old.L, false); else say.textContent = 'Getting your games…';
-  if (!old || fresh || Date.now() - old.at > 90e3) {
+  const walk = (C, how = fresh) => { if (road.isConnected) climb(road, C, { fresh: how }); };
+  if (old && !fresh) { show(old.L, false); walk(old.C, false); } else say.textContent = 'Getting your games…';
+  if (!old || fresh || old.C === undefined || Date.now() - old.at > 90e3) {
     try {
-      const L = (await recentGames(id, n => { if (my === ask && (!old || fresh)) say.textContent = `${n} games`; })).filter(g => g.s != null).slice().sort((a, b) => a.end - b.end).slice(-64).map(slim);
-      await kv.set(key, { at: Date.now(), L }); if (my !== ask || !el.isConnected) return;
+      const all = (await recentGames(id, n => { if (my === ask && (!old || fresh)) say.textContent = `${n} games`; })).filter(g => g.s != null), L = all.slice().sort((a, b) => a.end - b.end).slice(-64).map(slim), C = climbOf(all);
+      await kv.set(key, { at: Date.now(), L, C }); if (my !== ask || !el.isConnected) return; if (!old || fresh || JSON.stringify(old.C) !== JSON.stringify(C)) walk(C, true);
       if (!old || fresh || !old.L.length || old.L.at(-1).id !== (L.at(-1) || {}).id) show(L, true);
     } catch (e) { if (my === ask && el.isConnected && !old) say.replaceChildren(e.message, ' ', h('button', { class: 'linkish', onclick: () => youCard(el, { fresh }) }, 'Try again')); }
   }
@@ -43,7 +45,7 @@ export async function youCard(el, { fresh = false } = {}) {
 }
 async function drawDay(el) {
   const [d, st] = await Promise.all([loadDay(), getStreak()]); if (!el.isConnected) return; const r = Rank(SQUARES, { done: d.done });
-  el.replaceChildren(h('h2', null, 'Hyperbullet training', st.current > 1 ? h('small', null, `${st.current} days in a row`) : ''), r, h('a', { class: 'button button-empty', href: '/train/today' }, d.done >= SQUARES ? 'Done. Go again' : d.done ? 'Carry on' : 'Start training'));
+  el.replaceChildren(h('h2', null, 'Hyperbullet training', st.current > 1 ? h('small', null, `${st.current} days in a row`) : ''), r, h('div', { class: 'yc-b' }, h('a', { class: 'button button-empty', href: '/train/today' }, d.done >= SQUARES ? 'Go again' : d.done ? 'Carry on' : 'Start training'), h('a', { class: 'button button-empty', href: '/train/warmup', title: 'Two minutes before your first game' }, 'Warm up')));
 }
 function nameless(el, change = false) {
   const day = h('div', { class: 'yc-d' }), box = whoBox({ big: true, focus: change, pick: id => { setMyId(id); youCard(el, { fresh: true }); } });
