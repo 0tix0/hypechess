@@ -1,11 +1,11 @@
 // Hypechess — Analysis: your last games one click from a review, and what is costing you points (AGPL-3.0-or-later)
 // Everything on the first screen comes straight from the results and the clocks, so it is there at once: no engine, no waiting.
 import { h, s, fint, toast, prefs, bus, sleep, tick, liveGames, go } from '../util.js';
-import { S, view, loadUser, saveLocal, importPgn, mergeGames, setUser, setTc, baseOf, reviewLink } from '../data.js';
+import { S, view, loadUser, saveLocal, importPgn, mergeGames, setUser, setTc, baseOf, reviewLink, isLi } from '../data.js';
 import { analyse, TAG } from '../chesslib.js';
 import { analyseGame, Pool } from '../engine.js';
 import { clockText } from '../board.js';
-import { whoBox, lookup, face } from '../who.js';
+import { whoBox, lookup, face, photo } from '../who.js';
 
 const TCN = b => { b = +b; return b < 60 ? b + ' sec' : b % 60 ? (b / 60).toFixed(1) + ' min' : b / 60 + ' min'; };
 const V = { p: 1, n: 3, b: 3, r: 5, q: 9 };
@@ -65,7 +65,7 @@ export async function render(root) {
   const row = g => { const a = lastClk(g, true), b = lastClk(g, false), low = base ? base * 0.12 : 5;
     return h('a', { class: 'an-g', href: reviewLink(uid, g.id) },
       h('i', { class: 'an-res ' + (g.s === 1 ? 'w' : g.s === 0 ? 'l' : 'd') }, g.s === 1 ? '1' : g.s === 0 ? '0' : '½'), h('i', { class: 'an-pc ' + g.c, title: g.c === 'w' ? 'You had white' : 'You had black' }),
-      h('span', { class: 'an-op' }, h('b', null, g.opp), g.or ? h('small', null, String(g.or)) : null),
+      h('span', { class: 'an-op' }, photo((isLi(uid) ? 'li:' : '') + g.opp, 'xs', g.opp), h('b', null, g.opp), g.or ? h('small', null, String(g.or)) : null),
       h('span', { class: 'an-hw' }, endOf(g) === 'other' ? ({ timevsinsufficient: 'no material', insufficient: 'no material', agreed: 'agreed', abandoned: 'left the game' }[g.how] || g.how || '') : ENDS.find(e => e[0] === g.how)[1]),
       h('span', { class: 'an-ck' }, a == null ? '' : h('b', { class: a < low ? 'low' : '' }, clockText(a)), a == null ? '' : h('b', { class: 'op' }, clockText(b ?? 0))),
       h('span', { class: 'an-mv' }, `${Math.ceil(g.san.length / 2)} moves`), S.tc === 'all' ? h('span', { class: 'an-tc' }, TCN(baseOf(g.tc))) : '', h('span', { class: 'an-ago' }, ago(g.end)), h('em', null, 'Review')); };

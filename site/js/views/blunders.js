@@ -6,7 +6,7 @@ import { makeBoard, col, flipBtn, clockText } from '../board.js';
 import { Chess, dests } from '../chesslib.js';
 import { moveSound, play, note } from '../sound.js';
 import { ring, jolt, Rank } from '../feel.js';
-import { whoBox } from '../who.js';
+import { whoBox, picture } from '../who.js';
 import { markActivity } from '../streak.js';
 import { ME, loadMe } from '../account.js';
 import { Eng } from '../engine.js';
@@ -15,14 +15,6 @@ import { GROUPS, WHY, groupOf, myId, setMyId, loadBox, loadGames, pickCard, answ
 
 let cur = null;
 export function cleanup() { if (!cur) return; const c = cur; cur = null; c.dead = true; clearTimeout(c.t); cancelAnimationFrame(c.raf); removeEventListener('keydown', c.key); document.removeEventListener('visibilitychange', c.vis); }
-
-// chess.com pictures, looked up once per player
-const PICS = new Map();
-export async function picture(id) {
-  if (!id || isLi(id)) return null; const k = id.toLowerCase(); if (PICS.has(k)) return PICS.get(k);
-  let u = await kv.get('pic:' + k, undefined); if (u === undefined || u === null) { try { const r = await fetch('https://api.chess.com/pub/player/' + encodeURIComponent(k)); u = r.ok ? (await r.json()).avatar || '' : ''; await kv.set('pic:' + k, u); } catch (e) { u = ''; } }
-  PICS.set(k, u); return u;
-}
 
 // set: part of today's training: { rank, n: how many positions, next() }
 export async function render(root, _kind = null, set = null) {

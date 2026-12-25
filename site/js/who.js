@@ -37,11 +37,32 @@ async function ask(id) {
 export async function lookup(id) {
   const k = String(id).toLowerCase(); if (!k) return null; if (HITS.has(k)) return HITS.get(k);
   const old = await kv.get('who:' + k); if (old && Date.now() - old.at < 864e5) return old.v;
-  const p = ask(id).then(v => { if (v) kv.set('who:' + k, { at: Date.now(), v }); return v; }); HITS.set(k, p); p.catch(() => HITS.delete(k)); return p;
+  const p = ask(id).then(v => { if (v) { kv.set('who:' + k, { at: Date.now(), v }); if (!isLi(id)) keepPic(k, v.pic); } return v; }); HITS.set(k, p); p.catch(() => HITS.delete(k)); return p;
 }
 // your rating at a speed ('bullet', 'blitz', 'rapid'): on the site your name is from, else the closest speed you play. null: unknown
 export async function myRating(cls = 'bullet') { const id = myId(); if (!id) return null; const p = await Promise.race([lookup(id).catch(() => null), sleep(2500)]), r = p && p.r; return r ? r[cls] || r.bullet || r.blitz || r.rapid || null : null; }
 export const face = (p, cls = '') => h('span', { class: 'face ' + cls }, p && p.pic ? h('img', { src: p.pic, alt: '', onerror: e => e.target.remove() }) : (p && p.name || '?')[0].toUpperCase());
+
+// ---------- pictures: chess.com has one for most players, Lichess has none. Asked for one after the other, as chess.com wants it, and kept for two weeks ----------
+const PICS = new Map(), LINE = []; let asking = false;
+const keepPic = (k, u) => { PICS.set(k, Promise.resolve(u || '')); kv.set('pic:' + k, { at: Date.now(), u: u || '' }); };
+async function askNext() { // the newest question first: it is about what you are looking at now
+  if (asking) return; asking = true;
+  while (LINE.length) { const [k, done] = LINE.pop(); let u = null; for (let i = 0; i < 3 && u === null; i++) { try { const r = await fetch('https://api.chess.com/pub/player/' + encodeURIComponent(k)); if (r.status === 429) { await sleep(900 * (i + 1)); continue; } u = r.ok ? (await r.json()).avatar || '' : ''; } catch (e) { await sleep(400); } } if (u !== null) kv.set('pic:' + k, { at: Date.now(), u }); else PICS.delete(k); done(u || ''); }
+  asking = false;
+}
+// a player's picture: its address, or '' when there is none
+export function picture(id) {
+  const k = String(id || '').toLowerCase(); if (!k || isLi(k) || !/^[\w-]{2,30}$/.test(k)) return Promise.resolve(''); if (PICS.has(k)) return PICS.get(k);
+  const p = kv.get('pic:' + k, null).then(old => { const fresh = old && typeof old === 'object' && Date.now() - old.at < (old.u ? 14 : 4) * 864e5; return fresh ? old.u : new Promise(done => { LINE.push([k, done]); askNext(); }); }); PICS.set(k, p); return p;
+}
+// someone's face: their letter at once, their picture as soon as it is there. It is asked for only when it comes into view
+const SEE = 'IntersectionObserver' in window ? new IntersectionObserver(L => { for (const e of L) if (e.isIntersecting) { SEE.unobserve(e.target); if (e.target.look) e.target.look(); } }, { rootMargin: '200px' }) : null;
+export function photo(id, cls = '', name = nameOf(id)) {
+  const el = face({ name }, cls); if (!id || isLi(id)) return el;
+  el.look = () => { el.look = null; picture(id).then(u => { if (u) el.replaceChildren(h('img', { src: u, alt: '', decoding: 'async', onerror: () => { el.replaceChildren((name || '?')[0].toUpperCase()); kv.set('pic:' + String(id).toLowerCase(), { at: Date.now() - 3 * 864e5, u: '' }); } })); }); };
+  if (SEE) SEE.observe(el); else el.look(); return el;
+}
 const RT = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid' };
 
 // ---------- the box ----------

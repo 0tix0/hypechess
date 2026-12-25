@@ -9,8 +9,8 @@ import { Eng } from '../engine.js';
 import { moveSound } from '../sound.js';
 import { api } from '../account.js';
 import { botName } from '../config.js';
-import { S, oneGame, nameOf } from '../data.js';
-import { myId } from '../who.js';
+import { S, oneGame, nameOf, isLi } from '../data.js';
+import { myId, photo } from '../who.js';
 import { TCS, tcOf } from '../shared/config.js';
 import { review, KINDS, ORDER, coach, scoreText, whiteEp, ep, perfFromAcc, evalPos } from '../review/core.js';
 import { icon } from '../round.js';
@@ -35,10 +35,10 @@ async function loadGame(src, id, player, onText) {
   }
   if (src === 'cc') {
     // whose game it is stands in the link; older links have only the game, so ask the players used in this browser
-    const last = prefs.get('user', ''), ids = player ? [player] : [...new Set([last ? (prefs.get('site', 'cc') === 'lc' ? 'li:' : '') + last : '', myId()].filter(Boolean))]; let g = null, who = '', why = null;
-    for (const p of ids) { try { g = await oneGame(p, id, onText); } catch (e) { why = e; } if (g) { who = nameOf(p); break; } }
+    const last = prefs.get('user', ''), ids = player ? [player] : [...new Set([last ? (prefs.get('site', 'cc') === 'lc' ? 'li:' : '') + last : '', myId()].filter(Boolean))]; let g = null, who = '', pre = '', why = null;
+    for (const p of ids) { try { g = await oneGame(p, id, onText); } catch (e) { why = e; } if (g) { who = nameOf(p); pre = isLi(p) ? 'li:' : ''; break; } }
     if (!g) throw why || new Error(player ? `This game is not among ${nameOf(player)}'s games of the last year.` : 'Open it again from Analysis.');
-    const me = { name: who, rating: g.r }, op = { name: g.opp, rating: g.or };
+    const me = { name: who, rating: g.r, id: pre + who }, op = { name: g.opp, rating: g.or, id: pre + g.opp };
     return { key: 'cc:' + id, white: g.c === 'w' ? me : op, black: g.c === 'w' ? op : me, moves: g.san, clocks: g.clk, tc: g.tc, result: g.s === 0.5 ? '½-½' : (g.s === 1) === (g.c === 'w') ? '1-0' : '0-1', reason: g.how, orient: g.c, back: '/analysis', url: g.url };
   }
   if (src === 'pgn' || src === 'tmp') {
@@ -70,7 +70,7 @@ export async function render(root, src, a, b) {
   const boardEl = h('div', { class: 'cg-board-el' });
   const barFill = h('div', { class: 'rv-bar-w' }), barTxt = h('span', { class: 'rv-bar-t' }), bar = h('div', { class: 'rv-bar' }, barFill, barTxt);
   const pl = () => { const nm = h('a', { class: 'rv-pn' }), rt = h('span', { class: 'rv-pr' }), ck = h('span', { class: 'rv-ck' });
-    const el = h('div', { class: 'rv-pl' }, h('span', { class: 'avatar sm letter' }), nm, rt, ck); el.set = p => { nm.textContent = p.name; if (p.href) nm.href = p.href; else nm.removeAttribute('href'); rt.textContent = p.rating ? `(${p.rating})` : ''; }; el.clock = t => { ck.textContent = t == null ? '' : clockText(t); }; return el; };
+    let pic = h('span', { class: 'avatar sm letter' }); const el = h('div', { class: 'rv-pl' }, pic, nm, rt, ck); el.set = p => { if (p.id) { const n = photo(p.id, 'sm', p.name); pic.replaceWith(n); pic = n; } nm.textContent = p.name; if (p.href) nm.href = p.href; else nm.removeAttribute('href'); rt.textContent = p.rating ? `(${p.rating})` : ''; }; el.clock = t => { ck.textContent = t == null ? '' : clockText(t); }; return el; };
   const plTop = pl(), plBot = pl();
   const coachTxt = h('div', { class: 'rv-coach-t' }), coachEval = h('span', { class: 'rv-coach-e' }), coachBadge = h('span', { class: 'rv-coach-b' });
   const coachEl = h('div', { class: 'rv-coach' }, coachBadge, coachTxt, coachEval);

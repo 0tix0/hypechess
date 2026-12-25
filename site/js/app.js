@@ -6,6 +6,7 @@ import { flairSrc } from './config.js';
 // Sections: Play (home) · Train · Clone · Analysis, plus profiles, About and Settings.
 import { initTexts, editButton } from './textedit.js';
 import { h, $, prefs, toast, bus, go } from './util.js';
+import { myId, photo } from './who.js';
 import { S, loadUser, setTc, tcLabel, setUser, playerId, isLi, nameOf } from './data.js';
 const idOf = u => (u.site === 'lc' ? 'li:' : '') + u.user;
 import { Eng } from './engine.js';
@@ -82,7 +83,7 @@ function header() {
     const close = () => { menu.hidden = true; chip.setAttribute('aria-expanded', 'false'); };
     menu.addEventListener('click', e => { if (e.target.closest('a')) close(); });
     closeMenu = close;
-    const chip = h('button', { class: 'me-chip', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => { menu.hidden = !menu.hidden; chip.setAttribute('aria-expanded', String(!menu.hidden)); } }, u.avatar ? h('img', { class: 'avatar sm', src: `/api/avatar/${encodeURIComponent(u.name)}?v=${u.avatar}`, alt: '' }) : h('span', { class: 'avatar sm letter' }, u.name[0].toUpperCase()), u.flair ? h('img', { class: 'flair', src: flairSrc(u.flair), alt: '' }) : '', h('span', { class: 'mc-n' }, u.name), r && F.ratings ? h('span', { class: 'rt' }, ratingText(r)) : '', h('span', { class: 'caret' }, '▾'));
+    const chip = h('button', { class: 'me-chip', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => { menu.hidden = !menu.hidden; chip.setAttribute('aria-expanded', String(!menu.hidden)); } }, u.avatar ? h('img', { class: 'avatar sm', src: `/api/avatar/${encodeURIComponent(u.name)}?v=${u.avatar}`, alt: '' }) : photo(myId() || u.chesscom || '', 'sm', u.name), u.flair ? h('img', { class: 'flair', src: flairSrc(u.flair), alt: '' }) : '', h('span', { class: 'mc-n' }, u.name), r && F.ratings ? h('span', { class: 'rt' }, ratingText(r)) : '', h('span', { class: 'caret' }, '▾'));
     acct.replaceChildren(chip, menu);
   };
   bus.on('me', () => { drawAcct();

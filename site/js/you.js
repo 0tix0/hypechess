@@ -1,7 +1,7 @@
 // Hypechess — the column beside the Play board: you, your last 64 games, today's training, and who beat you (AGPL-3.0-or-later)
 import { h, kv, go } from './util.js';
 import { recentGames, isLi, nameOf, reviewLink } from './data.js';
-import { myId, setMyId, whoBox, lookup, face } from './who.js';
+import { myId, setMyId, whoBox, lookup, face, photo } from './who.js';
 import { Sixty } from './sixty.js';
 import { Rank, roll, land } from './feel.js';
 import { loadDay, SQUARES } from './day.js';
@@ -22,7 +22,7 @@ export async function youCard(el, { fresh = false } = {}) {
       h('button', { class: 'linkish yc-x', title: 'Use another name', onclick: () => nameless(el, true) }, 'Change'));
   }
   lookup(id).then(p => { if (p && my === ask && el.isConnected) drawTop(p); }).catch(() => {});
-  const grid = Sixty([], { open: g => go(reviewLink(id, g.id)) }), say = h('p', { class: 'yc-s' }); games.append(grid, say);
+  const grid = Sixty([], { open: g => go(reviewLink(id, g.id)), id }), say = h('p', { class: 'yc-s' }); games.append(grid, say);
   const key = 'sixty:' + id.toLowerCase(), old = await kv.get(key); if (my !== ask || !el.isConnected) return;
   const show = (L, pour) => { grid.set(L, { pour }); say.textContent = L.length ? '' : 'No games in the last months.'; beaten(L); };
   if (old && !fresh) { show(old.L, false); climb(road, old.C); } else say.textContent = 'Getting your games…';
@@ -37,7 +37,7 @@ export async function youCard(el, { fresh = false } = {}) {
   function beaten(L) {
     const seen = new Set([nameOf(id).toLowerCase()]), P = []; for (const g of L.slice().reverse()) { const k = (g.opp || '').toLowerCase(); if (g.s !== 0 || !k || seen.has(k) || /^(anonymous|stockfish level)/.test(k)) continue; seen.add(k); P.push(g); if (P.length === 3) break; }
     if (!P.length) return lost.replaceChildren();
-    const rows = P.map(g => { const oid = (isLi(id) ? 'li:' : '') + g.opp, pic = face({ name: g.opp }); lookup(oid).then(p => { if (p && p.pic && pic.isConnected) pic.replaceWith(face(p)); }).catch(() => {});
+    const rows = P.map(g => { const oid = (isLi(id) ? 'li:' : '') + g.opp, pic = photo(oid);
       return h('a', { class: 'yc-p key', href: `/clone/${encodeURIComponent(oid)}?tc=${encodeURIComponent(g.tc)}`, title: `Play a clone of ${g.opp}` }, pic, h('span', null, h('b', null, g.opp), h('small', null, [g.or, tcWord(g.tc)].filter(Boolean).join(', '))), h('em', null, 'Play clone')); });
     lost.replaceChildren(h('h2', null, 'They beat you'), ...rows); if (fresh) land(rows, { step: 60 });
   }

@@ -15,7 +15,7 @@ import { ClonePlayer6 } from '../brain/clone6.js';
 import { gameSocket } from '../gamesock.js';
 import { backToGame } from './rated.js';
 import { saveClone, dropClone, keptClone } from '../running.js';
-import { whoBox, lookup, face, myId, myName, myRating } from '../who.js';
+import { whoBox, lookup, face, photo, myId, myName, myRating } from '../who.js';
 import { bestOf, oddsOf, saveOdds, evenWin, first, secs } from '../odds.js';
 import { Eng } from '../engine.js';
 import { moveSound } from '../sound.js';
@@ -131,7 +131,7 @@ export async function render(root, preset) {
     const lists = h('div', { class: 'cl-ls' }), my = view; if (/^\/clone\/./.test(location.pathname)) history.replaceState(history.state, '', '/clone');
     side.replaceChildren(h('h1', null, 'Play a clone'), h('p', { class: 'cl-p' }, 'Any player on chess.com or Lichess, with their openings, their speed and their mistakes.'), whoBox({ big: true, focus: true, placeholder: 'Who do you want to play?', pick: (id, p) => { player = p; start(id); } }), lists);
     const id = myId(), [six, old, masters, S, O] = await Promise.all([id ? kv.get('sixty:' + id.toLowerCase()) : null, kv.get('clones', []), famous().catch(() => []), kv.get('clonescore', {}), kv.get('odds', {})]); if (my !== view || vid !== liveView) return;
-    const seen = new Set([...(id ? [nameOf(id).toLowerCase()] : []), ...masters.map(f => f.id)]), row = (oid, small, t) => { const pic = face({ name: nameOf(oid) }); lookup(oid).then(p => { if (p && p.pic && pic.isConnected) pic.replaceWith(face(p)); }).catch(() => {}); return h('button', { class: 'yc-p key cl-fm', type: 'button', title: nameOf(oid), onclick: () => { if (t) picked = tc = t; player = null; start(oid); } }, pic, h('span', null, h('b', null, nameOf(oid)), h('small', null, small))); };
+    const seen = new Set([...(id ? [nameOf(id).toLowerCase()] : []), ...masters.map(f => f.id)]), row = (oid, small, t) => { return h('button', { class: 'yc-p key cl-fm', type: 'button', title: nameOf(oid), onclick: () => { if (t) picked = tc = t; player = null; start(oid); } }, photo(oid), h('span', null, h('b', null, nameOf(oid)), h('small', null, small))); };
     const beat = []; for (const g of six ? six.L.slice().reverse() : []) { const k = (g.opp || '').toLowerCase(); if (g.s !== 0 || !k || seen.has(k)) continue; seen.add(k); beat.push(row((isLi(id) ? 'li:' : '') + g.opp, [g.or, clockName(g.tc)].filter(Boolean).join(', '), g.tc)); if (beat.length === 4) break; }
     const had = [...(id ? [row(id, 'Play yourself')] : []), ...old.filter(x => !seen.has(nameOf(x.id).toLowerCase())).slice(0, 3).map(x => row(x.id, x.r ? `about ${x.r}` : isLi(x.id) ? 'Lichess' : 'chess.com'))];
     // a master: their piece, name and rating; what you did against them once you have played
