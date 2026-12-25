@@ -4,6 +4,7 @@ import { h, link } from '../util.js';
 
 const CREDITS = [
   ['chess.js', 'move rules', 'BSD-2-Clause', 'https://github.com/jhlywa/chess.js'],
+  ['A Beautiful Game', 'the 3D pieces in the videos: MaterialX project, Academy Software Foundation; made lighter for the web', 'CC BY 4.0', 'https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ABeautifulGame'],
   ['Stockfish 17.1', 'engine (via stockfish.js)', 'GPL-3.0', 'https://stockfishchess.org'],
   ['Maia-3', 'bots, and the base of our clone engine', 'AGPL-3.0', 'https://huggingface.co/UofTCSSLab/Maia3-5M'],
   ['ONNX Runtime Web', 'runs Maia-3 and our clone engine', 'MIT', 'https://github.com/microsoft/onnxruntime'],
