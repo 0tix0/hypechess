@@ -97,4 +97,10 @@ const thud = (hz, vol, at = 0, long = .28) => { const t = ctx.currentTime + at, 
 export function boom() { if (quiet()) return; bang(); hiss(900, 50, 1.3, .75, .02, 'lowpass'); thud(64, 1, 0, .8); for (let i = 0; i < 7; i++) thud(170 + Math.random() * 190, .1 + Math.random() * .1, .3 + Math.random() * .5, .09); }
 // a rubber stamp comes down
 export function stamp(k = 1) { if (quiet()) return; thud(190 * k, .85, 0, .2); hiss(2600 * k, 500, .12, .4); thud(82 * k, .5, .015, .32); }
+// a secret comes out: a hit that stays in the room, dark for whoever it happened to, bright for whoever did it
+export function sting(good = true) {
+  if (quiet()) return; const t = ctx.currentTime; thud(good ? 96 : 72, 1, 0, .75); hiss(good ? 7000 : 3200, 180, .7, .42, 0, 'lowpass');
+  const out = ctx.createGain(), low = ctx.createBiquadFilter(); low.type = 'lowpass'; low.frequency.setValueAtTime(good ? 3800 : 1500, t); low.frequency.exponentialRampToValueAtTime(good ? 900 : 180, t + 1.2); out.gain.setValueAtTime(.0001, t); out.gain.exponentialRampToValueAtTime((good ? .13 : .22) * level(), t + .012); out.gain.exponentialRampToValueAtTime(.0001, t + (good ? .9 : 1.3)); low.connect(out).connect(ctx.destination);
+  for (const f of good ? [196, 293.7, 392, 493.9, 587.3] : [55, 77.8, 110, 116.5]) for (const d of [-4, 5]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = d; o.connect(low); o.start(t); o.stop(t + 1.35); }
+}
 export function whoosh() { if (quiet()) return; hiss(500, 3400, .3, .16, 0, 'bandpass', 1.4); }

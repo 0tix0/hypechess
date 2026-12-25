@@ -66,6 +66,7 @@ export default {
       if (p === '/api/puzzle/result' && m === 'POST') return await PZ.puzzleResult(req, env);
       if (p === '/api/puzzle/seen') return await PZ.puzzleSeen(req, env);
       if (p === '/api/puzzle/run' && m === 'POST') return await PZ.puzzleRun(req, env);
+      if (p === '/api/daily' && m === 'POST') return await daily(req, env);
       if (p === '/api/texts') return await TX.texts(req, env);
       if (p === '/api/admin/text' && m === 'POST') return await TX.setText(req, env);
       if (p === '/api/game/new' && m === 'POST') return await newGame(req, env);
@@ -138,6 +139,13 @@ async function newGame(req, env) {
   if (!r.ok) { await lobby(env, '/ended', { id }); return bad('Could not start the game', 500); }
   await env.DB.prepare('INSERT OR REPLACE INTO live_games (id, user_id, pool, tc, bot_r, rated, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, s.id, pool, tc, botR, rated ? 1 : 0, now()).run();
   return json({ id, rated, me, seed, knob });
+}
+// Find the traitor: how many found it at the first, second and third guess, and how many did not. Counts only, nobody's name
+async function daily(req, env) {
+  const b = await body(req), d = Math.round(+b.d), r = Math.round(+b.r), today = Math.floor((Date.now() - Date.UTC(2026, 11, 26)) / 864e5) + 1; if (!(d >= 1 && Math.abs(d - today) <= 1) || !(r >= 0 && r <= 3)) return bad('Bad result');
+  await limit(env, 'daily:' + ipPrefix(req), 12, 86400); const col = ['r0', 'r1', 'r2', 'r3'][r];
+  await env.DB.prepare(`INSERT INTO daily (day, ${col}) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET ${col} = ${col} + 1`).bind(d).run(); const x = await env.DB.prepare('SELECT r0, r1, r2, r3 FROM daily WHERE day = ?').bind(d).first();
+  return json({ n: [x.r1, x.r2, x.r3, x.r0] });
 }
 const lobby = (env, path, body) => env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://l' + path, { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
 const claim = (env, uid, game) => lobby(env, '/claim', { uids: [uid], game });

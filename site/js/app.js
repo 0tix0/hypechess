@@ -36,6 +36,7 @@ const ROUTES = {
   'puzzles/storm': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'storm'))],
   'puzzles/streak': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'streak'))],
   'modes': ['modes', v('modes')],
+  'daily': ['daily', v('daily')],
   'blunders': ['blunders', v('blunders')],
   'blunders/play': ['blunders', v('playout')],
   'friend': ['play', v('friend')],
@@ -57,9 +58,9 @@ const ROUTES = {
 };
 // old links keep working
 const LEGACY = { 'modes/second-chance': 'blunders/play', 'modes/time-bomb': 'modes', 'modes/prove-it': 'modes', 'train/fix': 'blunders', 'bullet/finish': 'train/winning', 'bullet/scramble': 'train/scramble', 'bullet/opening': 'train/opening', 'bullet/dodge': 'train/answers', 'bullet/retake': 'train/answers', 'bullet/check': 'train/answers', 'bullet/flow': 'train/middlegame', bullet: 'train', fix: 'blunders', '@': 'member', members: 'member', games: 'analysis', dash: 'analysis', 'analysis/games': 'analysis', 'analysis/insights': 'analysis', 'analysis/openings': 'analysis', openings: 'analysis', start: 'analysis', review: 'analysis/review',
-  drills: 'train', daily: 'train', bots: 'play', convert: 'train', playbook: 'train', players: 'play', 'play/replay': 'play', 'play/clone': 'clone', forgot: 'recover', reset: 'recover',
+  drills: 'train', bots: 'play', convert: 'train', playbook: 'train', players: 'play', 'play/replay': 'play', 'play/clone': 'clone', forgot: 'recover', reset: 'recover',
   'train/daily': 'train', 'train/recap': 'train', 'train/won': 'train', 'train/mates': 'train', 'train/speedrun': 'train' };
-const NAV = [['play', 'Play', 'play'], ['train', 'Train', 'train'], ['modes', 'Modes', 'modes'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis']];
+const NAV = [['play', 'Play', 'play'], ['train', 'Train', 'train'], ['modes', 'Modes', 'modes'], ['daily', 'Daily', 'daily'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis']];
 const UNDER = { blunders: 'train', puzzles: 'train' }; // pages that belong to a menu item
 
 function header() {
@@ -111,7 +112,7 @@ async function openPlayer(main, name) {
   playerKey = S.site + ':' + S.user.toLowerCase(); if (my === seq) go('/analysis', true); // unless they went somewhere else meanwhile
 }
 
-const TITLES = { '': 'Play', play: 'Play', train: 'Hyperbullet trainer', blunders: 'Fix your blunders', friend: 'Play a friend', modes: 'Modes', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', analysis: 'Analysis', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'About', profile: 'Your profile', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
+const TITLES = { '': 'Play', play: 'Play', train: 'Hyperbullet trainer', blunders: 'Fix your blunders', friend: 'Play a friend', modes: 'Modes', daily: 'Find the traitor', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', analysis: 'Analysis', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'About', profile: 'Your profile', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
 let seq = 0;
 let userReady = Promise.resolve();
 // a page change is one quick motion (feel.js). The bar at the top only shows when something is slow to arrive
@@ -130,14 +131,14 @@ const calmPage = () => { const a = document.activeElement; return /^\/(play|mode
 document.addEventListener('visibilitychange', () => { if (document.hidden) { VER.left = Date.now(); return; } if (Date.now() - VER.left > 20000) newer().then(() => { if (VER.old && !document.hidden && calmPage()) location.reload(); }); });
 setInterval(() => { if (!document.hidden) newer(); }, 90000);
 // the site's files stay on this device (sw.js); then the other pages are made ready, so opening one asks nobody
-const AHEAD = ['lobby', 'train', 'modes', 'clone', 'home', 'user', 'puzzles', 'blunders', 'settings', 'review'], asked = new Set(), ahead = f => { if (!f || asked.has(f)) return; asked.add(f); import(`./views/${f}.js`).catch(() => asked.delete(f)); };
+const AHEAD = ['lobby', 'train', 'modes', 'daily', 'clone', 'home', 'user', 'puzzles', 'blunders', 'settings', 'review'], asked = new Set(), ahead = f => { if (!f || asked.has(f)) return; asked.add(f); import(`./views/${f}.js`).catch(() => asked.delete(f)); };
 function settle() {
   const idle = window.requestIdleCallback || (f => setTimeout(f, 60)), slow = navigator.connection && (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType || ''));
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || prefs.get('sw', false))) navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(r => { if (!slow) setTimeout(() => r.active && r.active.postMessage('fill'), 2500); }).catch(() => {});
   setTimeout(() => idle(() => Eng.init()), slow ? 6000 : 2600); // the engine is started when the page has long been standing
   if (!slow) { const L = AHEAD.slice(), next = () => { if (L.length) idle(() => { ahead(L.shift()); setTimeout(next, 120); }); }; setTimeout(next, 700); }
 }
-const viewOf = href => { const a = (href || '').split('/')[1] || ''; return { '': 'lobby', play: 'lobby', train: 'train', modes: 'modes', clone: 'clone', analysis: 'home', profile: 'user', member: 'user', settings: 'settings', puzzles: 'puzzles', blunders: 'blunders', review: 'review', about: 'about', login: 'login', signup: 'login', friend: 'friend', admin: 'admin' }[a]; };
+const viewOf = href => { const a = (href || '').split('/')[1] || ''; return { '': 'lobby', play: 'lobby', train: 'train', modes: 'modes', daily: 'daily', clone: 'clone', analysis: 'home', profile: 'user', member: 'user', settings: 'settings', puzzles: 'puzzles', blunders: 'blunders', review: 'review', about: 'about', login: 'login', signup: 'login', friend: 'friend', admin: 'admin' }[a]; };
 for (const e of ['pointerover', 'touchstart', 'focusin']) addEventListener(e, x => { const a = x.target.closest && x.target.closest('a[href^="/"]'); if (a) ahead(viewOf(a.getAttribute('href'))); }, { passive: true });
 
 export async function route() {

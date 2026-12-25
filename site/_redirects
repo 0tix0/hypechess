@@ -5,6 +5,8 @@
 /clone/*                   /p/clone  200
 /train                     /p/train  200
 /clone                     /p/clone  200
+/daily                     /p/daily  200
+/daily/*                   /p/daily  200
 /play                      /p/play  200
 /puzzles                   /p/puzzles  200
 /analysis                  /p/analysis  200
@@ -95,6 +97,7 @@
 /drills        /  200
 /drills/*      /  200
 /daily         /  200
+/daily/*       /  200
 /bots          /  200
 /games         /  200
 /openings      /  200

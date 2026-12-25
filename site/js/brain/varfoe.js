@@ -16,7 +16,7 @@ export function varFoe(level, mode) {
   B.hear = m => {
     if (m.t === 'room') { gen++; if (m.phase !== 'play') { p = null; return; } const g = m.g; me = m.col.b === 'b' ? 1 : 0; p = new Pos(g.p); felt = g.felt; clk = g.clk; base = g.base / 1000; if (g.st === 'spy' && g.mine == null) { const at = choose(p, me); return soon(() => B.send({ t: 'spy', at }), 1300 + Math.random() * 2600); } if (g.st === 'pick' && !g.mine) return pick(g.ids); if (g.st === 'play' && mine()) think(true); return; }
     if (!p) return; if (m.clk) clk = m.clk;
-    if (m.t === 'mv') { if (m.n > p.n) { felt = !!m.felt; follow(p, m).make(m.m); p.log.length = p.back.length = 0; } if (mine() && p.win < 0) think(); else gen++; }
+    if (m.t === 'mv') { if (m.n > p.n) { felt = !!m.felt; follow(p, m).make(m.m); p.log.length = p.back.length = 0; } if (mine() && p.win < 0 && !m.hold) think(); else gen++; }
     else if (m.t === 'deal') { gen++; pick(m.ids); } else if (m.t === 'dealt') p = new Pos(m.p); else if (m.t === 'go') { if (mine()) think(true); } else if (m.t === 'over') { gen++; p = null; }
   };
   async function pick(ids) { const g = gen, id = await ask('card', p.save(), { t: me, ids, lv: level }); if (g !== gen) return; soon(() => B.send({ t: 'pick', id: CARDS[id] ? id : ids[0] }), 700 + Math.random() * 1500); }

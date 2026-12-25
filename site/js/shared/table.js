@@ -2,7 +2,7 @@
 // The rules themselves are in variant.js. A Table belongs to a Room (room.js), which knows who sits where; the same code runs on the server and
 // in the browser. What a player must not know (which piece is the traitor, the queen, the king, where the ghost stands) never leaves the referee.
 import { Pos, begin, hide, at, side, look, KINDS, ROYAL, K, HOP, N, EP, OPEN, BLIND, PROMO, SHORT, LONG, PICKS, CARDS, SECRET, deal, take } from './variant.js';
-const LAG = 400; export const PICK_MS = 12e3, SPY_MS = 15e3, SHOW_MS = 1500; // SHOW: the chosen cards are on the board, the clocks still stand
+const LAG = 400; export const PICK_MS = 12e3, SPY_MS = 15e3, SHOW_MS = 1500, HOLD_MS = 1500; // SHOW: the chosen cards are on the board, the clocks still stand · HOLD: a secret came out, and time stands still so both can see it
 const C = 'wb', num = c => (c === 'b' ? 1 : 0);
 // Kxe7, exd8=Q, O-O: what stands in the list of moves. A ghost that moved is only a question mark
 export function name(p, m) { const w = m >> 12, a = m & 63, b = m >> 6 & 63; if (w === BLIND) return '?'; const c = p.b[a], k = w === OPEN ? 4 : look(c); if (w === SHORT) return 'O-O'; if (w === LONG) return 'O-O-O'; const x = (p.b[b] > 0 && side(p.b[b]) !== p.t) || w === EP; return (k > 0 ? KINDS[k].toUpperCase() : x ? at(a)[0] : '') + (x ? 'x' : '') + at(b) + (w === PROMO ? '=Q' : ''); }
@@ -31,7 +31,7 @@ export class Table {
   tick(now) {
     const g = this.g; if (g.st === 'play') { const c = C[this.p.t]; if (now >= g.since + g.clk[c]) { g.clk[c] = 0; g.since = now; this.r.over(this.seat(1 - this.p.t), 'time', now); } return; }
     if (now < g.until) return; if (g.st === 'spy') { for (const x of ['a', 'b']) if (g.spies[x] == null) g.spies[x] = this.anySpy(this.turnOf(x)); return this.spiesIn(now); }
-    if (g.st === 'pick') { for (const x of ['a', 'b']) if (!g.picks[x]) g.picks[x] = g.ids[Math.floor(this.r.rnd() * g.ids.length)]; return this.dealt(now); } if (g.st === 'show') this.go(now);
+    if (g.st === 'pick') { for (const x of ['a', 'b']) if (!g.picks[x]) g.picks[x] = g.ids[Math.floor(this.r.rnd() * g.ids.length)]; return this.dealt(now); } if (g.st === 'show' || g.st === 'hold') this.go(now);
   }
   go(now) { const g = this.g; g.st = 'play'; g.since = now; g.until = 0; this.r.dirty = true; this.r.say('*', { t: 'go', clk: this.clocks(now), now }); }
 
@@ -59,9 +59,10 @@ export class Table {
     const c = C[t], real = now - g.since, used = Math.max(100, real - Math.max(0, Math.min(LAG, real - (+m.ms >= 0 ? +m.ms : real)))); if (g.clk[c] - used <= 0) { g.clk[c] = 0; g.since = now; return r.over(this.seat(1 - t), 'time', now); } g.clk[c] -= used; g.since = now;
     const mv = p.bump(m.m), from = mv & 63, gone = mv >> 12 === EP ? (mv >> 6 & 63) + (t ? 8 : -8) : mv >> 6 & 63, what = p.b[gone], own = p.spy[t] === from, takes = what > 0, blind = p.ghost && own && !takes, out = { t: 'mv', m: mv, by: seat, n: p.n + 1, san: name(p, mv), now };
     if (p.traitor && own) out.spy = true; if (!p.traitor && takes && p.spy[1 - t] === gone) out.hit = true; if (p.crown && takes && what & ROYAL && look(what) !== 5) out.king = true; if (p.ghost && own && takes) out.show = true; if (mv !== m.m) out.bump = true;
-    p.make(mv); g.last = mv; g.blind = blind ? t : null; g.san.push(out.san); this.keep(); out.clk = { ...g.clk };
+    p.make(mv); g.last = mv; g.blind = blind ? t : null; g.san.push(out.san); this.keep(); out.clk = { ...g.clk }; const end = this.end(t, what);
+    if (!end && (out.spy || out.hit || out.king || out.show || out.bump || mv >> 12 === OPEN)) { g.st = 'hold'; g.until = out.hold = now + HOLD_MS; }
     if (!p.ghost) r.say('*', out); else for (const x of ['a', 'b', 's']) { const y = this.turnOf(x), q = this.shown(mv, x, g.blind); r.say(x, { ...out, m: q, ...(q !== mv ? { san: '?' } : {}), felt: y >= 0 && p.felt(y) }); }
-    const end = this.end(t, what); if (end) return r.over(end[0] == null ? null : this.seat(end[0]), end[1], now); if (p.m === 'powers' && PICKS.includes(p.n)) this.deal(now);
+    if (end) return r.over(end[0] == null ? null : this.seat(end[0]), end[1], now); if (p.m === 'powers' && PICKS.includes(p.n)) this.deal(now);
   }
   // is it over after a move of side t? → [side that won or null, why]
   end(t, what) {

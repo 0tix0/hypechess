@@ -9,7 +9,7 @@ const save = (p, s) => { if (text(p) !== s) fs.writeFileSync(path.join(ROOT, p),
 const code = new Map(), deps = p => { if (!code.has(p)) code.set(p, [...text(p).matchAll(/(?:^|\n|;)\s*(?:import|export)\s*(?:[^'"();]*?\sfrom\s*)?['"](\.[^'"]+)['"]/g)].map(m => path.posix.join(path.posix.dirname(p), m[1]))); return code.get(p); };
 const all = (p, seen = new Set()) => { if (seen.has(p)) return seen; seen.add(p); for (const d of deps(p)) all(d, seen); return seen; };
 const core = [...all('/js/boot.js')], own = v => [...all(`/js/views/${v}.js`)].filter(p => !core.includes(p));
-const VIEWS = { '': 'front', play: 'lobby', train: 'train', modes: 'modes', clone: 'clone', analysis: 'home', puzzles: 'puzzles', blunders: 'blunders', profile: 'user', member: 'user', settings: 'settings', review: 'review', about: 'about', login: 'login', signup: 'login', admin: 'admin', friend: 'friend' };
+const VIEWS = { '': 'front', play: 'lobby', train: 'train', modes: 'modes', daily: 'daily', clone: 'clone', analysis: 'home', puzzles: 'puzzles', blunders: 'blunders', profile: 'user', member: 'user', settings: 'settings', review: 'review', about: 'about', login: 'login', signup: 'login', admin: 'admin', friend: 'friend' };
 const need = Object.fromEntries([...new Set(Object.values(VIEWS))].map(v => [v, own(v).map(p => p.slice(4, -3))]));
 save('js/host.js', text('js/host.js').replace(/\/\*need\*\/[^]*?\/\*end\*\//, `/*need*/${JSON.stringify([VIEWS, need])}/*end*/`));
 save('index.html', text('index.html').replace(/<!--core-->[^]*?<!--end-->/, `<!--core-->${core.map(p => `<link rel="modulepreload" href="${p}">`).join('')}<!--end-->`));
@@ -21,6 +21,7 @@ const FREE = 'Free, no account needed.', modes = [...text('js/shared/room.js').m
   ['/train/*', 'train', '', '', ''], ['/clone/*', 'clone', '', '', ''],
   ['/train', 'train', 'Train on your own chess mistakes', `Type your chess.com or Lichess name. Then moments from your own games, one after another. In half of them you went wrong, and you are not told which. ${FREE}`, 'train'],
   ['/clone', 'clone', 'Play a clone of anyone on chess.com or Lichess', `Type a name and play a computer with their openings, their speed and their mistakes. A friend, a rival, or yourself. ${FREE}`, 'clone'],
+  ['/daily', 'daily', 'Find the traitor: a new chess game every day', `One of your pieces works for the other side, all the others play well. Watch the moves and find it. Three guesses, a new game every day. ${FREE}`, 'daily'], ['/daily/*', 'daily', '', '', ''],
   ['/play', 'play', 'Play fast chess against bots that play like people', `15 seconds to 3 minutes, against bots of five levels, a friend through a link, or people. ${FREE}`, ''],
   ['/puzzles', 'puzzles', 'Chess puzzles picked for your level', `Puzzles from real games, one after another, at your level. ${FREE}`, ''],
   ['/analysis', 'analysis', 'Review your chess.com and Lichess games', `Open any of your games and see each mistake and the better move. ${FREE}`, ''],

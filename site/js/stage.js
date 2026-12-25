@@ -2,7 +2,7 @@
 // Used by the games themselves and by the small boards that explain a mode, so what you are shown is what you will play.
 import { h } from './util.js';
 import { calm, jolt } from './feel.js';
-import { play as sound, moveSound, note, bang, boom, chord, stamp, whoosh } from './sound.js';
+import { play as sound, moveSound, note, bang, boom, chord, stamp, whoosh, sting } from './sound.js';
 import { P, N, B, R, K, W, F, C, D, PD, PS, PW, J, MOVES, ROYAL, KINDS, look, side, at, sq, RAY, HOP, EP, OPEN, BLIND } from './shared/variant.js';
 import { name } from './shared/table.js';
 
@@ -45,18 +45,26 @@ export function Stage(cg, { quiet = false } = {}) {
   }
   // a few words across the board, for the moments the mode is about
   let line = null; function say(text, good = true) { if (line) line.remove(); const e = line = h('div', { class: 'vg-say' + (good ? '' : ' bad') }, h('b', null, text)); top.append(e); setTimeout(() => e.remove(), 1900); }
+  // time stands still: the board comes close to one square, the rest goes dark, and a band across it says what happened
+  function cinema(s, text, { good = true, sub = '', ms = 1450 } = {}) {
+    const box = el.parentNode, q = cg.orientation === 'black', x = ((q ? 7 - (s & 7) : s & 7) + .5) * 12.5, y = ((q ? s >> 3 : 7 - (s >> 3)) + .5) * 12.5; box.querySelectorAll('.vg-cut').forEach(e => e.remove());
+    const e = h('div', { class: `vg-cut ${good ? 'good' : 'bad'} ${y < 45 ? 'low' : ''}`, role: 'status' }, h('b', null, text), sub ? h('span', null, sub) : null); box.append(e); setTimeout(() => e.remove(), ms + 250); if (!quiet) sting(good); if (slow()) return;
+    const dark = h('i', { class: 'vg-dark', style: `--x:${x}%;--y:${y}%` }); el.append(dark); box.classList.add('cut'); el.style.transformOrigin = '0 0'; setTimeout(() => { dark.remove(); box.classList.remove('cut'); el.style.transformOrigin = ''; }, ms);
+    const near = k => { const c = v => Math.max(50 / k, Math.min(100 - 50 / k, v)); return `translate(${50 - c(x) * k}%, ${50 - c(y) * k}%) scale(${k})`; }; // the square in the middle, as far as the board goes
+    el.animate([{ transform: 'translate(0%, 0%) scale(1)', easing: 'cubic-bezier(.1,.9,.2,1)' }, { transform: near(1.5), offset: .13, easing: 'linear' }, { transform: near(1.62), offset: .82, easing: 'cubic-bezier(.6,0,.2,1)' }, { transform: 'translate(0%, 0%) scale(1)' }], { duration: ms });
+  }
   function blast(s) { if (!quiet) boom(); jolt(el.parentNode, 2.4); if (slow()) return; const e = put(h('div', { class: 'vg-x' }, h('i'), h('i')), s); top.append(e); setTimeout(() => e.remove(), 700); burst(s, { n: 34, far: 3.4, colours: ['#fff2b0', '#ffd54a', '#ff8a3c', '#d8412b', '#2a2521'] }); }
   const flip = (s, wait) => { const e = cg.man(at(s)); if (!e || slow()) return; e.classList.add('turning'); cg.fx(at(s), [{ transform: 'rotateY(0) scale(1)', filter: 'brightness(1)' }, { transform: 'rotateY(90deg) scale(1.22)', filter: 'brightness(1.8)', offset: .5 }, { transform: 'rotateY(0) scale(1)', filter: 'brightness(1)' }], { duration: 520, delay: wait, easing: 'ease-in-out' }); setTimeout(() => e.classList.remove('turning'), wait + 540); };
 
   const api = {
-    el, dress, burst, blast, pop, say,
+    el, dress, burst, blast, pop, say, cinema, loud(v) { quiet = !v; },
     // plays m on p, shows it, and says what happened. draw(last): the page draws p (it may have clocks and dots to add)
     // hit: what was taken was their secret · bump: the mover ran into a ghost · show: a ghost steps out of nowhere
     play(p, m, draw, { hit = false, bump = false, show = false } = {}) {
       const t = p.t, was = Int32Array.from(p.b), life = [...p.life], from = m & 63, to = m >> 6 & 63, what = m >> 12, c = t ? 'b' : 'w', o = t ? 'w' : 'b';
       if (what === BLIND) { p.make(m); draw([at(from), at(from)]); if (!quiet) whoosh(); return { san: '?', took: 0, last: [at(from), at(from)], what: 'blind' }; }
       const spy = p.traitor && p.spy[t] === from && side(was[from]) !== t, san = name(p, m); p.make(m); const now = p.b, last = [at(from), at(to)]; draw(last);
-      const gone = what === EP ? to + (t ? 8 : -8) : to, took = was[gone] > 0 && gone !== from ? was[gone] : 0, out = { san, took, spy, last }; if (!quiet) moveSound({ san, to: at(to), captured: took ? 1 : 0, color: c });
+      const gone = what === EP ? to + (t ? 8 : -8) : to, took = was[gone] > 0 && gone !== from ? was[gone] : 0, out = { san, took, spy, last, piece: look(was[from]) }; if (!quiet) moveSound({ san, to: at(to), captured: took ? 1 : 0, color: c });
       if (spy) { out.what = 'spy'; flip(to, 60); if (!quiet) stamp(1.5); pop(to, sign('spy'), 'big spy', 1100); burst(to, { n: 10, colours: ['#e25a42', '#f6f3ed', '#24211e'], far: 1.4 }); }
       if (what === OPEN) { out.what = 'open'; flip(to, 40); if (!quiet) { stamp(1.5); chord(4); } pop(to, mini(c, 'Q'), 'big man', 1100); burst(to, { n: 14, colours: ['#ffd54a', '#fff2b0', '#e0a92e'], far: 1.7 }); }
       if (show) { out.what = 'show'; if (!quiet) { whoosh(); stamp(1.2); } if (!slow()) cg.fx(at(to), [{ opacity: 0, filter: 'blur(5px) brightness(2)' }, { opacity: 1, filter: 'blur(0) brightness(1)' }], { duration: 420, easing: 'ease-out' }); pop(to, sign('ghost'), 'big gh', 1000); }
