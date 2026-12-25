@@ -13,7 +13,7 @@ export async function render(root, which = '', arg) {
 async function more(root) {
   const M = await kv.get('modes', {}), row = (href, t, sub) => h('a', { href }, h('b', null, t), h('span', null, sub)), part = (t, ...rows) => h('section', null, h('h2', null, t), ...rows);
   root.replaceChildren(h('div', { class: 'cp mo3' }, h('header', null, h('div', null, h('h1', null, 'More exercises'))), h('div', { class: 'mo3-l' },
-    part('Speed', row('/train/opening', 'Opening sprint', 'Your own first eight moves, fast'), row('/train/answers', 'Reactions', 'They take, check or attack: answer at once'), row('/train/winning', 'Winning positions', 'A rook up: finish it on the clock'), row('/train/scramble', 'Time scramble', 'Five seconds left')),
+    part('Speed, for bullet', row('/train/opening', 'Opening sprint', 'Your own first eight moves, fast'), row('/train/answers', 'Reactions', 'They take, check or attack: answer at once'), row('/train/winning', 'Winning positions', 'A rook up: finish it on the clock'), row('/train/scramble', 'Time scramble', 'Five seconds left')),
     part('Eyes', row('/train/missed-mates', 'Missed mates', M.mates && M.mates.best ? `Your best is ${M.mates.best} in a minute` : 'Mate in one, one minute'), row('/train/free-or-trap', 'Free or trap', M.traps && M.traps.best ? `Your best is ${M.traps.best} in a minute` : 'Take the piece, or leave it'), row('/puzzles', 'Puzzles', 'Picked for your level')),
     part('Your games', row('/train', 'Train', 'Moments from your own games'), row('/train/back', 'Win it back', 'Games you were winning and lost'), row('/blunders', 'Your blunders', 'One by one, until you find the right move')))));
 }
