@@ -90,14 +90,11 @@ export function bang() {
   const src = ctx.createBufferSource(), low = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = b; low.type = 'lowpass'; low.frequency.setValueAtTime(4200, t); low.frequency.exponentialRampToValueAtTime(160, t + .5); g.gain.value = .85 * level(); src.connect(low).connect(g).connect(ctx.destination); src.start(t);
   const o = ctx.createOscillator(), e = ctx.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(34, t + .45); e.gain.setValueAtTime(.9 * level(), t); e.gain.exponentialRampToValueAtTime(.0001, t + .6); o.connect(e).connect(ctx.destination); o.start(t); o.stop(t + .65);
 }
-// seconds that change hands: one quick note for each, going up when they are yours
-export const coins = (n, mine = true) => { for (let i = 0; i < Math.min(n, 9); i++) note(mine ? 3 + i : 5 - i, { at: i * .035, long: .13, gain: .75 }); };
 // noise through a filter that moves: from -> to hertz over `long` seconds
 function hiss(from, to, long, vol, at = 0, type = 'bandpass', q = .8) { const t = ctx.currentTime + at, n = ctx.sampleRate * long | 0, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 1.6; const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = b; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + long); g.gain.value = vol * level(); s.connect(f).connect(g).connect(ctx.destination); s.start(t); }
 const thud = (hz, vol, at = 0, long = .28) => { const t = ctx.currentTime + at, o = ctx.createOscillator(), e = ctx.createGain(); o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(hz * .35, t + long); e.gain.setValueAtTime(vol * level(), t); e.gain.exponentialRampToValueAtTime(.0001, t + long); o.connect(e).connect(ctx.destination); o.start(t); o.stop(t + long + .02); };
-// a ring of squares falls: knocks that run around the board, over a low rumble
-export function crumble() { if (quiet()) return; hiss(420, 70, 1.1, .5, 0, 'lowpass'); for (let i = 0; i < 13; i++) thud(150 + Math.random() * 130, .2 + Math.random() * .16, .02 + i * .037 + Math.random() * .02, .13); thud(70, .7, .42, .6); }
+// something blows up: a crack, a long low roll, and bits that come down after it
+export function boom() { if (quiet()) return; bang(); hiss(900, 50, 1.3, .75, .02, 'lowpass'); thud(64, 1, 0, .8); for (let i = 0; i < 7; i++) thud(170 + Math.random() * 190, .1 + Math.random() * .1, .3 + Math.random() * .5, .09); }
 // a rubber stamp comes down
 export function stamp(k = 1) { if (quiet()) return; thud(190 * k, .85, 0, .2); hiss(2600 * k, 500, .12, .4); thud(82 * k, .5, .015, .32); }
 export function whoosh() { if (quiet()) return; hiss(500, 3400, .3, .16, 0, 'bandpass', 1.4); }
-export function crack(k = 1) { if (quiet()) return; for (let i = 0; i < 2 + k; i++) hiss(3800 - i * 500, 900, .05, .2 + .06 * k, i * .045); thud(130, .2, 0, .1); }

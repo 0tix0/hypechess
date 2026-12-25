@@ -6,26 +6,28 @@
 import { Table } from './table.js';
 // line: the rule in one or two sentences. turns: a game in turns, refereed by table.js. race: puzzles against the clock (they live with the trainer)
 export const MODES = {
-  'powers': { name: 'Powers', line: 'You both choose from the same three powers, now and after every six moves. Knights that walk, rooks that jump, a king with two lives.', turns: true },
-  'falling-board': { name: 'Falling board', line: 'After ten moves the edge of the board falls away, and later the next one. Whatever stands on it is gone.', turns: true },
   'traitor': { name: 'Traitor', line: 'One of their knights or bishops secretly works for you. From move six on you can move it as your own, once.', turns: true },
-  'say-no': { name: 'Say no', line: 'Three times in a game you can say no to a move. They take it back and have to play another one.', turns: true },
-  'recruit': { name: 'Recruit', line: 'Nobody is taken. Every piece you attack with your move joins your side. Attack their king to win.', turns: true },
+  'undercover-queen': { name: 'Undercover queen', line: 'One of your pawns is secretly a queen. Move it like a queen whenever you like. They don’t know which one it is.', turns: true },
+  'secret-king': { name: 'Secret king', line: 'One of your pieces is secretly a second king. Lose either one and you lose. They don’t know which piece it is.', turns: true },
+  'ghost': { name: 'Ghost', line: 'One of your knights is invisible until it takes something. They only see where it jumped from.', turns: true },
+  'bomb': { name: 'Bomb', line: 'One of your pieces carries a bomb. Whatever takes it is gone too, even a king.', turns: true },
   'level-up': { name: 'Level up', line: 'A piece that takes another piece learns its moves and keeps them.', turns: true },
-  'no-turns': { name: 'No turns', line: 'Both sides move at the same time. A piece that has moved rests for two seconds.' },
-  'random-army': { name: 'Random army', line: 'A different army every game, the same for both. Three queens? No bishops? Find out.', turns: true },
-  'time-thief': { name: 'Time thief', line: 'Thirty seconds each. Every piece you take steals its value in seconds from their clock.', turns: true, base: 30 },
+  'no-turns': { name: 'No turns', line: 'Both sides move at the same time. A piece that has moved has to rest first.', bases: [1, 2, 4] },
+  'powers': { name: 'Powers', line: 'You both choose from the same three powers, now and after every six moves. Knights that walk, rooks that jump, a king with two lives.', turns: true },
   'missed-mates': { name: 'Missed mates', line: 'Mate in one. A real player had each of these and missed it.', race: 12 },
   'free-or-trap': { name: 'Free or trap', line: 'A piece looks free. Take it, or leave it if it is a trap.', race: 15 },
 };
-export const BASES = [30, 60, 180]; // seconds on the clock you can choose
+// what you can choose: seconds on the clock; in No turns the seconds a piece rests
+export const BASES = [30, 60, 180, 300, 600], basesOf = m => MODES[m].bases || BASES, baseFor = (m, b) => { const L = basesOf(m); return L.includes(b) ? b : MODES[m].bases ? 2 : 180; };
+export const EMO = ['😂', '😱', '😎', '😭', '🤔', '👏'];
 export const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const F = 'abcdefgh', sq = (x, y) => F[x] + (y + 1), xy = s => [F.indexOf(s[0]), +s[1] - 1], on = (x, y) => x >= 0 && x < 8 && y >= 0 && y < 8;
 export const other = s => (s === 'a' ? 'b' : 'a'), flip = c => (c === 'w' ? 'b' : 'w');
 
 // ---------- No turns: thirty-two pieces that each mind their own clock ----------
 // men: { id: { s: square, p: 'wN', r: rests until, m: has moved } }
-export const REST = [[60e3, 2000], [120e3, 1200], [Infinity, 700]], restFor = el => REST.find(x => el < x[0])[1], NT_END = 300e3;
+// they rest less as the game goes on. base: 1 fast, 2 normal, 4 slow
+export const REST = [[60e3, 2000], [120e3, 1200], [Infinity, 700]], restFor = (el, base = 2) => REST.find(x => el < x[0] * (base > 2 ? 2 : 1))[1] * base / 2, NT_END = 300e3, endOf = base => NT_END * (base > 2 ? 2 : 1);
 export function setup() { const men = {}, B = 'RNBQKBNR'; for (let x = 0; x < 8; x++) { men['w' + x] = { s: sq(x, 0), p: 'w' + B[x], r: 0, m: 0 }; men['w' + (x + 8)] = { s: sq(x, 1), p: 'wP', r: 0, m: 0 }; men['b' + x] = { s: sq(x, 7), p: 'b' + B[x], r: 0, m: 0 }; men['b' + (x + 8)] = { s: sq(x, 6), p: 'bP', r: 0, m: 0 }; } return men; }
 export const where = men => { const o = {}; for (const [i, q] of Object.entries(men)) o[q.s] = i; return o; };
 const L4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], D4 = [[1, 1], [1, -1], [-1, 1], [-1, -1]], HOP = [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]];
@@ -77,12 +79,12 @@ export class Room {
   // ---------- time ----------
   due() {
     const s = this.s, g = s.g, L = [s.away.a, s.away.b].filter(Boolean); if (s.phase === 'count') L.push(s.startAt);
-    if (s.phase === 'play') L.push(this.table ? this.table.due() : s.mode === 'no-turns' ? g.at + NT_END : g.end); return L.length ? Math.min(...L) : null;
+    if (s.phase === 'play') L.push(this.table ? this.table.due() : s.mode === 'no-turns' ? g.at + endOf(s.opt.base) : g.end); return L.length ? Math.min(...L) : null;
   }
   tick(now) {
     const s = this.s; if (s.phase === 'count' && now >= s.startAt) this.begin(now); if (s.phase !== 'play') return;
     for (const x of ['a', 'b']) if (s.away[x] && now >= s.away[x]) return s.here[other(x)] ? this.over(other(x), 'left', now) : this.over(null, 'left', now); const g = s.g;
-    if (this.table) return this.table.tick(now); if (s.mode === 'no-turns' && now >= g.at + NT_END) { const w = worth(g.men, 'w'), b = worth(g.men, 'b'); this.over(w === b ? null : this.seat(w > b ? 'w' : 'b'), 'material', now); }
+    if (this.table) return this.table.tick(now); if (s.mode === 'no-turns' && now >= g.at + endOf(s.opt.base)) { const w = worth(g.men, 'w'), b = worth(g.men, 'b'); this.over(w === b ? null : this.seat(w > b ? 'w' : 'b'), 'material', now); }
     else if (g.end && now >= g.end) { const v = x => g.right[x] - g.wrong[x] / 100; this.over(v('a') === v('b') ? null : v('a') > v('b') ? 'a' : 'b', 'race', now); }
   }
   seat(c) { return this.s.col.a === c ? 'a' : 'b'; }
@@ -91,13 +93,14 @@ export class Room {
   msg(seat, m, now) {
     const s = this.s; this.tick(now); if (seat !== 'a' && seat !== 'b') return;
     if (m.t === 'again') { if (s.phase !== 'over' || !s.here[other(seat)]) return; s.again[seat] = true; this.dirty = true; if (s.again.a && s.again.b) return this.count(now); return this.say('*', { t: 'here', here: s.here, again: s.again }); }
+    if (m.t === 'emo') { if (EMO[m.i]) this.say('*', { t: 'emo', seat, i: m.i }); return; } // a friend laughs
     if (s.phase !== 'play') { if (m.t === 'mv') this.say(seat, this.view(seat, now)); return; }
     if (m.t === 'quit') return this.over(other(seat), 'resign', now);
     if (this.table) return this.table.msg(seat, m, now); if (m.t === 'hit' && s.g.deck) return this.hit(seat, m, now); if (m.t === 'mv') this.free(seat, m, now);
   }
   free(seat, m, now) {
     const g = this.s.g, q = g.men[m.i], no = () => this.say(seat, { t: 'no', i: m.i, men: g.men, now }); if (!q || q.p[0] !== this.s.col[seat] || now < q.r - 160 || !reach(g.men, m.i).includes(m.to)) return no();
-    const until = now + restFor(now - g.at), from = q.s, took = where(g.men)[m.to], what = took ? g.men[took].p : null, r = put(g.men, m.i, m.to, until); g.n++; this.say('*', { t: 'mv', i: m.i, from, to: m.to, r: until, cap: r.cap, what, pr: r.pr, rk: r.rk, n: g.n, now });
+    const until = now + restFor(now - g.at, this.s.opt.base), from = q.s, took = where(g.men)[m.to], what = took ? g.men[took].p : null, r = put(g.men, m.i, m.to, until); g.n++; this.say('*', { t: 'mv', i: m.i, from, to: m.to, r: until, cap: r.cap, what, pr: r.pr, rk: r.rk, n: g.n, now });
     if (what && what[1] === 'K') return this.over(seat, 'king', now); if (Object.values(g.men).every(x => x.p[1] === 'K')) this.over(null, 'kings', now);
   }
   // totals, not single answers: a message lost on the way costs nobody a point
@@ -106,6 +109,6 @@ export class Room {
 // how a game ended, for the winner and for the other one
 export function endText(why, res) {
   const w = res === 'win', d = res === 'draw';
-  return { king: w ? 'You took the king' : 'They took your king', joined: w ? 'Their king joined you' : 'Your king joined them', fell: w ? 'Their king fell with the board' : 'Your king fell with the board', both: 'Both kings are gone', stuck: w ? 'They have no move left' : 'You have no move left', time: w ? 'They ran out of time' : 'You ran out of time', stolen: w ? 'You stole the last of their time' : 'They stole the last of your time', resign: w ? 'They resigned' : 'You resigned',
-    left: d ? 'Both left' : w ? 'They left' : 'You were away too long', material: d ? 'Five minutes, equal pieces' : w ? 'Five minutes, and you have more left' : 'Five minutes, and they have more left', kings: 'Only the kings are left', race: d ? 'Neck and neck' : w ? 'You were faster' : 'They were faster' }[why] || '';
+  return { king: w ? 'You took the king' : 'They took your king', found: w ? 'You found their secret king' : 'They found your secret king', boom: w ? 'Their king took the bomb' : 'Your king took the bomb', both: 'Both kings are gone', stuck: w ? 'They have no move left' : 'You have no move left', time: w ? 'They ran out of time' : 'You ran out of time', resign: w ? 'They resigned' : 'You resigned',
+    left: d ? 'Both left' : w ? 'They left' : 'You were away too long', material: d ? 'Time is up, equal pieces' : w ? 'Time is up, and you have more left' : 'Time is up, and they have more left', kings: 'Only the kings are left', still: 'Fifty moves without a capture', race: d ? 'Neck and neck' : w ? 'You were faster' : 'They were faster' }[why] || '';
 }

@@ -3,7 +3,7 @@
 // the first two people who open the link sit down, everyone after them watches, and the room stays open for as many rematches as they like.
 // One more of these objects, called 'lobby', keeps the list of people who wait for whoever comes.
 import { DurableObject } from 'cloudflare:workers';
-import { Room, MODES, BASES, fresh } from '../../site/js/shared/room.js';
+import { Room, MODES, baseFor, fresh } from '../../site/js/shared/room.js';
 
 const KEEP = 864e5; // a link that nobody uses any more is forgotten after a day
 const send = (ws, m) => { try { ws.send(typeof m === 'string' ? m : JSON.stringify(m)); } catch (e) { /* closed */ } };
@@ -34,7 +34,7 @@ export class ModeRoom extends DurableObject {
   async beat() { if (!(await this.load())) return; this.r.tick(Date.now()); await this.flush(); }
   async fetch(req) {
     const url = new URL(req.url);
-    if (url.pathname === '/init' && req.method === 'POST') { const b = await req.json(); this.r = new Room(fresh(b.id, b.mode, Date.now(), { base: BASES.includes(b.opt && b.opt.base) ? b.opt.base : 60, ...(b.opt && b.opt.open ? { open: true } : {}) })); await this.ctx.storage.put('s', this.r.s); await this.ctx.storage.setAlarm(Date.now() + KEEP); return Response.json({ ok: true }); }
+    if (url.pathname === '/init' && req.method === 'POST') { const b = await req.json(); this.r = new Room(fresh(b.id, b.mode, Date.now(), { base: baseFor(b.mode, b.opt && b.opt.base), ...(b.opt && b.opt.open ? { open: true } : {}) })); await this.ctx.storage.put('s', this.r.s); await this.ctx.storage.setAlarm(Date.now() + KEEP); return Response.json({ ok: true }); }
     if (/^\/(on|off|find|open)$/.test(url.pathname) && req.method === 'POST') return Response.json(await this.desk(url.pathname.slice(1), await req.json()));
     if (!(await this.load())) return new Response('no room', { status: 404 });
     if (url.pathname === '/info') { const s = this.r.s; return Response.json({ mode: s.mode, names: s.names, full: !!(s.uid.a && s.uid.b), here: s.here }); }

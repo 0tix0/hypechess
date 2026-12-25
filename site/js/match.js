@@ -1,7 +1,7 @@
 // Hypechess — what every game through a link shares: the connection, the invitation, the countdown and the rematch (AGPL-3.0-or-later)
 import { h, now, toast } from './util.js';
 import { gameSocket } from './gamesock.js';
-import { MODES, other } from './shared/room.js';
+import { MODES, EMO, other } from './shared/room.js';
 import { note } from './sound.js';
 import { calm } from './feel.js';
 import { ME } from './account.js';
@@ -18,10 +18,18 @@ export function online(id, on) {
   return net;
 }
 
-// the link for the friend
+// the link for the friend: copied at once, and ready to send
+const copied = new Set(), putLink = async url => { try { await navigator.clipboard.writeText(url); return true; } catch (e) { return false; } };
 export function shareBox(mode, id) {
-  const url = `${location.origin}/modes/${mode}/${id}`, inp = h('input', { class: 'input', readonly: true, value: url, onclick: e => e.target.select(), 'aria-label': 'Link' }), copy = h('button', { class: 'button', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(url); toast('Link copied', 'ok'); } catch (e) { inp.select(); } } }, 'Copy');
-  return h('div', { class: 'mo-share' }, h('b', null, 'Send this link to a friend'), h('div', { class: 'row fr-link' }, inp, copy, navigator.share ? h('button', { class: 'button button-empty', type: 'button', onclick: () => navigator.share({ title: `${MODES[mode].name} on Hypechess`, url }).catch(() => {}) }, 'Share') : null), h('span', null, h('i', { class: 'wait-spin sm' }), 'The game starts when they open it.'));
+  const url = `${location.origin}/modes/${mode}/${id}`, words = `Play ${MODES[mode].name} with me: ${url}`, phone = navigator.share && matchMedia('(pointer: coarse)').matches, inp = h('input', { class: 'input', readonly: true, value: url.replace(/^https?:\/\//, ''), onclick: e => e.target.select(), 'aria-label': 'Link' }), note = h('small', null, '');
+  const copy = h('button', { class: 'button', type: 'button', onclick: async () => { if (await putLink(url)) { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 1600); } else inp.select(); } }, 'Copy'), share = () => navigator.share({ title: `${MODES[mode].name} on Hypechess`, text: MODES[mode].line, url }).catch(() => {});
+  if (!copied.has(id)) { copied.add(id); putLink(url).then(ok => { if (ok) note.textContent = 'The link is copied. Just paste it.'; }); }
+  return h('div', { class: 'mo-share' }, h('b', null, 'Send this link to your friend'), h('div', { class: 'row fr-link' }, inp, copy), h('div', { class: 'row' }, phone ? h('button', { class: 'button big', type: 'button', onclick: share }, 'Send it') : h('a', { class: 'button', href: 'https://wa.me/?text=' + encodeURIComponent(words), target: '_blank', rel: 'noopener' }, 'Send on WhatsApp')), note, h('span', null, h('i', { class: 'wait-spin sm' }), 'The game starts when they open it. They need no account.'));
+}
+// six faces for your friend: they float up from whoever sent them
+export function laughs(ui, send) {
+  let at = 0; const bar = h('div', { class: 'mo-emo', role: 'group', 'aria-label': 'Send a face', hidden: true }, ...EMO.map((e, i) => h('button', { type: 'button', onclick: () => { if (now() - at < 700) return; at = now(); send(i); } }, e)));
+  return { bar, show(m, own) { const e = h('div', { class: 'mo-face' + (own ? ' own' : '') }, EMO[m.i]); ui.boardEl.parentNode.append(e); if (!own) note(6, { gain: .5 }); setTimeout(() => e.remove(), 1900); } };
 }
 // a seat for whoever comes: anyone who presses "Play anyone" or sees you waiting in the list
 export function waitBox(mode, id, away) {

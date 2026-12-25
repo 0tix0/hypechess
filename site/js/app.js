@@ -120,11 +120,15 @@ function pageStart() {
   clearTimeout(PG.t); if (PG.first) return; PG.t = setTimeout(() => { const b = PG.bar || (PG.bar = document.body.appendChild(h('div', { id: 'pg-bar' }))); b.className = ''; void b.offsetWidth; b.className = 'run'; }, 260);
 }
 function pageEnd(my) { PG.first = false; if (my !== seq) return; clearTimeout(PG.t); if (PG.bar && PG.bar.className === 'run') PG.bar.className = 'done'; }
-// open tabs pick up a new site version on their next page change (a real reload), never in the middle of a game. Asked for on the side: no page waits for it
-const VER = { v: null, at: Date.now(), old: false };
+// open tabs pick up a new site version on their next page change (a real reload), or when you come back to a tab that only shows a page. Never in the middle of a game. Asked for on the side: no page waits for it
+const VER = { v: null, at: Date.now(), old: false, left: 0 };
 const getVer = () => fetch('/version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(t => t && t.trim()).catch(() => null);
 setTimeout(() => getVer().then(v => { VER.v = v; startVisits(v); }), 900);
-function newer() { if (!VER.v || VER.old || Date.now() - VER.at < 60000) return; VER.at = Date.now(); getVer().then(v => { VER.old = !!v && v !== VER.v; }); }
+async function newer() { if (!VER.v || VER.old || Date.now() - VER.at < 60000) return; VER.at = Date.now(); const v = await getVer(); VER.old = !!v && v !== VER.v; }
+// nothing is lost if this page loads again: no game, no drill, no open question, nothing half typed
+const calmPage = () => { const a = document.activeElement; return /^\/(play|modes|about|profile|member\/[^/]+|train\/\w+)?\/?$/.test(location.pathname) && !document.querySelector('.modal-veil, .wait-spin, .te-bar:not([hidden]), dialog[open]') && !(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) { VER.left = Date.now(); return; } if (Date.now() - VER.left > 20000) newer().then(() => { if (VER.old && !document.hidden && calmPage()) location.reload(); }); });
+setInterval(() => { if (!document.hidden) newer(); }, 90000);
 // the site's files stay on this device (sw.js); then the other pages are made ready, so opening one asks nobody
 const AHEAD = ['lobby', 'train', 'modes', 'clone', 'home', 'user', 'puzzles', 'blunders', 'settings', 'review'], asked = new Set(), ahead = f => { if (!f || asked.has(f)) return; asked.add(f); import(`./views/${f}.js`).catch(() => asked.delete(f)); };
 function settle() {
