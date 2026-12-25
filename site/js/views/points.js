@@ -3,7 +3,7 @@ import { h, s, prefs, fint } from '../util.js';
 import { myId, setMyId, whoBox } from '../who.js';
 import { nameOf } from '../data.js';
 import { loadGames } from '../blunders.js';
-import { HABITS, SPEEDS, SPEED, ONE, readAll, price, road, goalOf, countSpeeds, speedFor } from '../habits.js';
+import { HABITS, FAST, SPEEDS, SPEED, ONE, readAll, price, road, goalOf, countSpeeds, speedFor } from '../habits.js';
 
 let cur = null; export function cleanup() { if (cur) cur.dead = true; cur = null; }
 const r1 = v => (v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2)), date = t => new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -14,7 +14,7 @@ export async function render(root) {
   root.replaceChildren(h('div', { class: 'cp' }, h('header', null, h('div', null, h('h1', null, 'What costs you points'), sub), pick), body));
   if (!id) return body.replaceChildren(h('div', { class: 'cp-w' }, whoBox({ big: true, focus: true, hint: 'Free, and no account. Only your name, never a password.', pick: x => { setMyId(x); render(root); } })));
   body.append(h('i', { class: 'wait-spin' })); let A, sp; const fail = (...t) => { sub.textContent = ''; body.replaceChildren(h('p', { class: 'cp-s' }, ...t), h('p', null, h('a', { class: 'button big', href: '/train' }, 'Train anyway'))); };
-  try { const G = await loadGames(id, t => { if (!cx.dead) sub.textContent = t; }); if (cx.dead) return; sp = speedFor(G); const n = countSpeeds(G), have = SPEEDS.filter(k => n[k] >= 20 || k === sp); if (have.length > 1) { pick.hidden = false; pick.replaceChildren(...have.map(k => h('button', { type: 'button', 'aria-pressed': String(k === sp), onclick: () => { if (k === sp) return; prefs.set('trainAt', k); if (k < 180) prefs.set('raceBase', k); render(root); } }, SPEED[k]))); } A = await readAll(id, G, sp, { stop: () => cx.dead }); } catch (e) { if (!cx.dead) fail('Your games could not be loaded. ' + (e.message || '')); return; } if (cx.dead) return;
+  try { const G = await loadGames(id, t => { if (!cx.dead) sub.textContent = t; }); if (cx.dead) return; sp = speedFor(G); const n = countSpeeds(G), have = (FAST.includes(sp) ? FAST : SPEEDS).filter(k => n[k] >= 20 || k === sp); if (have.length > 1) { pick.hidden = false; pick.replaceChildren(...have.map(k => h('button', { type: 'button', 'aria-pressed': String(k === sp), onclick: () => { if (k === sp) return; prefs.set('trainAt', k); if (k < 180) prefs.set('raceBase', k); render(root); } }, SPEED[k]))); } A = await readAll(id, G, sp, { stop: () => cx.dead }); } catch (e) { if (!cx.dead) fail('Your games could not be loaded. ' + (e.message || '')); return; } if (cx.dead) return;
   if (A.list.length < 20) return fail(`${nameOf(id)} has ${A.list.length ? 'only ' + A.list.length : 'no'} rated ${ONE[sp]} games in the last months. From 20 on, this page can say something.`);
   const now = Math.round(A.list.slice(0, 12).reduce((a, x) => a + (x.g.r || 0), 0) / Math.min(12, A.list.length)), goal = goalOf(now, sp), P = price(A, { to: 400, goal }), L = P.list.filter(x => x.pts >= 3), ok = P.list.filter(x => x.pts < 3), sum = L.reduce((a, x) => a + x.pts, 0), top = L.length ? L[0].pts : 1;
   sub.replaceChildren(`The last ${fint(P.n)} ${ONE[sp]} games of `, h('b', null, nameOf(id)), `, next to players rated ${goal}.`);

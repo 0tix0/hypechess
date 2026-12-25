@@ -23,8 +23,8 @@ export const ORDER = Object.keys(HABITS); const IX = Object.fromEntries(ORDER.ma
 export const SPEEDS = [30, 60, 180, 300, 600], SPEED = { 30: '30 seconds', 60: '1 minute', 180: '3 minutes', 300: '5 minutes', 600: '10 minutes' }, ONE = { 30: '30-second', 60: '1-minute', 180: '3-minute', 300: '5-minute', 600: '10-minute' };
 export const speedOf = tc => { const [b, i] = String(tc).split('+').map(Number), t = b + 40 * (i || 0); return !(b > 0) || t > 1800 ? 0 : t < 46 ? 30 : t < 120 ? 60 : t < 240 ? 180 : t < 450 ? 300 : 600; };
 export const countSpeeds = games => { const n = {}; for (const g of games) if (g.clk && g.san && g.san.length >= 12 && !g.init) { const k = speedOf(g.tc); if (k) n[k] = (n[k] || 0) + 1; } return n; };
-// the speed this page is about: the one you chose, else the one you play most these days
-export const speedFor = games => { const p = prefs.get('trainAt', prefs.get('raceBase', null)); if (SPEEDS.includes(p)) return p; const n = countSpeeds(games.slice(0, 300)), L = Object.keys(n).sort((a, b) => n[b] - n[a]); return +(L[0] || 30); };
+// training is for bullet: 30 seconds or 1 minute, the one you chose, else the one you play more. Whoever plays no bullet gets what they do play
+export const FAST = [30, 60], speedFor = games => { const p = prefs.get('trainAt', prefs.get('raceBase', null)), n = countSpeeds(games), fast = FAST.reduce((a, k) => a + (n[k] || 0), 0) >= 20, L = Object.keys(n).filter(k => !fast || FAST.includes(+k)).sort((a, b) => n[b] - n[a]); return fast && FAST.includes(p) ? p : +(L[0] || 30); };
 
 let T = null; export const loadHabits = () => (T ||= fetch('/data/habits.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(j => { for (const b of SPEEDS) { const s = j[b].v, a = new Float32Array(s.length / 2); for (let i = 0; i < a.length; i++) a[i] = +s.slice(2 * i, 2 * i + 2) / 100; j[b].V = a; } return j; }).catch(() => { T = null; throw new Error('Could not load the table. Check your connection.'); }));
 // how often the side to move wins from here: m pawns up (free pieces counted), t and o seconds left

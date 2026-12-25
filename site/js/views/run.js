@@ -10,7 +10,7 @@ import { Eng } from '../engine.js';
 import { risk, bestGrab, mateIn1 } from '../tactics.js';
 import { moveSound, play, blip, note } from '../sound.js';
 import { ring, roll, calm, land } from '../feel.js';
-import { ONE, SPEEDS, readAll, speedFor } from '../habits.js';
+import { ONE, FAST, readAll, speedFor } from '../habits.js';
 import { loadTrain, saveTrain, learn, queue, bestOf, midnight } from '../positions.js';
 import { loadGames } from '../blunders.js';
 import { myId, setMyId, myName, whoBox } from '../who.js';
@@ -67,11 +67,11 @@ export async function render(root) {
     if (on || !L.length) return; on = true; n = 0; bad = []; num.textContent = '0'; pawns.replaceChildren(...Array.from({ length: LIVES }, () => men((side === 'w' ? 'w' : 'b') + 'P'))); tell(); ui.root.classList.add('running'); fill(h('div', { class: 'tn-r' }, num, pawns, say)); kv.del('trainNext'); coming = prepare(side === 'w' ? 'b' : 'w'); if (!moving) { play('start'); i = 0; lay(L[0]); }
   }
   // which games you train for: positions from your games of that length, the time per move that goes with it, and a best score of its own
-  const lengths = () => h('div', { class: 'seg tn-q', role: 'group', 'aria-label': 'Which games you train for' }, ...SPEEDS.map(k => h('button', { type: 'button', 'aria-pressed': String(k === sp), onclick: () => { if (on || k === sp) return; prefs.set('trainAt', k); if (k < 180) prefs.set('raceBase', k); kv.del('trainNext'); coming = null; panel.querySelectorAll('.tn-q button').forEach((b, i) => b.setAttribute('aria-pressed', String(SPEEDS[i] === k))); panel.classList.add('busy'); bring(k); } }, k < 60 ? `${k} sec` : `${k / 60} min`)));
+  const lengths = () => h('div', { class: 'seg tn-q', role: 'group', 'aria-label': 'Which games you train for' }, ...FAST.map(k => h('button', { type: 'button', 'aria-pressed': String(k === sp), onclick: () => { if (on || k === sp) return; prefs.set('trainAt', k); prefs.set('raceBase', k); kv.del('trainNext'); coming = null; panel.querySelectorAll('.tn-q button').forEach((b, i) => b.setAttribute('aria-pressed', String(FAST[i] === k))); panel.classList.add('busy'); bring(k); } }, k < 60 ? '30 seconds' : '1 minute')));
   const links = () => h('nav', { class: 'tn-m', 'aria-label': 'More training' }, h('a', { href: '/train/points' }, 'What costs you points'), h('a', { href: '/train/back' }, 'Games to win back'), h('a', { href: '/train/more' }, 'More exercises')), stat = (v, t) => h('div', null, h('b', { class: 'n' }, v), h('span', null, t)), go1 = (t, f) => { const b = h('button', { class: 'button big go', onclick: f }, t); return b; };
   function ready(note = '') {
     const b = bestOf(T, sp), d = bestOf(T, sp, midnight()); on = false; ui.root.classList.remove('running'); panel.classList.remove('busy'); i = 0; lay(L[0]);
-    fill(h('h1', null, 'Train'), h('p', { class: 'tn-l' }, A || L[0].gid ? 'Moments from your own games. ' : 'Moments from real games. ', 'Play a move that loses nothing. If a piece is free, take it.'), h('p', { class: 'tn-l' }, note || 'You get less time after every move, and the third mistake ends it.'), lengths(), b ? h('div', { class: 'tn-b' }, stat(b, 'best'), d ? stat(d, 'today') : '') : '',
+    fill(h('h1', null, 'Train'), h('p', { class: 'tn-l' }, A || L[0].gid ? 'Moments from your own games. ' : 'Moments from real games. ', 'Play a move that loses nothing. If a piece is free, take it.'), h('p', { class: 'tn-l' }, note || 'You get less time after every move, and the third mistake ends it.'), FAST.includes(sp) ? lengths() : '', b ? h('div', { class: 'tn-b' }, stat(b, 'best'), d ? stat(d, 'today') : '') : '',
       h('div', { class: 'pn dock' }, go1('Start', () => begin()), h('p', { class: 'hm-hint' }, 'Or play your move')), id ? links() : h('div', { class: 'tn-w' }, h('b', null, 'Train on your own games'), whoBox({ pick: x => { setMyId(x); render(root); } })));
   }
   async function over() {
@@ -87,10 +87,10 @@ export async function render(root) {
 
   // ---------- begin ----------
   Eng.init(); ui.players({ name: 'Opponent' }, { name: myName() }); cg.set({ fen: START, movable: none }); const status = h('p', { class: 'tn-l' }, 'Getting your games…'), N = await kv.get('trainNext', null); if (cx.dead) return;
-  const said = prefs.get('trainAt', 0); if (N && N.id === id && N.L.length >= 12 && Date.now() - N.at < 5 * 864e5 && (!said || said === N.sp)) { ({ L, sp, side } = N); ready(); } else fill(h('h1', null, 'Train'), status); bring(0);
+  const said = FAST.find(k => k === prefs.get('trainAt', 0)); if (N && FAST.includes(N.sp) && N.id === id && N.L.length >= 12 && Date.now() - N.at < 5 * 864e5 && (!said || said === N.sp)) { ({ L, sp, side } = N); ready(); } else fill(h('h1', null, 'Train'), status); bring(0);
   // the positions for games of one length: yours if you play them, else from other players. s = 0: whatever you play most, or chose before
   async function bring(s) {
-    const my = ++turn, off = () => cx.dead || my !== turn; try { if (id) { const G = await loadGames(id, t => { if (!off()) status.textContent = t; }); if (off()) return; const s1 = s || speedFor(G), a = await readAll(id, G, s1, { stop: off }); if (off()) return; A = a.list.length < 20 ? null : a; if (!s && L.length && s1 === sp) return; sp = s1; } else if (s) sp = s; else if (SPEEDS.includes(said)) sp = said; } catch (e) { if (L.length && !s) return; A = null; if (s) sp = s; } if (off() || on || (L.length && !id && !s)) return;
+    const my = ++turn, off = () => cx.dead || my !== turn; try { if (id) { const G = await loadGames(id, t => { if (!off()) status.textContent = t; }); if (off()) return; const s1 = s || speedFor(G), a = await readAll(id, G, s1, { stop: off }); if (off()) return; A = a.list.length < 20 ? null : a; if (!s && L.length && s1 === sp) return; sp = s1; } else if (s) sp = s; else if (FAST.includes(said)) sp = said; } catch (e) { if (L.length && !s) return; A = null; if (s) sp = s; } if (off() || on || (L.length && !id && !s)) return;
     try { side = L.length ? side : Math.random() < .5 ? 'w' : 'b'; const mine = await queue({ A, T, side, n: 10, stop: off }); if (off() || on) return; if (!mine.length) throw new Error('No positions. Try again.'); L = mine; queue({ A, T, side, stop: off }).then(M => { if (off()) return; const have = new Set(mine.map(q => q.id)); mine.push(...M.filter(q => !have.has(q.id))); if (id && !on && L === mine) kv.set('trainNext', { id, sp, side, at: Date.now(), L }); }).catch(() => {}); ready(id && !A ? `You have fewer than 20 rated ${ONE[sp]} games in the last months, so these are from other players.` : ''); }
     catch (e) { if (!off()) fill(h('h1', null, 'Train'), h('p', { class: 'tn-l' }, e.message), h('button', { class: 'button', onclick: () => render(root) }, 'Try again')); }
   }
