@@ -199,7 +199,7 @@ export async function render(root, src, a, b) {
 
   // ---------- summary: accuracy, the moments that decided it, counts ----------
   let allKinds = false;
-  const HOW = { timeout: 'on time', checkmated: 'by checkmate', resigned: 'by resignation', abandoned: 'by abandonment', mate: 'by checkmate', resign: 'by resignation', flag: 'on time', time: 'on time' };
+  const HOW = { timeout: 'on time', checkmated: 'by checkmate', resigned: 'by resignation', abandoned: 'by abandonment', mate: 'by checkmate', resign: 'by resignation', flag: 'on time', time: 'on time', 'timevsinsufficient': 'insufficient material', 'insufficient': 'insufficient material', 'agreed': 'draw agreed', 'repetition': 'threefold repetition', 'stalemate': 'stalemate', '50move': '50-move rule' };
   function drawHead() {
     const side = (p, a, c) => h('div', { class: 'rv-side ' + c }, h('span', { class: 'rv-nm' }, h('i', { class: 'an-pc ' + c }), h('b', null, p.name)), h('strong', null, a == null ? '' : fx(a, 1)));
     headEl.replaceChildren(side(G.white, R && R.acc.w, 'w'), h('div', { class: 'rv-res' }, h('b', null, G.result || '–'), h('span', null, HOW[G.reason] || (G.reason && String(G.reason).length < 22 ? String(G.reason) : ''))), side(G.black, R && R.acc.b, 'b'));

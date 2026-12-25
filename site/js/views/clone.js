@@ -120,7 +120,7 @@ export async function render(root, preset) {
   let picked = new URLSearchParams(location.search).get('tc') || null; if (picked && !/^\d+(\+\d+)?$/.test(picked)) picked = null; // a clock chosen by hand stays chosen
   let tc = picked || prefs.get('cloneClock', '60');
   const now = my => my === view && vid === liveView; // is this request still the one on screen?
-  const running = () => game && !game.over, useOdds = () => !!(fam && odds && oddsOn && odds.t < +tc.split('+')[0]), showClock = () => { if (running()) return; const T0 = +tc.split('+')[0]; clock.stop(); clock.t = { me: T0, op: useOdds() ? odds.t : T0 }; clock.draw(); };
+  const running = () => game && !game.over, useOdds = () => !!(odds && oddsOn && odds.t < +tc.split('+')[0]), showClock = () => { if (running()) return; const T0 = +tc.split('+')[0]; clock.stop(); clock.t = { me: T0, op: useOdds() ? odds.t : T0 }; clock.draw(); };
 
   // ---------- nobody chosen yet: a name, or someone who beat you ----------
   async function ask() {
@@ -151,7 +151,7 @@ export async function render(root, preset) {
   const trk = h('div', { class: 'mh-t' }), drawTr = T => { const L = T.filter(t => t.fell != null); if (!L.length) return trk.replaceChildren(); if (trk.childElementCount - 1 >= L.length) return; const sq = h('i', { class: L.at(-1).fell ? 'l' : 'w' }); if (!trk.firstChild) trk.append(h('span', null, 'Tricks')); trk.append(sq); if (!calm()) sq.animate([{ transform: 'scale(2.4)', opacity: .2 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1.2)' }); };
   function person() {
     more.replaceChildren(); line.textContent = ''; oddsEl.replaceChildren();
-    if (!fam) { side.className = 'panel cl has'; side.replaceChildren(headEl, trk, h('div', { class: 'cl-m' }, grid, say), line, tcs, from1, sides, go, more); return drawHead(); }
+    if (!fam) { side.className = 'panel cl has'; side.replaceChildren(headEl, trk, h('div', { class: 'cl-m' }, grid, say), line, tcs, oddsEl, from1, sides, go, more); return drawHead(); }
     const f = fam, num = (v, t) => h('span', null, h('b', { class: 'n' }, v), t), wk = c => f.weak[c].top.filter(x => x[1] >= 8).slice(0, 3).map(([m, pc]) => h('span', null, h('b', null, (c === 'w' ? '1.' : '…') + m), ` ${pc}%`)); side.className = 'panel cl has mst';
     side.replaceChildren(headEl, trk, h('div', { class: 'mh-f' }, num(f.mid.toFixed(1) + 's', 'a move'), num(f.premove + '%', 'premoves'), num(f.won + '%', 'wins')), h('dl', { class: 'mh-o' }, h('dt', null, 'White vs you'), h('dd', null, ...wk('w')), h('dt', null, 'Black vs you'), h('dd', null, ...wk('b'))),
       f.trick ? h('button', { class: 'mh-k', type: 'button', onclick: () => showTrick(f) }, h('b', null, 'Favourite trick'), h('span', null, lineText(f.trick.line)), h('small', null, `${f.trick.n} times this year, scored ${f.trick.score}%. Tap to watch it.`)) : '', tcs, oddsEl, sides, go, h('p', { class: 'cl-from' }, `A computer player made from public games. ${first(f.name)} is not involved.`)); drawHead();
@@ -160,10 +160,11 @@ export async function render(root, preset) {
   let showing = 0;
   async function showTrick(f) { if (running()) return; const my = ++showing, ch = new Chess(), white = f.trick.line.length % 2 === 1; cg.set({ fen: START, lastMove: undefined, check: false, orientation: white ? 'white' : 'black', movable: { color: undefined }, drawable: { autoShapes: [] } });
     for (const [i, san] of f.trick.line.entries()) { await new Promise(r => setTimeout(r, i === f.trick.line.length - 1 ? 620 : 300)); if (my !== showing || running() || vid !== liveView || fam !== f) return; const m = ch.move(san); cg.set({ fen: ch.fen(), lastMove: [m.from, m.to], check: ch.inCheck() ? (ch.turn() === 'w' ? 'white' : 'black') : false, drawable: { autoShapes: i === f.trick.line.length - 1 ? [{ orig: m.from, dest: m.to, brush: 'green' }] : [] } }); moveSound(m); } }
-  // the same clock, or less for them
+  // against anyone clearly stronger than you: the same clock, or less for them
+  const strong = () => (fam ? { id: fam.id, r: fam.r, who: first(fam.name) } : P && P.rating ? { id: name.toLowerCase(), r: P.rating, who: called(P) } : null);
   async function drawOdds() {
-    if (!fam) { odds = null; return oddsEl.replaceChildren(); } const f = fam, my = view; odds = await oddsOf(f.id, tc, f.r, mineR); if (my !== view || fam !== f) return; const base = +tc.split('+')[0], gap = f.r - (mineR || 1500); if (gap < 150) { odds = null; return oddsEl.replaceChildren(); }
-    oddsOn = prefs.get('cloneOdds', gap >= 300); const pickO = v => { oddsOn = v; prefs.set('cloneOdds', v); drawOdds(); }, who = first(f.name), b = (v, big, small) => h('button', { type: 'button', class: 'key', 'aria-pressed': String(oddsOn === v), onclick: () => pickO(v) }, h('b', { class: 'n' }, big), h('span', null, small));
+    const f = strong(), my = view, base = +tc.split('+')[0], gap = f ? f.r - (mineR || (fam ? 1500 : f.r)) : 0; if (gap < 200) { odds = null; return oddsEl.replaceChildren(); } const o = await oddsOf(f.id, tc, f.r, mineR); if (my !== view || running()) return; odds = o;
+    oddsOn = prefs.get('cloneOdds', gap >= 300); const pickO = v => { oddsOn = v; prefs.set('cloneOdds', v); drawOdds(); }, who = f.who, b = (v, big, small) => h('button', { type: 'button', class: 'key', 'aria-pressed': String(oddsOn === v), onclick: () => pickO(v) }, h('b', { class: 'n' }, big), h('span', null, small));
     oddsEl.replaceChildren(h('div', { class: 'keys' }, b(true, secs(odds.t), `for ${who}, ${secs(base)} for you`), b(false, 'Same', 'clock for both')), h('p', null, !oddsOn ? '' : odds.w + odds.l ? `Beat him and he gets more. ${odds.best ? `Your best win: against ${secs(odds.best)}.` : 'No win yet.'}`.replace(/\bhim\b/, who).replace(/\bhe\b/, 'they') : `Time odds. Every win gives ${who} more time, every loss less.`)); showClock();
   }
   // back from a finished game to the same person: another time or side
@@ -180,7 +181,7 @@ export async function render(root, preset) {
   const tell = (big, small = '') => say.replaceChildren(h('b', null, big), small ? h('span', null, small) : '');
   function setTimes() {
     const fav = Object.assign({}, ...SPEEDS.map(s => counts[s].tcs)), mine = top(fav).map(x => x[0]).filter(t => +t.split('+')[0] <= 1800), L = fam ? ['15', '30', '60', '180'] : TIMES.slice(); for (const t of fam ? [tc] : [tc, ...mine.slice(0, 3)]) if (!L.includes(t)) L.push(t); L.sort((a, b) => { const [x, i = 0] = a.split('+').map(Number), [y, j = 0] = b.split('+').map(Number); return x + 40 * i - y - 40 * j; });
-    tcs.replaceChildren(...L.map(t => { const [n, u] = face2(t); return h('button', { type: 'button', class: 'key', 'aria-pressed': String(t === tc), title: t === mine[0] ? 'What they play most' : '', onclick: () => { if (running()) return; tc = picked = t; prefs.set('cloneClock', t); drawOdds(); [...tcs.children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t))); showClock(); drawFrom(); if (speedOfTc(t) !== cls) select(speedOfTc(t), { keep: t }); }, 'data-t': t }, h('b', { class: 'n' }, n), h('span', null, u), t === mine[0] ? h('em', null, 'theirs') : null); })); drawFrom(); drawOdds();
+    tcs.replaceChildren(...L.map(t => { const [n, u] = face2(t); return h('button', { type: 'button', class: 'key', 'aria-pressed': String(t === tc), title: t === mine[0] ? 'What they play most' : '', onclick: () => { if (running()) return; tc = picked = t; prefs.set('cloneClock', t); drawOdds(); [...tcs.children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t))); showClock(); drawFrom(); if (speedOfTc(t) !== cls) select(speedOfTc(t), { keep: t }); }, 'data-t': t }, h('b', { class: 'n' + (n.length > 4 ? ' sm' : '') }, n), h('span', null, u), t === mine[0] ? h('em', null, 'theirs') : null); })); drawFrom(); drawOdds();
   }
   function drawFrom() { const s = speedOfTc(tc), src = from(counts, s), n = fint(counts[src].n); from1.textContent = src === s ? `From ${n} of their ${src} games this year.` : `They hardly play ${s}, so this comes from ${n} ${src} games.`; }
   const busy = () => { go.disabled = true; P = null; more.replaceChildren(); line.textContent = ''; };
@@ -190,7 +191,7 @@ export async function render(root, preset) {
   // a player: download their games (months already downloaded come from this browser), then their main speed
   async function start(nm, want = null, fresh = false) {
     const my = ++view, same = nm.toLowerCase() === name.toLowerCase(); name = nm; if (!same && player && player.id.toLowerCase() !== nm.toLowerCase()) player = null; counts = null; games = null; last = ''; resetBar(); tcs.replaceChildren(); from1.textContent = ''; busy(); person();
-    fam = null; mineR = null; myRating('bullet').then(r => { if (now(my)) { mineR = r; if (fam) drawOdds(); } }); showing++;
+    fam = null; mineR = null; myRating('bullet').then(r => { if (now(my)) { mineR = r; drawOdds(); } }); showing++;
     if (!player) lookup(nm).then(p => { if (p && now(my)) { player = p; drawHead(); } }).catch(() => {});
     if (detach) { detach(); detach = null; }
     if (job && job.name.toLowerCase() !== nm.toLowerCase()) stopJob(); // a different player: drop the old build at once
@@ -223,7 +224,7 @@ export async function render(root, preset) {
       if (!isLi(name) && counts[src].n < 1000) { tell('Older games', 'there are few from this year'); try { games = await syncPlayer(name, (t, f, n) => { if (now(my)) tell(fint(n), 'games so far'); }, { months: 48 }); } catch (e) { /* this year's are enough */ } if (!now(my)) return; }
       if (shown >= 64) resetBar(); setBar(.3);
       const j = buildJob(name, src, trimForBuild(games, src));
-      const sub = x => { if (!now(my)) return; setBar(.3 + .69 * x.f); const pc = Math.round(100 * x.f) + '%'; if (x.early && !P) { P = x.early; kv.set('cloneEarly', P); /* so a game against it survives a refresh */ go.disabled = false; line.textContent = opens(P); newName(); } tell(pc, P ? 'It keeps learning while you play.' : 'learning how they play'); };
+      const sub = x => { if (!now(my)) return; setBar(.3 + .69 * x.f); const pc = Math.round(100 * x.f) + '%'; if (x.early && !P) { P = x.early; kv.set('cloneEarly', P); /* so a game against it survives a refresh */ go.disabled = false; line.textContent = opens(P); newName(); drawOdds(); } tell(pc, P ? 'It keeps learning while you play.' : 'learning how they play'); };
       const off = () => j.subs.delete(sub);
       j.subs.add(sub); sub(j); detach = off;
       let p; try { p = await j.p; } finally { off(); if (detach === off) detach = null; }
@@ -233,7 +234,7 @@ export async function render(root, preset) {
   }
   const newName = () => { if (!ui.root.classList.contains('on')) { if (fam) showing || cg.set({ orientation: colour === 'b' ? 'black' : 'white' }); ui.players({ name: `${fam ? first(fam.name) : called(P)} (clone)`, bot: true }, meP()); showClock(); } };
   function show(p, quiet = false) {
-    P = p; setBar(1, quiet); go.disabled = false; line.textContent = opens(P); newName(); remember(); if (running() && bot && bot.learn) bot.learn(p); // a game that started early: from now on it plays with everything it learned
+    P = p; setBar(1, quiet); go.disabled = false; line.textContent = opens(P); newName(); remember(); drawOdds(); if (running() && bot && bot.learn) bot.learn(p); // a game that started early: from now on it plays with everything it learned
     if (fam) return; const c = P.check, n = (v, t, suf = '') => { const b = h('b', { class: 'n' }, v + suf); if (!quiet) roll(b, v, { from: 0, ms: 700, text: x => Math.round(x) + suf }); return h('span', null, b, t); };
     say.replaceChildren(h('div', { class: 'cl-n' }, n(P.rating, 'rating'), n(Math.round(100 * P.stats.won / P.stats.games), 'wins', '%'), c && c.positions ? n(Math.round(c.cloneTop1), 'of their moves guessed exactly', '%') : null));
     if (Date.now() - (P.built || 0) > 2 * 864e5) more.replaceChildren(h('button', { class: 'linkish', type: 'button', onclick: () => { dl.delete(name.toLowerCase()); start(name, cls, true); } }, 'Update with their newest games'));
@@ -253,7 +254,7 @@ export async function render(root, preset) {
     import('../saves.js').then(m => m.used('clone-game')); const began = Date.now(), me = mePick, T = T0, inc = inc0, tcNow = tc;
     const pool = POOL[T];
     // who sits opposite decides how they play: your own rating at this speed, else your rating here, else an average player (a master) or an equal
-    const siteR = ME.user && ME.user.ratings && pool && ME.user.ratings[pool] && ME.user.ratings[pool].games > 4 ? ME.user.ratings[pool].r : null, myR = (await myRating(speedOfTc(tc))) ?? siteR ?? (fam ? 1500 : P.rating), O1 = useOdds() ? odds : null, master = fam;
+    const siteR = ME.user && ME.user.ratings && pool && ME.user.ratings[pool] && ME.user.ratings[pool].games > 4 ? ME.user.ratings[pool].r : null, myR = (await myRating(speedOfTc(tc))) ?? siteR ?? (fam ? 1500 : P.rating), O1 = useOdds() ? odds : null, master = fam, foe = strong();
     const B = bot = new ClonePlayer6(P, { base: T0, borrowed: P.cls !== speedOfTc(tc), pace: O1 ? Math.max(.62, Math.min(1, .55 + .45 * O1.t / T0)) : 1 }); let ended = false;
     const cloneP = { name: `${called(P)} (clone)`, bot: true };
     ui.orient(me); ui.players(fam ? { ...cloneP, name: `${first(fam.name)} (clone)` } : cloneP, meP()); ui.reset(START, []); ui.result('', ''); ui.after(); ui.post.replaceChildren(); ui.root.classList.add('on'); ui.root.classList.remove('over'); trk.replaceChildren();
@@ -279,7 +280,7 @@ export async function render(root, preset) {
         if (res === 'abort') return;
         const whoN = master ? first(master.name) : called(P || { name }); tally(P.name, res).catch(() => {});
         if (master && !O1 && won) oddsOf(master.id, tcNow, master.r, myR).then(o => evenWin(master.id, tcNow, o)).then(() => { if (ui.post.isConnected) ui.post.prepend(h('p', { class: 'cl-next' }, h('b', null, `You beat ${whoN} with the same clock.`))); chord(); });
-        if (O1) saveOdds(master.id, tcNow, O1, res).then(n => { odds = n; if (ui.post.isConnected) ui.post.prepend(h('p', { class: 'cl-next' }, h('b', null, won ? `You beat ${whoN} with ${secs(O1.t)} on their clock.` : res === 'draw' ? `A draw against ${secs(O1.t)}.` : `${whoN} needed only ${secs(O1.t)}.`), ` Next time: ${secs(n.t)}.`)); });
+        if (O1) saveOdds(foe.id, tcNow, O1, res).then(n => { odds = n; if (ui.post.isConnected) ui.post.prepend(h('p', { class: 'cl-next' }, h('b', null, won ? `You beat ${whoN} with ${secs(O1.t)} on their clock.` : res === 'draw' ? `A draw against ${secs(O1.t)}.` : `${whoN} needed only ${secs(O1.t)}.`), ` Next time: ${secs(n.t)}.`)); });
         ui.post.append(trickList(B.tricks, whoN, ui, cg));
         { const { book: bk, premoves: pm } = B.stats, own = `came from ${called(P || { name })}'s own openings`; if (!master && bk + pm) ui.post.append(h('p', { class: 'pg-o' }, bk ? `${bk} of its moves ${own}${pm ? `, ${pm} were premoves` : ''}.` : `${pm} of its moves were premoves.`)); }
         if (histV.length < 6) return; const G1 = { id: 'clone:' + began, site: 'bot', c: me, tc: tcNow, san: histV, clk: V.map((m, i) => g.log[i] ? +g.log[i].left.toFixed(2) : null), s: won ? 1 : res === 'draw' ? .5 : 0, how: kind === 'resign' ? 'resigned' : /mate/i.test(why) ? 'checkmated' : /time|flag/i.test(why) ? 'timeout' : 'other', opp: cloneP.name, end: Math.floor(Date.now() / 1000) };
