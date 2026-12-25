@@ -1,5 +1,5 @@
 // Hypechess — the hyperbullet trainer: where your seconds go, what costs you most, and the training for it (AGPL-3.0-or-later)
-import { h, go, prefs } from '../util.js';
+import { h, go, prefs, kv } from '../util.js';
 import { makeBoard, col } from '../board.js';
 import { ME, loadMe } from '../account.js';
 import { nameOf, isLi } from '../data.js';
@@ -22,8 +22,10 @@ const an = r => (/^(8|11|18)/.test(String(r)) && String(r).length !== 3 ? 'an ' 
 const SIGN = { fix: ['??', 'One of your blunders'], mates: ['#', 'Missed mates'], traps: ['?!', 'Free or trap'] };
 const sign = s => { const x = SIGN[s], e = x ? h('b', { class: 'sg' }, x[0]) : navIcon(s === 'puzzle' ? 'puzzles' : 'bullet'); e.title = x ? x[1] : s === 'puzzle' ? 'A puzzle' : STAGES[s.slice(2)].name; return e; };
 
+// runs on positions that other bullet players got wrong
+const RUNS = { 'missed-mates': 'mates', 'free-or-trap': 'traps' };
 export async function render(root, which) {
-  cleanup(); const cx = cur = { dead: false, stop: null }; if (which === 'today') return today(root, cx); if (which === 'warmup') return today(root, cx, WARM); if (which) { if (!stageOf(which)) return go('/train', true); const m = await import('./race.js'); cx.stop = m.cleanup; return m.render(root, which); }
+  cleanup(); const cx = cur = { dead: false, stop: null }; if (which === 'today') return today(root, cx); if (which === 'warmup') return today(root, cx, WARM); const run = RUNS[which]; if (which) { if (!run && !stageOf(which)) return go('/train', true); const m = await import(run ? './rush.js' : './race.js'); if (cx.dead) return; cx.stop = m.cleanup; return m.render(root, run || which); }
   await (ME.ready || loadMe()); const id = myId(), base = raceBase(), [day, st, R, B] = await Promise.all([loadDay(), getStreak(), loadRace(), loadBox(id)]); if (cx.dead) return;
 
   // ---------- who it is for ----------
@@ -35,7 +37,7 @@ export async function render(root, which) {
   const head = h('section', { class: 'tr-day' }, h('div', { class: 'tr-dh' }, h('h2', null, over ? 'Done for today' : 'Today’s training'), st.current > 1 ? h('span', { class: 'tr-st' }, h('b', { class: 'n' }, st.current), 'days in a row') : ''), rank,
     h('a', { class: 'button big' + (over ? ' button-empty' : ''), href: '/train/today' }, over ? 'Go again' : day.done ? 'Carry on' : 'Start'));
   // ---------- before the first game ----------
-  const warm = h('section', { class: 'tr-warm' }, h('div', null, h('b', null, 'About to play? Warm up first.'), h('span', null, 'The first game after a break is usually the worst: players win 3 fewer games in 100, and it takes five games to wear off.')), h('a', { class: 'button button-empty', href: '/train/warmup' }, 'Warm up, 2 min'));
+  const warm = h('section', { class: 'tr-warm' }, h('div', null, h('b', null, 'Warm up before you play'), h('span', null, 'The first games after a break go worse. Measured on 164,000 games.')), h('a', { class: 'button button-empty', href: '/train/warmup' }, 'Warm up, 2 min'));
 
   // ---------- your clock: what each part costs you, against the real speed of a better player ----------
   const clock = h('section', { class: 'ck' }), PARTS = ['open', 'ans', 'mid', 'won'];
@@ -82,10 +84,14 @@ export async function render(root, which) {
   const pz = h('section', { class: 'tr-pz' }, h('a', { class: 'tr-big tile', href: '/puzzles' }, mini('8/8/8/8/8/8/8/8 w - - 0 1', 'w'), h('div', { class: 'tr-t' }, h('h2', null, 'Puzzles'), h('p', null, ' '))));
   import('./puzzles.js').then(m => m.peekPuzzle()).then(p => { if (!p || cx.dead) return pz.remove(); pz.replaceChildren(h('a', { class: 'tr-big tile', href: '/puzzles' }, mini(p.fen, p.side, p.last), h('div', { class: 'tr-t' }, h('h2', null, 'Puzzles'), h('p', null, `${p.side === 'w' ? 'White' : 'Black'} to move. Picked for your level.`), h('div', { class: 'tr-pr' }, h('b', { class: 'n' }, p.mine), h('span', null, 'your puzzle rating')), h('span', { class: 'button' }, 'Solve it')))); }).catch(() => pz.remove());
 
+  // ---------- mates they missed, pieces that are not free ----------
+  const best = async (el, k) => { const m = (await kv.get('modes', {}))[k]; if (m && m.best) el.textContent = `Best ${m.best}`; }, runTile = (k, path, art, name, text) => { const b = h('small', null, 'One minute'); best(b, k); return h('a', { class: 'tr-big tile', href: '/train/' + path }, art, h('div', { class: 'tr-t' }, h('h2', null, name), h('p', null, text), h('span', { class: 'button' }, 'Start'), b)); };
+  const mates = runTile('mates', 'missed-mates', mini('r1n2rk1/pbpn3p/1pBPp1p1/1N2bpq1/8/2N5/PPP3PP/R2Q1RK1 b - - 0 1', 'b', ['d3', 'c4']), 'Missed mates', 'Mate in one. A real bullet player had each of these and missed it.'), traps = runTile('traps', 'free-or-trap', mini('r1bqkb1r/pppp1ppp/2n5/4p3/2B1n3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 1', 'w', ['f6', 'e4']), 'Free or trap', 'A piece looks free. Take it, or leave it?');
+
   const keep = ME.user && ME.user.guest && (day.done || Object.values(B.cards).some(c => c.n)) ? h('p', { class: 'tr-keep' }, 'This is only saved in this browser. ', h('a', { href: '/signup?next=/train' }, 'Create an account'), ' and it follows you everywhere.') : '';
   // ---------- what decides these games ----------
   const facts = h('section', { class: 'tr-why' }, h('div', { class: 'tr-h' }, h('h2', null, 'What decides 30-second games'), h('span', null, 'Measured on 177,000 rated games from chess.com')), h('div', { class: 'tr-nums' }, ...[['2 of 3', 'losses below 2200 are on time'], ['Half', 'of the players who lose were a rook or more ahead at some point'], ['35 points', 'is what one second is worth by move 20'], ['70%', 'of the gap between ratings is explained by speed alone']].map(([a, b]) => h('div', null, h('b', { class: 'n' }, a), h('span', null, b)))));
-  root.replaceChildren(h('div', { class: 'train' }, intro, h('div', { class: 'tr-now' }, head, warm), keep, clock, h('div', { class: 'tr-two' }, fix, pz), facts));
+  root.replaceChildren(h('div', { class: 'train' }, intro, h('div', { class: 'tr-now' }, head, warm), keep, clock, h('div', { class: 'tr-two' }, fix, mates, traps, pz), facts));
   if (!id) return;
   try {
     const C = await myClock(base); if (cx.dead) return; const games = C.games;

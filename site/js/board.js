@@ -57,14 +57,12 @@ export function playerBar(name, { avatar = null, bot = false, flair = null } = {
 }
 export class Clock {
   constructor(elMe, elOp) { this.el = { me: elMe, op: elOp }; this.t = { me: 0, op: 0 }; this.run = null; this.since = 0; this.raf = 0; this.onFlag = null; }
-  setup(me, op, one = false) { this.stop(); this.one = one; this.t = { me, op }; this.t0me = me; this.warned = false; this.warnAt = prefs.get('lowAt', 5); this.draw(); }
-  // one: both sides share a single clock
-  left(s) { return this.t[s] - (this.run && (this.one || this.run === s) ? (now() - this.since) / 1000 : 0); }
-  same(s) { if (this.one) this.t.me = this.t.op = this.t[s]; }
+  setup(me, op) { this.stop(); this.t = { me, op }; this.t0me = me; this.warned = false; this.warnAt = prefs.get('lowAt', 5); this.draw(); }
+  left(s) { return this.t[s] - (this.run === s ? (now() - this.since) / 1000 : 0); }
   start(s) { this.stop(); this.run = s; this.since = now(); this.loop(); }
-  stop() { if (this.run) { this.t[this.run] -= (now() - this.since) / 1000; this.same(this.run); } this.run = null; cancelAnimationFrame(this.raf); this.draw(); }
+  stop() { if (this.run) this.t[this.run] -= (now() - this.since) / 1000; this.run = null; cancelAnimationFrame(this.raf); this.draw(); }
   charge(s, v) { this.t[s] -= v; this.draw(); }
-  loop() { this.draw(); if (!this.run) return; if (this.left(this.run) <= 0) { const s = this.run; this.stop(); this.t[s] = 0; this.same(s); this.draw(); this.onFlag && this.onFlag(s); return; } this.raf = requestAnimationFrame(() => this.loop()); }
+  loop() { this.draw(); if (!this.run) return; if (this.left(this.run) <= 0) { const s = this.run; this.stop(); this.t[s] = 0; this.draw(); this.onFlag && this.onFlag(s); return; } this.raf = requestAnimationFrame(() => this.loop()); }
   draw() { if (this.run === 'me' && !this.warned && this.left('me') < Math.min(this.warnAt || 5, this.t0me * (this.warnAt > 5 ? .4 : .2) || 5)) { this.warned = true; play('low'); }
     const lowAt = Math.min(10, (this.t0me || 60) * 0.34);
     for (const s of ['me', 'op']) { const e = this.el[s]; if (!e) continue; const v = Math.max(0, this.left(s)); e.textContent = clockText(v); e.style.setProperty('--f', Math.max(0, Math.min(1, v / (this.t0me || v || 1))).toFixed(4)); e.classList.toggle('low', v < lowAt); e.classList.toggle('running', this.run === s); } }
@@ -77,7 +75,7 @@ export class Live {
   constructor(o) { Object.assign(this, o); this.ch = new Chess(o.fen); this.over = false; this.moves = 0; this.gen = ++GEN; this.log = []; }
   begin() {
     const { cg } = this; if (!this.counted) { this.counted = true; liveGames.n++; }
-    this.clock.setup(this.myTime, this.opTime, !!this.oneClock); this.clock.onFlag = s => this.flag(s);
+    this.clock.setup(this.myTime, this.opTime); this.clock.onFlag = s => this.flag(s);
     cg.set({ fen: this.ch.fen(), orientation: col(this.me), turnColor: col(this.ch.turn()), lastMove: undefined, check: this.ch.inCheck() ? col(this.ch.turn()) : false,
       drawable: { autoShapes: [], shapes: [] }, viewOnly: false,
       premovable: { enabled: true, showDests: true, castle: true },
@@ -99,7 +97,7 @@ export class Live {
     let mv = null; try { mv = this.ch.move({ from: o, to: d, promotion: promo }); } catch (e) {}
     if (!mv) { this.sync(); return; }
     const pre = !!(meta && meta.premove);
-    this.clock.stop(); { const least = this.turnLeft - PREMOVE_S; this.clock.t.me = pre ? least : Math.min(this.clock.t.me, least); this.clock.same('me'); } // a premove costs exactly 0.1 s, like on chess.com; no move costs less
+    this.clock.stop(); { const least = this.turnLeft - PREMOVE_S; this.clock.t.me = pre ? least : Math.min(this.clock.t.me, least); } // a premove costs exactly 0.1 s, like on chess.com; no move costs less
     if (this.clock.t.me <= 0) { this.clock.t.me = 0; this.ch.undo(); return this.flag('me'); }
     if (this.inc) this.clock.charge('me', -this.inc);
     this.moves++; this.log.push({ san: mv.san, by: 'me', pre, left: this.clock.t.me });
@@ -110,13 +108,12 @@ export class Live {
   }
   async oppMove() {
     if (this.over) return;
-    if (this.limit) { const L = this.limit(this.log.filter(l => l.by === 'op').length); this.clock.t.op = L; }
     const g = this.gen, had = this.clock.t.op; this.clock.start('op');
     const t0 = now(); let mv = await this.pick(this.ch);
     const wait = this.delay(this.ch) - (now() - t0); if (wait > 0) await sleep(wait);
     if (this.over || g !== GEN) return;
     this.clock.stop(); const cost = this.cost ? this.cost() : null; // what the move costs on their clock (a premove: 0.1 s), unless this device was too slow to keep up
-    if (cost != null && now() - t0 < cost * 1000 + 600) { this.clock.t.op = had - cost; this.clock.same('op'); }
+    if (cost != null && now() - t0 < cost * 1000 + 600) this.clock.t.op = had - cost;
     if (this.clock.t.op <= 0) { this.clock.t.op = 0; return this.flag('op'); } // (in a hidden tab the clock's own timer is asleep)
     if (this.inc) this.clock.charge('op', -this.inc);
     let m = null; try { m = mv && this.ch.move(mv); } catch (e) {}
@@ -127,8 +124,7 @@ export class Live {
     this.myTurn();
     this.cg.playPremove();
   }
-  // limit(n): a fresh amount of time for every move, instead of a clock that runs through the game
-  myTurn() { if (this.limit) { this.clock.t.me = this.clock.t0me = this.limit(this.log.filter(l => l.by === 'me').length); this.clock.warned = true; } this.turnLeft = this.clock.t.me; this.clock.start('me'); }
+  myTurn() { this.turnLeft = this.clock.t.me; this.clock.start('me'); }
   flag(side) {
     if (this.over) return;
     const loser = side === 'me' ? this.me : (this.me === 'w' ? 'b' : 'w'), winner = loser === 'w' ? 'b' : 'w';

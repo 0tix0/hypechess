@@ -16,8 +16,7 @@ import { gameSocket } from '../gamesock.js';
 import { backToGame } from './rated.js';
 import { saveClone, dropClone, keptClone } from '../running.js';
 import { whoBox, lookup, face, myId, myRating } from '../who.js';
-import { skyline } from '../skyline.js';
-import { masterCard, bestOf, oddsOf, saveOdds, evenWin, first, secs } from '../mastercard.js';
+import { bestOf, oddsOf, saveOdds, evenWin, first, secs } from '../odds.js';
 import { Eng } from '../engine.js';
 import { moveSound } from '../sound.js';
 import { Chess } from '../chesslib.js';
@@ -93,6 +92,8 @@ const short = n => n.split(' ').at(-1), lineText = L => L.map((m, i) => (i % 2 ?
 // all your games against a clone: { id: { w, l, d } }
 async function tally(id, res) { const S0 = await kv.get('clonescore', {}), k = id.toLowerCase(), s = S0[k] ||= { w: 0, l: 0, d: 0 }; if (res) { s[res === 'win' ? 'w' : res === 'loss' ? 'l' : 'd']++; await kv.set('clonescore', S0); } return s; }
 
+// a master is shown as the piece they move the most, on a square of your board
+const tile = (f, cls = '') => h('span', { class: 'face pt ' + cls }, men('w' + f.man));
 // the tricks a clone tried in this game, and which ones worked
 function trickList(T, who, ui, cg) {
   const L = T.filter(t => t.reply || t.pet), hit = L.filter(t => t.fell).length; if (!L.length) return '';
@@ -123,18 +124,17 @@ export async function render(root, preset) {
 
   // ---------- nobody chosen yet: a name, or someone who beat you ----------
   async function ask() {
-    view++; if (detach) { detach(); detach = null; } P = null; name = ''; fam = null; side.className = 'panel cl ms'; ui.root.classList.remove('on'); ui.root.classList.add('pick'); ui.after(); ui.result('', ''); ui.post.replaceChildren(); ui.reset(START, []); cg.set({ fen: START, lastMove: undefined, check: false, drawable: { autoShapes: [] } }); ui.players({ name: 'Clone', bot: true }, meP()); showClock();
-    const self = h('div', { class: 'ms-me' }), lists = h('div', { class: 'ms-ls' }), cards = h('div', { class: 'mcs' }), sec = h('section', { class: 'ms-sec', hidden: true }), my = view; if (/^\/clone\/./.test(location.pathname)) history.replaceState(history.state, '', '/clone');
-    side.replaceChildren(h('div', { class: 'ms-top' }, h('div', { class: 'ms-ask' }, h('h1', null, 'Play a clone'), h('p', { class: 'cl-p' }, 'Any player on chess.com or Lichess. The clone plays their openings, at their speed, with their mistakes.'), whoBox({ big: true, focus: true, placeholder: 'Who do you want to play?', pick: (id, p) => { player = p; start(id); } }), self), lists), sec);
+    view++; if (detach) { detach(); detach = null; } P = null; name = ''; fam = null; side.className = 'panel cl'; ui.root.classList.remove('on', 'over'); ui.after(); ui.result('', ''); ui.post.replaceChildren(); ui.reset(START, []); cg.set({ fen: START, lastMove: undefined, check: false, drawable: { autoShapes: [] } }); ui.players({ name: 'Clone', bot: true }, meP()); showClock();
+    const lists = h('div', { class: 'cl-ls' }), my = view; if (/^\/clone\/./.test(location.pathname)) history.replaceState(history.state, '', '/clone');
+    side.replaceChildren(h('h1', null, 'Play a clone'), h('p', { class: 'cl-p' }, 'Any player on chess.com or Lichess, with their openings, their speed and their mistakes.'), whoBox({ big: true, focus: true, placeholder: 'Who do you want to play?', pick: (id, p) => { player = p; start(id); } }), lists);
     const id = myId(), [six, old, masters, S, O] = await Promise.all([id ? kv.get('sixty:' + id.toLowerCase()) : null, kv.get('clones', []), famous().catch(() => []), kv.get('clonescore', {}), kv.get('odds', {})]); if (my !== view || vid !== liveView) return;
-    const seen = new Set([...(id ? [nameOf(id).toLowerCase()] : []), ...masters.map(f => f.id)]), row = (oid, small, t) => { const pic = face({ name: nameOf(oid) }); lookup(oid).then(p => { if (p && p.pic && pic.isConnected) pic.replaceWith(face(p)); }).catch(() => {}); return h('button', { class: 'yc-p key', type: 'button', onclick: () => { if (t) picked = tc = t; player = null; start(oid); } }, pic, h('span', null, h('b', null, oid === id ? 'Play yourself' : nameOf(oid)), h('small', null, small))); };
-    if (id) self.replaceChildren(row(id, 'Your own openings and habits against you'));
-    const beat = []; for (const g of six ? six.L.slice().reverse() : []) { const k = (g.opp || '').toLowerCase(); if (g.s !== 0 || !k || seen.has(k)) continue; seen.add(k); beat.push(row((isLi(id) ? 'li:' : '') + g.opp, [g.or, clockName(g.tc)].filter(Boolean).join(', '), g.tc)); if (beat.length === 3) break; }
-    const had = old.filter(x => !seen.has(nameOf(x.id).toLowerCase())).slice(0, 3).map(x => row(x.id, x.r ? `about ${x.r}` : isLi(x.id) ? 'Lichess' : 'chess.com'));
-    lists.replaceChildren(...[['They beat you', beat], ['Played before', had]].filter(x => x[1].length).map(([t, L]) => h('div', { class: 'cl-l' }, h('h2', null, t), ...L))); land(lists.querySelectorAll('.yc-p'), { step: 30 });
-    if (!masters.length) return; sec.hidden = false; cards.replaceChildren(...masters.map(f => masterCard(f, { s: S[f.id], O, onclick: () => { player = null; start(f.id); } }))); const nb = masters.filter(f => bestOf(O, f.id)).length;
-    sec.replaceChildren(h('div', { class: 'tr-h' }, h('h2', null, 'Masters'), h('span', null, 'Built from a year of their own games. They know your rating, and they play like it.'), h('b', { class: 'ms-nb' }, nb ? `${nb} of ${masters.length} beaten` : '')), cards, h('p', { class: 'ms-note' }, 'Each sculpture is a chessboard: the higher a square, the more often their pieces go there. These are computer players made from public games. The players themselves are not involved.'));
-    land(cards.children, { step: 34, from: 18 }); [...cards.children].forEach((c, i) => setTimeout(() => c.isConnected && c.build(), 60 + i * 45));
+    const seen = new Set([...(id ? [nameOf(id).toLowerCase()] : []), ...masters.map(f => f.id)]), row = (oid, small, t) => { const pic = face({ name: nameOf(oid) }); lookup(oid).then(p => { if (p && p.pic && pic.isConnected) pic.replaceWith(face(p)); }).catch(() => {}); return h('button', { class: 'yc-p key cl-fm', type: 'button', title: nameOf(oid), onclick: () => { if (t) picked = tc = t; player = null; start(oid); } }, pic, h('span', null, h('b', null, nameOf(oid)), h('small', null, small))); };
+    const beat = []; for (const g of six ? six.L.slice().reverse() : []) { const k = (g.opp || '').toLowerCase(); if (g.s !== 0 || !k || seen.has(k)) continue; seen.add(k); beat.push(row((isLi(id) ? 'li:' : '') + g.opp, [g.or, clockName(g.tc)].filter(Boolean).join(', '), g.tc)); if (beat.length === 4) break; }
+    const had = [...(id ? [row(id, 'Play yourself')] : []), ...old.filter(x => !seen.has(nameOf(x.id).toLowerCase())).slice(0, 3).map(x => row(x.id, x.r ? `about ${x.r}` : isLi(x.id) ? 'Lichess' : 'chess.com'))];
+    // a master: their piece, name and rating; what you did against them once you have played
+    const master = f => { const b = bestOf(O, f.id), s = S[f.id], n = s ? s.w + s.l + s.d : 0; return h('button', { class: 'yc-p key cl-fm', type: 'button', title: f.name, onclick: () => { player = null; start(f.id); } }, tile(f), h('span', null, h('b', null, f.name), h('small', { class: b ? 'good' : '' }, b ? (b.t >= b.base ? 'Beaten, same clock' : `Beaten with ${secs(b.t)}`) : n ? `You ${s.w}, they ${s.l}` : `${f.title} ${f.r}`))); };
+    const part = (t, L, more = '') => (L.length ? h('div', { class: 'cl-l' }, h('h2', null, t, more ? h('small', null, more) : ''), h('div', { class: 'cl-ms' }, ...L)) : ''), nb = masters.filter(f => bestOf(O, f.id)).length;
+    lists.replaceChildren(part('They beat you', beat), part('Masters', masters.map(master), nb ? `${nb} of ${masters.length} beaten` : ''), part(had.length > 1 ? 'Played before' : 'Yourself', had)); land(lists.querySelectorAll('.yc-p'), { step: 20 });
   }
 
   // ---------- the person ----------
@@ -142,6 +142,7 @@ export async function render(root, preset) {
   const sides = h('div', { class: 'keys sides', role: 'group', 'aria-label': 'Side' }, ...[['w', 'White'], ['r', 'Random'], ['b', 'Black']].map(([c, t]) => h('button', { type: 'button', class: 'key s-' + c, title: t, 'aria-label': t, 'aria-pressed': String(c === colour), onclick: e => { colour = c; prefs.set('cloneColour', c); sides.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); if (!running()) cg.set({ orientation: c === 'b' ? 'black' : 'white' }); } }, ...(c === 'r' ? [h('span', { class: 'half' }, men('wK'), men('bK'))] : [men(c + 'K')]))));
   const go = h('button', { class: 'button big go', disabled: true, onclick: () => play() }, 'Play'), more = h('div', { class: 'cl-more' });
   function drawHead() {
+    if (fam) return headEl.replaceChildren(tile(fam, 'lg'), h('div', { class: 'yc-n' }, h('b', null, h('i', null, fam.title), fam.name), h('span', { class: 'yc-r' }, h('span', null, h('b', { class: 'n' }, fam.r), ' ' + fam.cls))), h('button', { class: 'linkish yc-x', type: 'button', onclick: ask }, 'Change'));
     const p = player, best = p && p.r ? Object.entries(p.r).filter(x => x[1]) : [];
     headEl.replaceChildren(face(p || { name: nameOf(name) }, 'lg'), h('div', { class: 'yc-n' }, h('b', null, p && p.title ? h('i', null, p.title) : null, p ? p.name : nameOf(name)), h('span', { class: 'yc-r' }, ...best.map(([k, v]) => h('span', null, h('b', { class: 'n' }, v), ' ' + k)))), h('button', { class: 'linkish yc-x', type: 'button', onclick: ask }, 'Change'));
   }
@@ -149,14 +150,11 @@ export async function render(root, preset) {
   // during the game: one square for every trick you have answered, green when you stopped it
   const trk = h('div', { class: 'mh-t' }), drawTr = T => { const L = T.filter(t => t.fell != null); if (!L.length) return trk.replaceChildren(); if (trk.childElementCount - 1 >= L.length) return; const sq = h('i', { class: L.at(-1).fell ? 'l' : 'w' }); if (!trk.firstChild) trk.append(h('span', null, 'Tricks')); trk.append(sq); if (!calm()) sq.animate([{ transform: 'scale(2.4)', opacity: .2 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1.2)' }); };
   function person() {
-    ui.root.classList.remove('pick'); more.replaceChildren(); line.textContent = ''; oddsEl.replaceChildren();
+    more.replaceChildren(); line.textContent = ''; oddsEl.replaceChildren();
     if (!fam) { side.className = 'panel cl has'; side.replaceChildren(headEl, trk, h('div', { class: 'cl-m' }, grid, say), line, tcs, from1, sides, go, more); return drawHead(); }
-    const f = fam, cv = h('canvas', { 'aria-hidden': 'true' }), num = (v, t) => h('span', null, h('b', { class: 'n' }, v), t); side.className = 'panel cl has mst'; side.style.setProperty('--c', f.colour);
-    const wk = c => f.weak[c].top.filter(x => x[1] >= 8).slice(0, 3).map(([m, pc]) => h('span', null, h('b', null, (c === 'w' ? '1.' : '…') + m), ` ${pc}%`));
-    side.replaceChildren(h('div', { class: 'mh cl-h' }, cv, trk, h('button', { class: 'mh-x', type: 'button', onclick: ask }, 'All players'), h('div', { class: 'mh-n' }, h('b', null, f.name), h('span', null, h('i', null, f.title), `${f.r} ${f.cls}`))),
-      h('div', { class: 'mh-f' }, num(f.mid.toFixed(1) + 's', 'a move'), num(f.premove + '%', 'premoves'), num(f.won + '%', 'wins')), h('dl', { class: 'mh-o' }, h('dt', null, 'White vs you'), h('dd', null, ...wk('w')), h('dt', null, 'Black vs you'), h('dd', null, ...wk('b'))),
-      f.trick ? h('button', { class: 'mh-k', type: 'button', onclick: () => showTrick(f) }, h('b', null, 'Favourite trick'), h('span', null, lineText(f.trick.line)), h('small', null, `${f.trick.n} times this year, scored ${f.trick.score}%. Tap to watch it.`)) : '', tcs, oddsEl, sides, go, more);
-    skyline(cv, f.tower, { man: 'w' + f.man, spot: f.spot, tall: .36 });
+    const f = fam, num = (v, t) => h('span', null, h('b', { class: 'n' }, v), t), wk = c => f.weak[c].top.filter(x => x[1] >= 8).slice(0, 3).map(([m, pc]) => h('span', null, h('b', null, (c === 'w' ? '1.' : '…') + m), ` ${pc}%`)); side.className = 'panel cl has mst';
+    side.replaceChildren(headEl, trk, h('div', { class: 'mh-f' }, num(f.mid.toFixed(1) + 's', 'a move'), num(f.premove + '%', 'premoves'), num(f.won + '%', 'wins')), h('dl', { class: 'mh-o' }, h('dt', null, 'White vs you'), h('dd', null, ...wk('w')), h('dt', null, 'Black vs you'), h('dd', null, ...wk('b'))),
+      f.trick ? h('button', { class: 'mh-k', type: 'button', onclick: () => showTrick(f) }, h('b', null, 'Favourite trick'), h('span', null, lineText(f.trick.line)), h('small', null, `${f.trick.n} times this year, scored ${f.trick.score}%. Tap to watch it.`)) : '', tcs, oddsEl, sides, go, h('p', { class: 'cl-from' }, `A computer player made from public games. ${first(f.name)} is not involved.`)); drawHead();
   }
   // their favourite trick, played out on the board
   let showing = 0;
@@ -191,7 +189,7 @@ export async function render(root, preset) {
 
   // a player: download their games (months already downloaded come from this browser), then their main speed
   async function start(nm, want = null, fresh = false) {
-    const my = ++view, same = nm.toLowerCase() === name.toLowerCase(); name = nm; ui.root.classList.remove('pick'); if (!same && player && player.id.toLowerCase() !== nm.toLowerCase()) player = null; counts = null; games = null; last = ''; resetBar(); tcs.replaceChildren(); from1.textContent = ''; busy(); person();
+    const my = ++view, same = nm.toLowerCase() === name.toLowerCase(); name = nm; if (!same && player && player.id.toLowerCase() !== nm.toLowerCase()) player = null; counts = null; games = null; last = ''; resetBar(); tcs.replaceChildren(); from1.textContent = ''; busy(); person();
     fam = null; mineR = null; myRating('bullet').then(r => { if (now(my)) { mineR = r; if (fam) drawOdds(); } }); showing++;
     if (!player) lookup(nm).then(p => { if (p && now(my)) { player = p; drawHead(); } }).catch(() => {});
     if (detach) { detach(); detach = null; }
@@ -233,7 +231,7 @@ export async function render(root, preset) {
       show(p);
     } catch (e) { if (now(my) && !e.cancelled) fail(e); }
   }
-  const newName = () => { if (!ui.root.classList.contains('on')) { if (fam) showing || cg.set({ orientation: colour === 'b' ? 'black' : 'white' }); ui.players({ name: `${called(P)} (clone)`, bot: true }, meP()); showClock(); } };
+  const newName = () => { if (!ui.root.classList.contains('on')) { if (fam) showing || cg.set({ orientation: colour === 'b' ? 'black' : 'white' }); ui.players({ name: `${fam ? first(fam.name) : called(P)} (clone)`, bot: true }, meP()); showClock(); } };
   function show(p, quiet = false) {
     P = p; setBar(1, quiet); go.disabled = false; line.textContent = opens(P); newName(); remember(); if (running() && bot && bot.learn) bot.learn(p); // a game that started early: from now on it plays with everything it learned
     if (fam) return; const c = P.check, n = (v, t, suf = '') => { const b = h('b', { class: 'n' }, v + suf); if (!quiet) roll(b, v, { from: 0, ms: 700, text: x => Math.round(x) + suf }); return h('span', null, b, t); };
@@ -258,7 +256,7 @@ export async function render(root, preset) {
     const siteR = ME.user && ME.user.ratings && pool && ME.user.ratings[pool] && ME.user.ratings[pool].games > 4 ? ME.user.ratings[pool].r : null, myR = (await myRating(speedOfTc(tc))) ?? siteR ?? (fam ? 1500 : P.rating), O1 = useOdds() ? odds : null, master = fam;
     const B = bot = new ClonePlayer6(P, { base: T0, borrowed: P.cls !== speedOfTc(tc), pace: O1 ? Math.max(.62, Math.min(1, .55 + .45 * O1.t / T0)) : 1 }); let ended = false;
     const cloneP = { name: `${called(P)} (clone)`, bot: true };
-    ui.orient(me); ui.players(cloneP, meP()); ui.reset(START, []); ui.result('', ''); ui.after(); ui.post.replaceChildren(); ui.root.classList.add('on'); ui.root.classList.remove('over'); trk.replaceChildren();
+    ui.orient(me); ui.players(fam ? { ...cloneP, name: `${first(fam.name)} (clone)` } : cloneP, meP()); ui.reset(START, []); ui.result('', ''); ui.after(); ui.post.replaceChildren(); ui.root.classList.add('on'); ui.root.classList.remove('over'); trk.replaceChildren();
     ui.metaEl.hidden = false; ui.meta({ tc: clockName(tc), kind: SPEED_NAME[speedOfTc(tc)], mode: 'Casual', white: me === 'w' ? meP() : cloneP, black: me === 'w' ? cloneP : meP() });
     side.classList.add('playing'); window.scrollTo({ top: 0 });
     const resign = () => game.log.filter(l => l.by === 'me').length < 1 ? confirmBtn('x', 'Abort game', () => game.finish('abort', 'Game aborted.')) : confirmBtn('flag', 'Resign', () => game.finish('loss', 'You resigned.', 'resign'));

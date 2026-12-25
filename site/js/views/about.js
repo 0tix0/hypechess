@@ -30,7 +30,7 @@ export async function render(root) {
     h('div', { class: 'ab-g' },
       part('How a clone works', 'A clone is built from a year of somebody’s public games: the openings they choose, how careful they are, how long they think and when they premove.', 'Its moves come from a network trained on human games, not from a chess engine. Against someone rated lower it also looks for moves that are hard to answer, the way strong players do.'),
       part('The masters', 'They are computer players made from public games. The players themselves are not involved.'),
-      part('Where the numbers come from', 'The trainer compares you with real rated games from chess.com: 177,000 of 30 seconds and 356,000 of one minute. The positions in Modes come from the same kind of games.'),
+      part('Where the numbers come from', 'The trainer compares you with real rated games from chess.com: 177,000 of 30 seconds and 356,000 of one minute. The positions in Missed mates and Free or trap come from the same kind of games.'),
       part('Your games', ['They are read from the public archives of chess.com and Lichess and kept in your browser. ', h('a', { href: '/privacy' }, 'Privacy')]),
       part('Say hello', ['Something broken, or an idea? ', h('a', { href: 'mailto:contact@hypechess.pro' }, 'contact@hypechess.pro'), ', or @benthecreatord on Discord.'])),
     h('h2', null, 'Built with'), h('p', null, 'Hypechess is free software: ', link('https://github.com/0tix0/hypechess', 'the source'), ' is AGPL-3.0-or-later. It stands on this work:'),

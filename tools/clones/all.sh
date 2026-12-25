@@ -5,7 +5,7 @@ hikaru|Hikaru Nakamura|GM
 firouzja2003|Alireza Firouzja|GM
 ghandeevam2003|Arjun Erigaisi|GM
 wonderfultime|Minh Le|GM
-oleksandr_bortnyk|Oleksandr Bortnyk|GM
+oleksandr_bortnyk|Olexandr Bortnyk|GM
 gothamchess|Levy Rozman|IM
 L
 ) &

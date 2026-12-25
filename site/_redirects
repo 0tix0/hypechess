@@ -27,6 +27,7 @@
 /bullet        /  200
 /bullet/*      /  200
 /blunders      /  200
+/blunders/*    /  200
 /friend        /  200
 /friend/*      /  200
 /puzzles       /  200

@@ -6,7 +6,7 @@ import { Sixty } from './sixty.js';
 import { Rank, roll, land } from './feel.js';
 import { loadDay, SQUARES } from './day.js';
 import { getStreak } from './streak.js';
-import { climb, climbOf } from './climb.js';
+import { climb, climbOf, stale } from './climb.js';
 
 const slim = g => ({ id: g.id, s: g.s, opp: g.opp, or: g.or, r: g.r, end: g.end, how: g.how, tc: g.tc, site: g.site });
 const tcWord = tc => { const [b, i] = String(tc).split('+').map(Number); return i ? `${b / 60}|${i}` : b < 60 ? b + ' sec' : b / 60 + ' min'; };
@@ -25,12 +25,11 @@ export async function youCard(el, { fresh = false } = {}) {
   const grid = Sixty([], { open: g => go(reviewLink(id, g.id)) }), say = h('p', { class: 'yc-s' }); games.append(grid, say);
   const key = 'sixty:' + id.toLowerCase(), old = await kv.get(key); if (my !== ask || !el.isConnected) return;
   const show = (L, pour) => { grid.set(L, { pour }); say.textContent = L.length ? '' : 'No games in the last months.'; beaten(L); };
-  const walk = (C, how = fresh) => { if (road.isConnected) climb(road, C, { fresh: how }); };
-  if (old && !fresh) { show(old.L, false); walk(old.C, false); } else say.textContent = 'Getting your games…';
-  if (!old || fresh || old.C === undefined || Date.now() - old.at > 90e3) {
+  if (old && !fresh) { show(old.L, false); climb(road, old.C); } else say.textContent = 'Getting your games…';
+  if (!old || fresh || stale(old.C) || Date.now() - old.at > 90e3) {
     try {
       const all = (await recentGames(id, n => { if (my === ask && (!old || fresh)) say.textContent = `${n} games`; })).filter(g => g.s != null), L = all.slice().sort((a, b) => a.end - b.end).slice(-64).map(slim), C = climbOf(all);
-      await kv.set(key, { at: Date.now(), L, C }); if (my !== ask || !el.isConnected) return; if (!old || fresh || JSON.stringify(old.C) !== JSON.stringify(C)) walk(C, true);
+      await kv.set(key, { at: Date.now(), L, C }); if (my !== ask || !el.isConnected) return; climb(road, C);
       if (!old || fresh || !old.L.length || old.L.at(-1).id !== (L.at(-1) || {}).id) show(L, true);
     } catch (e) { if (my === ask && el.isConnected && !old) say.replaceChildren(e.message, ' ', h('button', { class: 'linkish', onclick: () => youCard(el, { fresh }) }, 'Try again')); }
   }
@@ -50,12 +49,5 @@ async function drawDay(el) {
 function nameless(el, change = false) {
   const day = h('div', { class: 'yc-d' }), box = whoBox({ big: true, focus: change, pick: id => { setMyId(id); youCard(el, { fresh: true }); } });
   el.replaceChildren(h('div', { class: 'yc-w' }, h('h2', null, change ? 'Who are you?' : 'Bring your games'), h('p', { class: 'muted' }, change ? '' : 'Train on your own mistakes and play clones of the people who beat you.'), box, change ? h('button', { class: 'linkish', onclick: () => youCard(el) }, 'Keep ' + nameOf(myId())) : ''), day);
-  if (!change) { drawDay(day); masters(el); }
-}
-// somebody new: three famous players to try first
-async function masters(el) {
-  try {
-    const [{ famous }, { masterCard }, O] = await Promise.all([import('./brain/famous.js'), import('./mastercard.js'), kv.get('odds', {})]), all = await famous(), L = ['hikaru', 'magnuscarlsen', 'penguingm1'].map(id => all.find(f => f.id === id)).filter(Boolean); if (!L.length || !el.isConnected || myId()) return;
-    const cards = L.map(f => masterCard(f, { O, href: '/clone/' + f.id, mini: true })); el.append(h('div', { class: 'yc-l yc-m' }, h('h2', null, 'Play a clone', h('a', { href: '/clone' }, 'All players')), h('div', { class: 'mcs three' }, ...cards))); land(cards, { step: 60 }); cards.forEach((c, i) => setTimeout(() => c.isConnected && c.build(), 80 + i * 90));
-  } catch (e) { /* the page works without them */ }
+  if (!change) drawDay(day);
 }
