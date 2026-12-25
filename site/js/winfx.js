@@ -22,7 +22,7 @@ export function show(cg, { title = 'You win', note = '', loser = null, delta = n
   if (!on) { if (loser) cg.topple(loser); at(2600, () => stop && stop()); return; }
   // ---------- particles: one canvas over the page, nothing in the layout moves ----------
   const D = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight, c = cv.getContext('2d'), P = [], R = [], u = box.width / 8, r = (a, b) => a + Math.random() * (b - a); cv.width = W * D; cv.height = H * D; document.body.append(cv); c.scale(D, D);
-  const set = document.documentElement.dataset.piece || 'hype', men = ['wQ', 'wN', 'wP', 'bP', 'bN'].map(p => { const i = new Image(); i.src = new URL(`../piece/${set}/${p}.svg`, import.meta.url).href; return i; });
+  const set = document.documentElement.dataset.piece || 'cburnett', men = ['wQ', 'wN', 'wP', 'bP', 'bN'].map(p => { const i = new Image(); i.src = new URL(`../piece/${set}/${p}.svg`, import.meta.url).href; return i; });
   const burst = (x, y, n, pow, a0 = 0, a1 = Math.PI * 2, kinds = 1) => { for (let i = 0; i < n; i++) { const a = r(a0, a1), v = pow * r(.35, 1), k = Math.random(); P.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: r(900, 1500), d: r(1.6, 2.8), s: r(.09, .19) * u, a: r(0, 6), w: r(-13, 13), f: r(0, 6), c: INK[Math.random() * INK.length | 0], t: 0, l: r(1.1, 2.2), k: kinds && k < .07 ? 'man' : k < .24 ? 'coin' : k < .34 ? 'spark' : 'chip', m: men[Math.random() * men.length | 0] }); } };
   const ring = (x, y, c, max, w, d) => R.push({ x, y, c, max, w, d, t: 0 });
   if (!small) el.parentElement.classList.add('fx-wait');

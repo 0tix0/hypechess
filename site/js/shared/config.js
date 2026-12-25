@@ -24,7 +24,7 @@ export const OFFERED = ['15', '30', '60', '180'];
 export const tcOf = id => TCS[id] || { base: +id || 60, inc: 0, label: (+id || 60) + 's', kind: '', pool: 'bullet' };
 // The board and pieces new visitors get. When these change for everyone, raise LOOK_V: a look saved in Admin before that is
 // then ignored. (Admin saves every setting at once, so the old brown board kept coming back a moment after each page opened.)
-export const LOOK_V = 2;
+export const LOOK_V = 3;
 export const DEFAULTS = {
   play: {
     timeControls: { 15: true, 30: true, 60: true, 120: true, 121: true, 180: true, 182: true, 300: true, 600: true, 910: true },
@@ -33,7 +33,7 @@ export const DEFAULTS = {
   },
   accounts: { signups: true, lichessLogin: false, minPassword: 6, startRating: 1500, reserved: [] },
   ratings: { farmHalfAfter: 3, farmZeroAfter: 7, lbMinGames: 30, lbMaxRd: 80, lbActiveDays: 7, ratedRange: 400 },
-  look: { v: LOOK_V, board: 'slate', piece: 'hype', siteName: 'Hypechess', tagline: '', footer: '' },
+  look: { v: LOOK_V, board: 'brown', piece: 'cburnett', siteName: 'Hypechess', tagline: '', footer: '' },
   content: { scheduled: [], dailyClone: '', about: '' },
   safety: { loginPerAccount: 5, loginPerIp: 20, signupsPerIp: 3, forgotPerIp: 5, flagTimingCv: 0.25, flagUpsetGap: 500, flagVelocity: 300 },
 };

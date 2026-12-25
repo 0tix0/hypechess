@@ -1,6 +1,6 @@
 // Hypechess — the column beside the Play board: you, your last 64 games, today's training, and who beat you (AGPL-3.0-or-later)
 import { h, kv, go } from './util.js';
-import { recentGames, isLi, nameOf } from './data.js';
+import { recentGames, isLi, nameOf, reviewLink } from './data.js';
 import { myId, setMyId, whoBox, lookup, face } from './who.js';
 import { Sixty } from './sixty.js';
 import { Rank, roll, land } from './feel.js';
@@ -21,7 +21,7 @@ export async function youCard(el, { fresh = false } = {}) {
       h('button', { class: 'linkish yc-x', title: 'Use another name', onclick: () => nameless(el, true) }, 'Change'));
   }
   lookup(id).then(p => { if (p && my === ask && el.isConnected) drawTop(p); }).catch(() => {});
-  const grid = Sixty([], { open: g => go('/review/cc/' + encodeURIComponent(g.id)) }), say = h('p', { class: 'yc-s' }); games.append(grid, say);
+  const grid = Sixty([], { open: g => go(reviewLink(id, g.id)) }), say = h('p', { class: 'yc-s' }); games.append(grid, say);
   const key = 'sixty:' + id.toLowerCase(), old = await kv.get(key); if (my !== ask || !el.isConnected) return;
   const show = (L, pour) => { grid.set(L, { pour }); say.textContent = L.length ? '' : 'No games in the last months.'; beaten(L); };
   if (old && !fresh) show(old.L, false); else say.textContent = 'Getting your games…';

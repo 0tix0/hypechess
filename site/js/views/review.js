@@ -9,7 +9,8 @@ import { Eng } from '../engine.js';
 import { moveSound } from '../sound.js';
 import { api } from '../account.js';
 import { botName } from '../config.js';
-import { S, loadLocal } from '../data.js';
+import { S, oneGame, nameOf } from '../data.js';
+import { myId } from '../who.js';
 import { TCS, tcOf } from '../shared/config.js';
 import { review, KINDS, ORDER, coach, scoreText, whiteEp, ep, perfFromAcc, evalPos } from '../review/core.js';
 import { icon } from '../round.js';
@@ -19,7 +20,7 @@ let cur = null, onKey = null;
 export function cleanup() { if (cur) cur.on = false; cur = null; if (onKey) removeEventListener('keydown', onKey); onKey = null; Eng.stop(); }
 
 // a finished game from any source → one shape
-async function loadGame(src, id) {
+async function loadGame(src, id, player, onText) {
   if (src === 'bot') {
     const j = await api('/game/' + encodeURIComponent(id)); const g = j.game; if (!g) throw new Error('Game not found');
     const me = { name: g.name, href: '/member/' + encodeURIComponent(g.name) }, bot = { name: botName(g.bot_r) };
@@ -33,13 +34,11 @@ async function loadGame(src, id) {
     return { key: 'live:' + id, white: p(a.w), black: p(a.b), moves: a.moves, clocks: a.clocks, tc: a.tc, result: a.winner === 'w' ? '1-0' : a.winner === 'b' ? '0-1' : a.winner === 'd' ? '½-½' : '*', reason: a.reason, back: '/play/live/' + id };
   }
   if (src === 'cc') {
-    let g = (S.games || []).find(x => String(x.id) === String(id));
-    if (!g) { // after a reload the games are only in this browser's storage: load the last analysed player
-      if (!S.user) { S.site = prefs.get('site', 'cc'); S.user = prefs.get('user', ''); }
-      if (S.user) { await loadLocal(); g = S.games.find(x => String(x.id) === String(id)); }
-    }
-    if (!g) throw new Error('Open Analysis and load the player first.');
-    const me = { name: S.user, rating: g.r }, op = { name: g.opp, rating: g.or };
+    // whose game it is stands in the link; older links have only the game, so ask the players used in this browser
+    const last = prefs.get('user', ''), ids = player ? [player] : [...new Set([last ? (prefs.get('site', 'cc') === 'lc' ? 'li:' : '') + last : '', myId()].filter(Boolean))]; let g = null, who = '', why = null;
+    for (const p of ids) { try { g = await oneGame(p, id, onText); } catch (e) { why = e; } if (g) { who = nameOf(p); break; } }
+    if (!g) throw why || new Error(player ? `This game is not among ${nameOf(player)}'s games of the last year.` : 'Open it again from Analysis.');
+    const me = { name: who, rating: g.r }, op = { name: g.opp, rating: g.or };
     return { key: 'cc:' + id, white: g.c === 'w' ? me : op, black: g.c === 'w' ? op : me, moves: g.san, clocks: g.clk, tc: g.tc, result: g.s === 0.5 ? '½-½' : (g.s === 1) === (g.c === 'w') ? '1-0' : '0-1', reason: g.how, orient: g.c, back: '/analysis', url: g.url };
   }
   if (src === 'pgn' || src === 'tmp') {
@@ -58,10 +57,11 @@ const badge = (kind, size = 18) => { const K = KINDS[kind]; return h('span', { c
 const boardBadge = kind => { const K = KINDS[kind]; // drawn on the destination square (viewBox 0..100)
   return { html: `<g transform="translate(74 4)"><circle cx="13" cy="13" r="13" fill="${K.c}" stroke="rgba(0,0,0,.35)" stroke-width="1.5"/><text x="13" y="${K.sym.length > 1 ? 18 : 18.5}" text-anchor="middle" font-family="Noto Sans, Arial, sans-serif" font-weight="800" font-size="${K.sym.length > 1 ? 14 : 16}" fill="#fff">${K.sym.replace('<', '&lt;')}</text></g>` }; };
 
-export async function render(root, src, id) {
-  cleanup(); const me = cur = { on: true }; // this page only: a review left behind can't draw or run on
-  root.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Loading game…')));
-  let G; try { G = await loadGame(src, id); } catch (e) { root.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Game not found'), h('p', { class: 'muted' }, e.message), h('a', { class: 'button', href: '/analysis' }, 'Analysis'))); return; }
+// /review/cc/<player>/<game>; the other sources have only the game
+export async function render(root, src, a, b) {
+  const id = b || a, player = b ? a : ''; cleanup(); const me = cur = { on: true }; // this page only: a review left behind can't draw or run on
+  const word = h('p', null, 'Loading game…'); root.replaceChildren(h('div', { class: 'box loading' }, word));
+  let G; try { G = await loadGame(src, id, player, t => { word.textContent = t; }); } catch (e) { root.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Game not found'), h('p', { class: 'muted' }, e.message), h('a', { class: 'button', href: '/analysis' }, 'Analysis'))); return; }
   if (!me.on) return;
   document.title = `Game Review · ${G.white.name} vs ${G.black.name} · Hypechess`;
   const T = G.tc ? (TCS[G.tc] || tcOf(String(G.tc).split('+')[0])) : null;

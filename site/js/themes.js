@@ -18,11 +18,11 @@ export const SKINS = {
   lagoon: S('Lagoon', 'stone', 75, '#e3f0e6', '#5fa08c', 'line', '#d8e6f0', '#3f7396', 180),
   night: S('Night', 'stone', 90, '#9aa6b8', '#46536a', 'round', '#6f7c92', '#2c3547'),
 };
-const CLASSIC = [["walnut", "Walnut"], ["wood4", "Wood"], ["brown", "Classic brown"], ["green", "Tournament green"]];
-const ALL = [...Object.entries(SKINS).map(([k, s]) => [k, s.name]), ...CLASSIC], SHOWN = ['slate', 'frost', 'moss', 'oak', 'walnuts', 'carrara', 'dusk', 'night', 'brown'];
+const CLASSIC = [["walnut", "Walnut"], ["wood4", "Wood"], ["brown", "Classic"], ["green", "Tournament"]];
+const ALL = [...Object.entries(SKINS).map(([k, s]) => [k, s.name]), ...CLASSIC], SHOWN = ['brown', 'green', 'slate', 'frost', 'moss', 'oak', 'walnuts', 'carrara', 'dusk', 'night'];
 // a short list to pick from; the others still work for anyone who already uses them
 export const BOARDS = SHOWN.map(k => ALL.find(b => b[0] === k));
-export const PIECES = [["hype", "Hypechess"], ["cburnett", "Classic"], ["merida", "Merida"], ["chessnut", "Chessnut"]];
+export const PIECES = [["cburnett", "Classic"], ["hype", "Hypechess"], ["merida", "Merida"], ["chessnut", "Chessnut"]];
 // older choices that are no longer offered fall back to the defaults
-export const fixPiece = v => PIECES.some(p => p[0] === v) ? v : 'hype';
-export const fixBoard = v => v === 'custom' || ALL.some(b => b[0] === v) ? v : 'slate';
+export const fixPiece = v => PIECES.some(p => p[0] === v) ? v : 'cburnett';
+export const fixBoard = v => v === 'custom' || ALL.some(b => b[0] === v) ? v : 'brown';

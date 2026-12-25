@@ -1,0 +1,6 @@
+// Every page of the app must also be an address Cloudflare knows (site/_redirects), or a refresh, a new tab or a shared link ends in "not found".
+import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const site = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../site'), app = fs.readFileSync(site + '/js/app.js', 'utf8'), list = fs.readFileSync(site + '/_redirects', 'utf8').split('\n').map(l => l.trim().split(/\s+/)).filter(l => l[0] && l[0][0] === '/');
+const block = name => app.slice(app.indexOf(`const ${name} = {`), app.indexOf('\n};', app.indexOf(`const ${name} = {`)) > 0 && name === 'ROUTES' ? app.indexOf('\n};', app.indexOf('const ROUTES = {')) : app.indexOf('};', app.indexOf(`const ${name} = {`)));
+const keys = [...block('ROUTES').matchAll(/^\s*'([^']*)':/gm), ...block('LEGACY').matchAll(/(?:^|[,{]\s*)(?:'([^']+)'|(\w+)):\s*'/g)].map(m => m[1] ?? m[2]).filter(Boolean), ok = p => list.some(([a]) => (a.endsWith('/*') ? p.startsWith(a.slice(0, -1)) : p === a));
+const bad = [...new Set(keys)].filter(k => !ok('/' + k)); if (bad.length) { console.error('Missing in site/_redirects:', bad.join(', ')); process.exit(1); } console.log(`${new Set(keys).size} addresses, all known`);

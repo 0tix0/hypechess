@@ -211,6 +211,17 @@ export const isLi = id => /^li:/i.test(id || '');
 export const nameOf = id => String(id || '').replace(/^li:/i, '');
 export const syncPlayer = (id, onProgress, opts) => isLi(id) ? liSync(nameOf(id), onProgress) : ccSync(id, onProgress, opts);
 
+// one game of a player, wherever it is: already loaded, kept in this browser, or still on chess.com / Lichess. A review link works for anyone who opens it
+export async function oneGame(id, gid, onText = () => {}) {
+  const li = isLi(id), user = nameOf(id), me = user.toLowerCase(), hit = L => (L || []).find(g => String(g.id) === String(gid)); let g = null;
+  if (S.user.toLowerCase() === me && (S.site === 'lc') === li) g = hit(S.games);
+  g ||= hit(await kv.get(`games:${li ? 'lc' : 'cc'}:${me}`)) || (li ? hit(await kv.get('lim:' + me)) : null); if (g) return g;
+  if (li) { const r = await (await liFetch(`/game/export/${encodeURIComponent(gid)}?clocks=true&opening=true`)).json(); return liRecord(r, me); }
+  for (const months of [2, 12]) { onText(`Getting ${user}'s games…`); g = hit(await ccSync(user, () => {}, { months })); if (g) return g; }
+  return null;
+}
+export const reviewLink = (id, gid) => `/review/cc/${encodeURIComponent(id)}/${encodeURIComponent(gid)}`;
+
 // ---------- PGN import (Lichess exports, chess.com downloads, anything) ----------
 let ChessP = null;
 async function Chess() { if (!ChessP) ChessP = import('../vendor/lib/chess-1.4.0.js').then(m => m.Chess); return ChessP; }

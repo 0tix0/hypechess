@@ -13,7 +13,7 @@ import { tabs } from './views/nav.js';
 import { CFG, ready as cfgReady } from './config.js';
 import { ME, loadMe, ratingText } from './account.js';
 import { F, isHidden } from './features.js';
-import { applyLook, newLookOnce } from './skin.js';
+import { applyLook } from './skin.js';
 import { navIcon } from './icons.js';
 import { startLobby, challengeButton } from './lobbysock.js';
 
@@ -177,11 +177,10 @@ async function cleanup() { await Promise.all([...USED].map(f => import(`./views/
 
 async function boot() {
   const D = document.documentElement;
-  D.dataset.theme = prefs.get('theme', 'dark'); newLookOnce(); applyLook();
+  D.dataset.theme = prefs.get('theme', 'dark'); applyLook();
   cfgReady.then(c => {
     // the site-wide default is for anyone who has not picked their own; it is remembered, so it is there from the start next time
     const was = prefs.get('siteLook', {}); if (!CFG.offline && (was.board !== c.look.board || was.piece !== c.look.piece)) { prefs.set('siteLook', { board: c.look.board, piece: c.look.piece }); applyLook(); }
-    if (!document.title.startsWith(c.look.siteName)) document.title = c.look.siteName + ' · fast chess';
     const ft = document.getElementById('foot-extra'); if (ft) ft.textContent = c.look.footer;
   });
   D.style.setProperty('--board-scale', prefs.get('boardSize', 100) / 100);

@@ -49,7 +49,7 @@ export function playerBar(name, { avatar = null, bot = false, flair = null } = {
   const mat = h('span', { class: 'mat' });
   const el = h('div', { class: 'pbar' }, h('div', { class: 'who' }, pic, h('div', { class: 'nm' }, h('b', null, name, flair ? h('img', { class: 'flair', src: flair, alt: '' }) : null), mat)), h('span', { class: 'clock', role: 'timer' }, '—'));
   el.setMaterial = (fen, side) => {
-    const m = material(fen), set = document.documentElement.dataset.piece || 'hype', lead = side === 'w' ? m.lead : -m.lead;
+    const m = material(fen), set = document.documentElement.dataset.piece || 'cburnett', lead = side === 'w' ? m.lead : -m.lead;
     mat.replaceChildren(...m[side].map(p => h('i', { class: 'cap', style: `background-image:url(/piece/${set}/${p}.svg)` })), ...(lead > 0 ? [h('em', null, '+' + lead)] : []));
   };
   el.setName = n => { el.querySelector('.nm b').firstChild.textContent = n; };

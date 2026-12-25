@@ -1,7 +1,7 @@
 // Hypechess — Analysis: your last games one click from a review, and what is costing you points (AGPL-3.0-or-later)
 // Everything on the first screen comes straight from the results and the clocks, so it is there at once: no engine, no waiting.
 import { h, s, fint, toast, prefs, bus, sleep, tick, liveGames, go } from '../util.js';
-import { S, view, loadUser, saveLocal, importPgn, mergeGames, setUser, setTc, baseOf } from '../data.js';
+import { S, view, loadUser, saveLocal, importPgn, mergeGames, setUser, setTc, baseOf, reviewLink } from '../data.js';
 import { analyse, TAG } from '../chesslib.js';
 import { analyseGame, Pool } from '../engine.js';
 import { clockText } from '../board.js';
@@ -63,7 +63,7 @@ export async function render(root) {
   const q = h('input', { class: 'input', placeholder: 'Opponent', value: filt.q, 'aria-label': 'Opponent', oninput: () => { filt.q = q.value; shown = 20; rows(); } });
   const list = h('div', { class: 'an-list' + (S.tc === 'all' ? ' tcs' : '') });
   const row = g => { const a = lastClk(g, true), b = lastClk(g, false), low = base ? base * 0.12 : 5;
-    return h('a', { class: 'an-g', href: '/review/cc/' + encodeURIComponent(g.id) },
+    return h('a', { class: 'an-g', href: reviewLink(uid, g.id) },
       h('i', { class: 'an-res ' + (g.s === 1 ? 'w' : g.s === 0 ? 'l' : 'd') }, g.s === 1 ? '1' : g.s === 0 ? '0' : '½'), h('i', { class: 'an-pc ' + g.c, title: g.c === 'w' ? 'You had white' : 'You had black' }),
       h('span', { class: 'an-op' }, h('b', null, g.opp), g.or ? h('small', null, String(g.or)) : null),
       h('span', { class: 'an-hw' }, endOf(g) === 'other' ? ({ timevsinsufficient: 'no material', insufficient: 'no material', agreed: 'agreed', abandoned: 'left the game' }[g.how] || g.how || '') : ENDS.find(e => e[0] === g.how)[1]),

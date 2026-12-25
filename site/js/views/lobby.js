@@ -27,7 +27,7 @@ const meName = () => (prefs.get('me', null) || {}).user || 'You';
 // ---------- Play: a board that is ready to go. Move a piece and the game starts ----------
 const LEVELS = [['P', 'New player'], ['N', 'Casual player'], ['B', 'Club player'], ['R', 'Strong player'], ['Q', 'Engine, aims at your weak openings']];
 const TC_WORD = { 15: '15 sec', 30: '30 sec', 60: '1 min', 120: '2 min', 121: '2 | 1', 180: '3 min', 182: '3 | 2', 300: '5 min', 600: '10 min', 910: '15 | 10' };
-export const men = p => h('i', { class: 'man', style: `background-image:url(/piece/${document.documentElement.dataset.piece || 'hype'}/${p}.svg)` });
+export const men = p => h('i', { class: 'man', style: `background-image:url(/piece/${document.documentElement.dataset.piece || 'cburnett'}/${p}.svg)` });
 let home = null;
 function leaveHome() { if (home) removeEventListener('keydown', home); home = null; }
 

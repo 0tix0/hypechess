@@ -9,7 +9,7 @@
   --good: #84bd52; --bad: #e25a42; --warn: #eaad45; --inacc: #56b4e9;
   --bar: #35966d; --bar-alt: #6f6a63; --shadow: 0 1px 0 rgba(255,255,255,.045) inset, 0 10px 30px -18px rgba(0,0,0,.9);
   --primary-h: #3ea67a; --edge: #1d5c42; --key: #37322d; --key-h: #423c36; --edge2: #131110; --radius: 7px; --board-scale: 1; --rail: 0px; color-scheme: dark;
-  --sq-l: #dfe6ec; --sq-d: #7092ac;
+  --sq-l: #f0d9b5; --sq-d: #b58863;
 }
 [data-theme=light] {
   --bg: #e8e5e0; --bg-top: #f7f5f2; --box: #ffffff; --box2: #f3f1ed; --zebra: #f8f7f4; --line: #e0dcd5; --line2: #cbc5bc;

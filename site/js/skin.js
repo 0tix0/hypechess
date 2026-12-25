@@ -50,11 +50,9 @@ export async function useSkin(skin) {
 }
 // the board and pieces to show: your own pick, else the site's default as this browser last saw it (so a page never opens
 // with one look and changes to another a moment later)
-export const boardName = () => fixBoard(prefs.get('board', null) ?? prefs.get('siteLook', {}).board ?? 'slate');
-export const pieceName = () => fixPiece(prefs.get('piece', null) ?? prefs.get('siteLook', {}).piece ?? 'hype');
+export const boardName = () => fixBoard(prefs.get('board', null) ?? prefs.get('siteLook', {}).board ?? 'brown');
+export const pieceName = () => fixPiece(prefs.get('piece', null) ?? prefs.get('siteLook', {}).piece ?? 'cburnett');
 export function applyLook() { document.documentElement.dataset.piece = pieceName(); useLook(); return useBoard(boardName()); }
-// one time: a classic board or piece set picked before this board existed makes way for it. Picked again, it stays
-export function newLookOnce() { if (prefs.get('lookMig', 0) >= 1) return; if (!SKINS[prefs.get('board', null)] && prefs.get('board', null) !== 'custom') prefs.set('board', null); if (prefs.get('piece', null) !== 'hype') prefs.set('piece', null); prefs.set('lookMig', 1); }
 // any board by name: one of ours, the player's own, or a classic picture
 export function useBoard(name, own = prefs.get('skin', null)) {
   name = fixBoard(name); const D = document.documentElement, s = name === 'custom' ? own || SKINS.slate : SKINS[name];

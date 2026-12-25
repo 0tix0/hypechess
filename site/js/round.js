@@ -36,7 +36,7 @@ function userLine() {
     dot.title = bot ? 'Bot' : online === true ? 'Online' : online === false ? 'Offline' : '';
   };
   el.mat = (fen, side) => {
-    const m = material(fen), set = document.documentElement.dataset.piece || 'hype', lead = side === 'w' ? m.lead : -m.lead;
+    const m = material(fen), set = document.documentElement.dataset.piece || 'cburnett', lead = side === 'w' ? m.lead : -m.lead;
     mat.replaceChildren(...m[side].map(p => h('i', { class: 'cap', style: `background-image:url(/piece/${set}/${p}.svg)` })), ...(lead > 0 ? [h('em', null, '+' + lead)] : []));
   };
   return el;
