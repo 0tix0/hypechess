@@ -9,8 +9,7 @@ export const Eng = {
   init() {
     if (this.w) return;
     try {
-      if (wasmOK()) { this.w = new Worker('engine/sf.js'); this.name = 'Stockfish 17.1 lite'; }
-      else { const src = URL.createObjectURL(new Blob(["importScripts('https://cdn.jsdelivr.net/npm/stockfish.js@10.0.2/stockfish.js');"], { type: 'application/javascript' })); this.w = new Worker(src); this.name = 'Stockfish 10 (asm)'; }
+      if (!wasmOK()) return; this.w = new Worker('/engine/sf.js'); this.name = 'Stockfish 17.1 lite';
       this.w.onmessage = e => this.on(String(e.data));
       this.w.onerror = () => { this.ready = false; };
       this.post('uci'); this.post('setoption name Hash value 32'); this.post('isready');

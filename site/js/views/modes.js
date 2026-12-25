@@ -45,7 +45,6 @@ async function hall(root) {
       tile('missed-mates', mini('r1n2rk1/pbpn3p/1pBPp1p1/1N2bpq1/8/2N5/PPP3PP/R2Q1RK1 b - - 0 1', 'b', ['d3', 'c4']), 'Mate in one, one minute. A real bullet player had each of these and missed it.'),
       tile('free-or-trap', mini('r1bqkb1r/pppp1ppp/2n5/4p3/2B1n3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 1', 'w', ['f6', 'e4'], [A('c3', 'e4', 'blue')]), 'A piece looks free. Take it, or leave it if it is a trap.'),
       next ? h('article', { class: 'tr-big mo-t' }, h('a', { class: 'mo-a', href: '/blunders/play', tabindex: -1, 'aria-hidden': 'true' }, mini(next.at, next.at.split(' ')[1], next.lead && next.lead.m.length ? [next.lead.m.at(-1).slice(0, 2), next.lead.m.at(-1).slice(2, 4)] : undefined)), h('div', { class: 'tr-t' }, h('h2', null, 'Play it again'), h('p', null, 'You lost to ', h('b', null, g.opp), ' after ', h('b', null, next.san), '. Take over from there, with the clocks as they were.'), h('div', { class: 'mo-go' }, h('a', { class: 'button', href: '/blunders/play' }, 'Play')), h('small', null, `${lost.length} lost game${lost.length > 1 ? 's' : ''} waiting`))) : '')));
-  land(root.querySelectorAll('.mo-t'), { step: 40 });
 }
 
 // ---------- a link for a friend ----------

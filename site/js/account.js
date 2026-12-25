@@ -1,7 +1,7 @@
 // hypechess — account client: API calls, current user, password hashing in the browser (AGPL-3.0-or-later)
 // Passwords never leave the browser: it runs Argon2id (OWASP baseline: 19 MiB, 2 passes) and sends only
 // the result, which the server hashes again with PBKDF2 and a secret pepper.
-import { bus } from './util.js';
+import { bus, prefs } from './util.js';
 
 export const ME = { user: undefined, ready: null }; // undefined = not loaded yet, null = signed out
 export async function api(path, data, method) {
@@ -10,13 +10,17 @@ export async function api(path, data, method) {
   if (!r.ok) { const e = new Error((j && j.error) || (r.status === 404 ? 'Server not available yet' : 'Request failed (' + r.status + ')')); e.status = r.status; e.data = j; throw e; }
   return j;
 }
+// pages are drawn for the person this browser belonged to a moment ago; the server's answer follows and corrects it if need be
+const keepMe = j => { prefs.set('meNow', j && j.user ? { user: j.user, site: j.site || {}, banned: j.banned || null } : null); };
+export const known = () => (ME.user !== undefined ? Promise.resolve(ME.user) : ME.ready || loadMe());
 export function loadMe() {
+  if (ME.user === undefined) { const was = prefs.get('meNow', null); if (was && was.user) { ME.user = was.user; ME.site = was.site; ME.banned = was.banned; queueMicrotask(() => bus.emit('me', ME.user)); } }
   const ask = () => api('/me');
   return ME.ready = ask().catch(e => e.status && e.status < 500 ? Promise.reject(e) : new Promise(r => setTimeout(r, 1200)).then(ask)).then(async j => {
     // everyone plays: a visitor gets a guest session of their own (signing up later keeps everything they did)
     if (!j.user && !j.banned) { try { await api('/auth/guest', {}); j = await api('/me'); } catch (e) { /* no guest session: bots still work in the browser */ } }
     return j;
-  }).then(j => { ME.offline = false; ME.user = j.user; ME.site = j.site || {}; ME.banned = j.banned || null; bus.emit('me', ME.user); return ME.user; }).catch(() => { ME.user = null; ME.offline = true; return null; });
+  }).then(j => { ME.offline = false; ME.user = j.user; ME.site = j.site || {}; ME.banned = j.banned || null; keepMe(j); bus.emit('me', ME.user); return ME.user; }).catch(() => { ME.user = null; ME.offline = true; return null; });
 }
 let argon = null;
 async function clientHash(password, salt) {
@@ -54,7 +58,7 @@ export async function setEmail(email, password) {
 }
 export async function recoveryCode(password) { let old = ''; if (password) { const { salt } = await api('/auth/salt?name=' + encodeURIComponent(ME.user.name)); old = await clientHash(password, salt); } return (await api('/account/recovery', { old })).code; }
 export async function recover(name, code, password) { const s2 = newSalt(); await api('/auth/recover', { name, code, salt: s2, hash: await clientHash(password, s2) }); return loadMe(); }
-export async function logout(all = false) { await import('./saves.js').then(m => m.flush()).catch(() => {}); await api(all ? '/auth/logout-all' : '/auth/logout', {}); ME.user = null; await loadMe(); }
+export async function logout(all = false) { await import('./saves.js').then(m => m.flush()).catch(() => {}); await api(all ? '/auth/logout-all' : '/auth/logout', {}); keepMe(null); ME.user = null; await loadMe(); }
 export const POOL = { 15: 'hyper', 30: 'hyper', 60: 'bullet', 120: 'bullet', 180: 'blitz', 182: 'blitz', 300: 'blitz' };
 export const POOL_NAME = { hyper: 'Hyperbullet', bullet: 'Bullet', blitz: 'Blitz' };
 export function ratingText(r) { if (!r) return '1500?'; return Math.round(r.r) + (r.rd > 110 ? '?' : ''); }

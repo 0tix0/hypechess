@@ -3,7 +3,7 @@
 // small files (tools/build-puzzles.py): /data/pz/c/<rating>/<n>.json = [[id, fen, moves, rating, themeIdx '3.15', openingIdx], ...],
 // so one puzzle needs one ~7 KB file, and the next one is fetched while you think.
 import { h, prefs, toast, sleep, tick, rnd } from '../util.js';
-import { api, ME, loadMe } from '../account.js';
+import { api, ME, known } from '../account.js';
 import { makeBoard, col, flipBtn } from '../board.js';
 import { Chess, dests } from '../chesslib.js';
 import { moveSound, play, note } from '../sound.js';
@@ -157,7 +157,7 @@ const stakes = (me, pr) => { const w = rate(me, { r: pr, rd: 75 }, 1), l = rate(
 let VISIT = 0;
 // set: part of today's training: { rank, next() }; one puzzle, tried until it is solved
 export async function render(root, mode = 'rated', set = null) {
-  cleanup(); await (ME.ready || loadMe());
+  cleanup(); await known();
   const my = ++VISIT; root.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Loading…')));
   let I; try { I = await pzMap(); } catch (e) { root.replaceChildren(h('div', { class: 'box empty' }, h('h2', null, 'Puzzles did not load'), h('p', { class: 'muted' }, e.message), h('button', { class: 'button', onclick: () => render(root, mode) }, 'Try again'))); return; }
   // your rating and history come from the server; a slow answer never holds the first puzzle back

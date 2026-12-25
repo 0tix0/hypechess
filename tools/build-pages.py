@@ -40,9 +40,8 @@ def page(title, desc, path, body, kind='article', extra_head=''):
 <meta property="og:title" content="{t}"><meta property="og:description" content="{d}"><meta property="og:type" content="{kind}"><meta property="og:url" content="{SITE}{path}"><meta property="og:site_name" content="Hypechess">
 <meta name="theme-color" content="#22201d">
 <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="/css/app.css">
+<link rel="preload" href="/font/noto-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/app.css?v=31">
 <link rel="stylesheet" href="/css/static.css">
 {extra_head}<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={ADSENSE}" crossorigin="anonymous"></script>
 </head>

@@ -137,7 +137,7 @@ export async function render(root, preset) {
     // a master: their piece, name and rating; what you did against them once you have played
     const master = f => { const b = bestOf(O, f.id), s = S[f.id], n = s ? s.w + s.l + s.d : 0; return h('button', { class: 'yc-p key cl-fm', type: 'button', title: f.name, onclick: () => { player = null; start(f.id); } }, tile(f), h('span', null, h('b', null, f.name), h('small', { class: b ? 'good' : '' }, b ? (b.t >= b.base ? 'Beaten, same clock' : `Beaten with ${secs(b.t)}`) : n ? `You ${s.w}, they ${s.l}` : `${f.title} ${f.r}`))); };
     const part = (t, L, more = '') => (L.length ? h('div', { class: 'cl-l' }, h('h2', null, t, more ? h('small', null, more) : ''), h('div', { class: 'cl-ms' }, ...L)) : ''), nb = masters.filter(f => bestOf(O, f.id)).length;
-    lists.replaceChildren(part('They beat you', beat), part('Masters', masters.map(master), nb ? `${nb} of ${masters.length} beaten` : ''), part(had.length > 1 ? 'Played before' : 'Yourself', had)); land(lists.querySelectorAll('.yc-p'), { step: 20 });
+    lists.replaceChildren(part('They beat you', beat), part('Masters', masters.map(master), nb ? `${nb} of ${masters.length} beaten` : ''), part(had.length > 1 ? 'Played before' : 'Yourself', had));
   }
 
   // ---------- the person ----------

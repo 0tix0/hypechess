@@ -7,7 +7,7 @@ import { col, needsPromo, pickPromotion } from '../board.js';
 import { Chess, dests, START } from '../chesslib.js';
 import { moveSound, play } from '../sound.js';
 import { endGame } from '../winfx.js';
-import { ME, loadMe } from '../account.js';
+import { ME, known } from '../account.js';
 import { botName } from '../config.js';
 import { PREMOVE_S, TCS } from '../shared/config.js';
 import { applyToken, replay } from '../shared/replay.js';
@@ -24,7 +24,7 @@ const other = c => (c === 'w' ? 'b' : 'w');
 async function show(root, id, src) {
   cleanup(); const cx = cur = { dead: false, timers: [], ticker: 0, sock: null };
   const later = (f, ms) => cx.timers.push(setTimeout(() => { if (!cx.dead) f(); }, ms));
-  await (ME.ready || loadMe()); if (cx.dead) return;
+  await known(); if (cx.dead) return;
   const base = `/api/${src === 'game' ? 'game' : 'live'}/${encodeURIComponent(id)}`;
   let G = null, ch = new Chess(), me = null, over = false, lastMv = null, rtt = 120, chatLines = [], free = false, asked = 0;
   let turnLeft = 0; // our clock when our turn began

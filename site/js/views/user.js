@@ -3,7 +3,7 @@
 import { TCS, tcOf } from '../shared/config.js';
 import { flairSrc, botName } from '../config.js';
 import { h, kv, prefs, toast, dateStr, go, fint } from '../util.js';
-import { api, ME, loadMe } from '../account.js';
+import { api, ME, known } from '../account.js';
 import { syncPlayer, isLi, nameOf, reviewLink, ccProfile } from '../data.js';
 import { myId, setMyId, whoBox, lookup, face, photo } from '../who.js';
 import { study, VERSION, SESSION, hoursSay, sessionSay, strong, per100 } from '../mychess.js';
@@ -49,14 +49,14 @@ let seq = 0, undo = null; export function cleanup() { seq++; if (undo) undo(); u
 
 // ---------- /profile: yours ----------
 export async function mine(root) {
-  cleanup(); const my = seq; await (ME.ready || loadMe()); const u = ME.user, id = myId(); if (my !== seq) return;
+  cleanup(); const my = seq; await known(); const u = ME.user, id = myId(); if (my !== seq) return;
   if (u && !u.guest) { const P = await api('/user/' + encodeURIComponent(u.name)).catch(() => null); if (my !== seq) return; return page(root, { P, id, own: true }); }
   if (id) return page(root, { P: null, id, own: true });
   root.replaceChildren(h('div', { class: 'st3' }, h('section', { class: 'panel' }, h('h1', null, 'Your profile'), h('p', { class: 'cl-p' }, 'Your rating, your records, the hours you play best and the people you play most, from your own games.'), whoBox({ big: true, focus: true, pick: x => { setMyId(x); mine(root); } }))));
 }
 // ---------- /member/<name>: anyone's ----------
 export async function render(root, name) {
-  cleanup(); const my = seq; if (!name) return go('/profile', true); root.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Loading…'))); await (ME.ready || loadMe());
+  cleanup(); const my = seq; if (!name) return go('/profile', true); root.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Loading…'))); await known();
   let P; try { P = await api('/user/' + encodeURIComponent(name)); } catch (e) { if (my === seq) root.replaceChildren(h('div', { class: 'box empty' }, h('h2', null, 'Player not found'), h('p', { class: 'muted' }, `There is no Hypechess member called “${name}”.`), h('a', { class: 'button', href: '/' }, 'Back home'))); return; }
   if (my !== seq) return; document.title = `${P.name} · Hypechess`; const own = !!ME.user && ME.user.name.toLowerCase() === P.name.toLowerCase(); page(root, { P, id: own ? myId() || P.chesscom || '' : P.chesscom || '', own });
 }

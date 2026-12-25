@@ -4,7 +4,7 @@ import { LOOK_V, OFFERED } from '../shared/config.js';
 import { TCS } from '../shared/config.js';
 import { flairSrc } from '../config.js';
 import { h, fx, toast, go } from '../util.js';
-import { api, ME, loadMe } from '../account.js';
+import { api, ME, known } from '../account.js';
 import { makeBoard, col } from '../board.js';
 import { Chess } from '../chesslib.js';
 import { replay } from '../shared/replay.js';
@@ -18,7 +18,7 @@ export function cleanup() { timers.forEach(clearInterval); timers = []; }
 
 export async function render(root, tab = '', arg) {
   cleanup();
-  await (ME.ready || loadMe());
+  await known();
   if (!ME.user || (ME.user.role !== 'admin' && ME.user.role !== 'mod')) { root.replaceChildren(h('div', { class: 'box empty' }, h('h2', null, 'Moderators only'))); return; }
   const isAdmin = ME.user.role === 'admin';
   const navTab = tab === 'game' ? 'games' : tab;

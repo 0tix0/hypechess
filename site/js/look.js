@@ -2,7 +2,7 @@
 import { prefs, bus } from './util.js';
 import { mix, light } from './men.js';
 import { SKINS } from './themes.js';
-import { applyLook, boardName } from './skin.js';
+import { applyLook, boardName, plain, clean } from './skin.js';
 
 export const THEMES = [['dark', 'Dark'], ['black', 'Black'], ['light', 'Light']];
 // [key, name, buttons, lines and marks]. No colours: the site's own green
@@ -15,6 +15,15 @@ export function applySite() {
   if (k) { const [p, a] = accentOf(k); for (const [v, c] of [['--primary', p], ['--primary-d', mix(p, '#000000', .1)], ['--primary-h', mix(p, '#ffffff', .09)], ['--edge', mix(p, '#000000', .42)], ['--accent', day ? mix(p, '#000000', .14) : a], ['--bar', p]]) st.setProperty(v, c); }
   D.dataset.clock = prefs.get('clockSize', 'n'); D.dataset.calm = prefs.get('calm', false) ? '1' : ''; st.setProperty('--board-scale', prefs.get('boardSize', 100) / 100);
 }
+
+// ---------- how it all looks right now, for the first frame of the next page (read by host.js) ----------
+let soon = 0; const remember = () => {
+  const D = document.documentElement, st = D.style, d = {}; for (const k of ['theme', 'clock', 'calm', 'board', 'mat', 'piece', 'dots', 'menshadow', 'men', 'sheet']) if (D.dataset[k] != null) d[k] = D.dataset[k];
+  let css = ''; for (const k of st) { let v = st.getPropertyValue(k); if (v.length > 1500) { if (k !== '--board-img') continue; v = plain(clean({ l: st.getPropertyValue('--sq-l').trim(), d: st.getPropertyValue('--sq-d').trim() })).split(' 0 0 /')[0]; } else if (k === '--board-size' && /data:/.test(st.getPropertyValue('--board-img'))) continue; css += `${k}:${v};`; }
+  try { localStorage.setItem('hc_first', JSON.stringify({ d, s: css })); } catch (e) { /* full: the next page starts plain */ }
+};
+export const rememberLook = (ms = 700) => { clearTimeout(soon); soon = setTimeout(remember, ms); };
+bus.on('pref', () => rememberLook()); bus.on('look', () => rememberLook()); addEventListener('pagehide', remember); setTimeout(remember, 2500);
 
 // ---------- your settings go where your account goes ----------
 // The size of the board and the volume stay with the device: they depend on the screen and the room.

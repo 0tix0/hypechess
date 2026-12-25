@@ -8,7 +8,7 @@ import { moveSound, play, note } from '../sound.js';
 import { ring, jolt, Rank } from '../feel.js';
 import { whoBox, picture } from '../who.js';
 import { markActivity } from '../streak.js';
-import { ME, loadMe } from '../account.js';
+import { ME, known } from '../account.js';
 import { Eng } from '../engine.js';
 import { nameOf, isLi } from '../data.js';
 import { GROUPS, WHY, groupOf, myId, setMyId, loadBox, loadGames, pickCard, answer, findBlunders } from '../blunders.js';
@@ -19,7 +19,7 @@ export function cleanup() { if (!cur) return; const c = cur; cur = null; c.dead 
 // set: part of today's training: { rank, n: how many positions, next() }
 export async function render(root, _kind = null, set = null) {
   cleanup(); const cx = cur = { dead: false, t: 0, raf: 0, key: null };
-  await (ME.ready || loadMe()); if (cx.dead) return;
+  await known(); if (cx.dead) return;
   const id = myId(), B = await loadBox(id); if (cx.dead) return;
   let games = null, group = prefs.get('blGroup', null), kind = null, slow = prefs.get('blSlow', false), tries = 0, fixed = 0;
   const boardEl = h('div', { class: 'cg-board-el' }), wrap = h('div', { class: 'board-wrap' }, boardEl), fuse = h('div', { class: 'fuse' }, h('i'));

@@ -45,7 +45,7 @@ You can opt out of personalised advertising by visiting [Google Ads Settings](ht
 ## Services we use
 
 - **Cloudflare** hosts the website, the server and the database.
-- **Google AdSense** provides advertising (see above). **Google Fonts** and **jsDelivr** deliver fonts and code libraries; like any website, they receive your IP address when your browser downloads files from them.
+- **Google AdSense** provides advertising (see above). Fonts, code and the chess engine come from our own address, not from other companies.
 - **Lichess** handles sign-in if you choose "Continue with Lichess".
 - **chess.com**'s public API is contacted directly from your browser when you enter a chess.com username to analyse or clone. Only public game data is downloaded.
 - **Resend** sends password-reset emails, if you request one.

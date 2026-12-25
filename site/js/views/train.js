@@ -1,7 +1,7 @@
 // Hypechess — the hyperbullet trainer: where your seconds go, what costs you most, and the training for it (AGPL-3.0-or-later)
 import { h, go, prefs, kv } from '../util.js';
 import { makeBoard, col } from '../board.js';
-import { ME, loadMe } from '../account.js';
+import { ME, known } from '../account.js';
 import { nameOf, isLi } from '../data.js';
 import { myId, setMyId, loadBox, loadGames, pickCard, findBlunders, groupOf, WHY } from '../blunders.js';
 import { STAGES, KEYS, stageOf, stageNorm, fits, budget, loadPace } from '../pace.js';
@@ -26,7 +26,7 @@ const sign = s => { const x = SIGN[s], e = x ? h('b', { class: 'sg' }, x[0]) : n
 const RUNS = { 'missed-mates': 'mates', 'free-or-trap': 'traps' };
 export async function render(root, which) {
   cleanup(); const cx = cur = { dead: false, stop: null }; if (which === 'today') return today(root, cx); if (which === 'warmup') return today(root, cx, WARM); const run = RUNS[which]; if (which) { if (!run && !stageOf(which)) return go('/train', true); const m = await import(run ? './rush.js' : './race.js'); if (cx.dead) return; cx.stop = m.cleanup; return m.render(root, run || which); }
-  await (ME.ready || loadMe()); const id = myId(), base = raceBase(), [day, st, R, B] = await Promise.all([loadDay(), getStreak(), loadRace(), loadBox(id)]); if (cx.dead) return;
+  await known(); const id = myId(), base = raceBase(), [day, st, R, B] = await Promise.all([loadDay(), getStreak(), loadRace(), loadBox(id)]); if (cx.dead) return;
 
   // ---------- who it is for ----------
   const pick = h('div', { class: 'seg' }, ...[[30, '30 seconds'], [60, '1 minute']].map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === base), onclick: () => { if (v === base) return; prefs.set('raceBase', v); render(root); } }, t)));
@@ -106,7 +106,7 @@ export async function render(root, which) {
 
 // ---------- today's training: one square after another, each on its own page of the same board ----------
 async function today(root, cx, plan = null) {
-  await (ME.ready || loadMe()); let S = plan ? { steps: plan, done: 0 } : await loadDay(); if (cx.dead) return; if (S.done >= SQUARES) S = { ...S, done: 0, again: true };
+  await known(); let S = plan ? { steps: plan, done: 0 } : await loadDay(); if (cx.dead) return; if (S.done >= SQUARES) S = { ...S, done: 0, again: true };
   const N = S.steps.length, rank = Rank(N, { done: S.done }); let used = null; cx.stop = () => used && used.cleanup && used.cleanup();
   const step = async () => {
     if (cx.dead) return; if (S.done >= N) return end(); const s = S.steps[S.done]; let gone = false;

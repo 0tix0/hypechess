@@ -8,7 +8,7 @@ import { roll, ring, jolt, Rank } from '../feel.js';
 import { online, shareBox, goneBox, countdown, rematch } from '../match.js';
 import { MODES, other } from '../shared/room.js';
 import { markActivity } from '../streak.js';
-import { ME, loadMe } from '../account.js';
+import { ME, known } from '../account.js';
 
 export const RUSH = {
   mates: { path: 'missed-mates', name: 'Missed mates', line: 'Mate in one. A real player had each of these and missed it.', lose: 3 },
@@ -91,6 +91,6 @@ export async function render(root, kind, set = null, link = null) {
     result(m);
   }
   cx.key = e => { if (e.ctrlKey || e.metaKey || (e.target.closest && e.target.closest('input, select, textarea'))) return; if (e.key === 'r' && !link) start(); else if (trap && (e.key === 'ArrowRight' || e.key === 't')) { e.preventDefault(); answer(true); } else if (trap && (e.key === 'ArrowLeft' || e.key === 'l' || e.key === ' ')) { e.preventDefault(); answer(false); } else if (e.key === 'Enter' && !cover.hidden) { const b = cover.querySelector(set ? '.row .button:last-child' : '.button') || cover.querySelector('.button'); if (b) { e.preventDefault(); b.click(); } } }; addEventListener('keydown', cx.key);
-  try { D = await load(kind); } catch (e) { if (!cx.dead) cover.replaceChildren(h('b', null, e.message), h('button', { class: 'button', onclick: () => render(root, kind, set, link) }, 'Try again')); return; } if (cx.dead) return; if (link) { await (ME.ready || loadMe()); if (cx.dead) return; net = cx.net = online(link.id, hear); return; } const M = await rushBest(kind);
+  try { D = await load(kind); } catch (e) { if (!cx.dead) cover.replaceChildren(h('b', null, e.message), h('button', { class: 'button', onclick: () => render(root, kind, set, link) }, 'Try again')); return; } if (cx.dead) return; if (link) { await known(); if (cx.dead) return; net = cx.net = online(link.id, hear); return; } const M = await rushBest(kind);
   cg.set({ fen: '8/8/8/8/8/8/8/8 w - - 0 1', movable: none }); cover.replaceChildren(h('b', null, K.name), h('span', null, K.line), h('span', null, `${set ? 'Thirty seconds' : 'One minute'}. A wrong answer costs ${K.lose} seconds.`), M.best && !set ? h('span', null, `Your best: ${M.best}`) : '', h('button', { class: 'button big', onclick: start }, 'Start'));
 }

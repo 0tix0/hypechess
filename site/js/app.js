@@ -1,5 +1,5 @@
 import { startBar } from './running.js';
-import { startFeel, swap } from './feel.js';
+import { startFeel, swap, calm } from './feel.js';
 import { startSaves, used } from './saves.js';
 import { flairSrc } from './config.js';
 // hypechess — app shell and router (AGPL-3.0-or-later)
@@ -12,7 +12,7 @@ const idOf = u => (u.site === 'lc' ? 'li:' : '') + u.user;
 import { Eng } from './engine.js';
 import { tabs } from './views/nav.js';
 import { CFG, ready as cfgReady } from './config.js';
-import { ME, loadMe, ratingText } from './account.js';
+import { ME, loadMe, known, ratingText } from './account.js';
 import { F, isHidden } from './features.js';
 import { applyLook } from './skin.js';
 import { applySite } from './look.js';
@@ -119,16 +119,24 @@ function pageStart() {
   clearTimeout(PG.t); if (PG.first) return; PG.t = setTimeout(() => { const b = PG.bar || (PG.bar = document.body.appendChild(h('div', { id: 'pg-bar' }))); b.className = ''; void b.offsetWidth; b.className = 'run'; }, 260);
 }
 function pageEnd(my) { PG.first = false; if (my !== seq) return; clearTimeout(PG.t); if (PG.bar && PG.bar.className === 'run') PG.bar.className = 'done'; }
-// open tabs pick up a new site version on their next page change (a real reload), never in the middle of a game
-const VER = { v: null, at: 0 };
+// open tabs pick up a new site version on their next page change (a real reload), never in the middle of a game. Asked for on the side: no page waits for it
+const VER = { v: null, at: Date.now(), old: false };
 const getVer = () => fetch('/version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(t => t && t.trim()).catch(() => null);
-getVer().then(v => { VER.v = v; VER.at = Date.now(); });
-async function stale() {
-  if (!VER.v || Date.now() - VER.at < 60000) return false; VER.at = Date.now();
-  const v = await getVer(); return !!v && v !== VER.v;
+setTimeout(() => getVer().then(v => { VER.v = v; }), 1500);
+function newer() { if (!VER.v || VER.old || Date.now() - VER.at < 60000) return; VER.at = Date.now(); getVer().then(v => { VER.old = !!v && v !== VER.v; }); }
+// the site's files stay on this device (sw.js); then the other pages are made ready, so opening one asks nobody
+const AHEAD = ['lobby', 'train', 'modes', 'clone', 'home', 'user', 'puzzles', 'blunders', 'settings', 'review'], asked = new Set(), ahead = f => { if (!f || asked.has(f)) return; asked.add(f); import(`./views/${f}.js`).catch(() => asked.delete(f)); };
+function settle() {
+  const idle = window.requestIdleCallback || (f => setTimeout(f, 60)), slow = navigator.connection && (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType || ''));
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || prefs.get('sw', false))) navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(r => { if (!slow) setTimeout(() => r.active && r.active.postMessage('fill'), 2500); }).catch(() => {});
+  setTimeout(() => idle(() => Eng.init()), slow ? 6000 : 2600); // the engine is started when the page has long been standing
+  if (!slow) { const L = AHEAD.slice(), next = () => { if (L.length) idle(() => { ahead(L.shift()); setTimeout(next, 120); }); }; setTimeout(next, 700); }
 }
+const viewOf = href => { const a = (href || '').split('/')[1] || ''; return { '': 'lobby', play: 'lobby', train: 'train', modes: 'modes', clone: 'clone', analysis: 'home', profile: 'user', member: 'user', settings: 'settings', puzzles: 'puzzles', blunders: 'blunders', review: 'review', about: 'about', login: 'login', signup: 'login', friend: 'friend', admin: 'admin' }[a]; };
+for (const e of ['pointerover', 'touchstart', 'focusin']) addEventListener(e, x => { const a = x.target.closest && x.target.closest('a[href^="/"]'); if (a) ahead(viewOf(a.getAttribute('href'))); }, { passive: true });
+
 export async function route() {
-  if (!/^\/play\/(live|rated|game|watch)/.test(location.pathname) && await stale()) { location.reload(); return; }
+  if (VER.old && !/^\/play\/(live|rated|game|watch)/.test(location.pathname)) { location.reload(); return; } newer();
   const my = ++seq; pageStart(); bus.emit('page');
   // old #/ links (bookmarks, shared links) become real paths
   if (location.hash.startsWith('#/')) { history.replaceState(null, '', location.hash.slice(1) || '/'); }
@@ -148,7 +156,7 @@ export async function route() {
     await cleanup(); document.title = 'Page not found · Hypechess'; $('#main').replaceChildren(h('div', { class: 'box empty' }, h('h2', null, 'Page not found'), h('a', { class: 'button', href: '/' }, 'Back to Play'))); pageEnd(my); return;
   }
   if (isHidden(key)) { go('/', true); return; } // paused features (see features.js)
-  await (ME.ready || loadMe()); if (my !== seq) return;
+  if (ME.user === undefined) await known(); if (my !== seq) return;
   const top = key.split('/')[0]; { const u = { '': 'play', play: 'play', train: args[0] === 'today' || args[0] === 'warmup' ? args[0] : args[0] ? 'drill' : 'train' }[top] || top; if (['play', 'train', 'today', 'warmup', 'drill', 'blunders', 'puzzles', 'modes', 'clone', 'analysis', 'review'].includes(u)) used(u); }
   // each public page names its own address for search engines (index.html ships with the home page's)
   { const c = document.querySelector('link[rel="canonical"]'); if (c) c.href = 'https://hypechess.pro/' + path; }
@@ -157,18 +165,19 @@ export async function route() {
   document.body.dataset.section = section || key.split('/')[0] || 'play';
   document.body.classList.toggle('in-game', /^play\/(game|live|rated|watch)$/.test(key)); // phones: the menu bar makes room for the board
   const navKey = section || ({ member: 'profile', settings: 'profile', game: 'profile' })[key.split('/')[0]] || key.split('/')[0];
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.k === (UNDER[navKey] || navKey)));
+  document.documentElement.dataset.at = UNDER[navKey] || navKey; document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.k === (UNDER[navKey] || navKey)));
   const main = $('#main');
   try {
     if (needsPlayer && !S.user) { const m = await import('./views/start.js'); if (my !== seq) return; await swap(async () => { await cleanup(); const r = h('div'); main.replaceChildren(r); await m.render(r); }); pageEnd(my); return; }
     if (needsPlayer) { const t = setTimeout(() => { if (my === seq) main.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Getting ' + S.user + '’s games…'))); }, 250); await player(); clearTimeout(t); if (my !== seq) return; }
     const fn = await loader(); if (my !== seq) return; // a newer navigation started while this one loaded
     let shown = null;
-    await swap(async () => {
+    const first = PG.first; await (first ? f => f() : swap)(async () => {
       await cleanup(); if (my !== seq) return; let root = main;
       if (section) { root = h('div'); main.replaceChildren(h('div', { class: 'page' }, tabs(section, key === 'play/game' ? '' : key), root)); }
-      window.scrollTo({ top: 0 }); shown = Promise.resolve(fn(root, ...args.map(decodeURIComponent))); shown.catch(() => {});
+      if (first) { if (!calm() && !document.getElementById('hold')) { main.classList.add('come'); setTimeout(() => main.classList.remove('come'), 400); } } else window.scrollTo({ top: 0 }); shown = Promise.resolve(fn(root, ...args.map(decodeURIComponent))); shown.catch(() => {});
       await Promise.race([shown, new Promise(r => setTimeout(r, 160))]); // long loaders show their own progress
+      if (first) { const w = document.getElementById('hold'); if (w) w.remove(); }
     });
     pageEnd(my); await shown;
   } catch (e) { console.error(e); pageEnd(my); main.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Something went wrong'), h('pre', null, String(e && e.message || e)), h('a', { class: 'button', href: '/' }, 'Back to Play'))); }
@@ -178,7 +187,7 @@ let playerKey = ''; function player() { const k = S.site + ':' + S.user.toLowerC
 const PLAYER = { busy: false };
 async function cleanup() { await Promise.all([...USED].map(f => import(`./views/${f}.js`).then(m => m.cleanup?.()).catch(() => {}))); }
 
-async function boot() {
+export async function boot() {
   const D = document.documentElement;
   applySite(); applyLook();
   cfgReady.then(c => {
@@ -186,7 +195,7 @@ async function boot() {
     const was = prefs.get('siteLook', {}); if (!CFG.offline && (was.board !== c.look.board || was.piece !== c.look.piece)) { prefs.set('siteLook', { board: c.look.board, piece: c.look.piece }); applyLook(); }
     const ft = document.getElementById('foot-extra'); if (ft) ft.textContent = c.look.footer;
   });
-  document.body.prepend(header());
+  { const was = document.getElementById('top'), top = header(); if (was) was.replaceWith(top); else document.body.prepend(top); }
   addEventListener('popstate', route); addEventListener('hashchange', route); addEventListener('hc:nav', route);
   // links inside the app change the page without reloading; static pages (/learn, /privacy …) load normally
   document.addEventListener('click', e => {
@@ -199,7 +208,6 @@ async function boot() {
   bus.on('me', () => { const now = ME.user ? ME.user.name : ''; if (wasIn !== null && now !== wasIn) route(); wasIn = now; });
   // background updates refresh only pages that show data, never a game or drill in progress
   bus.on('rerender', () => { if (/^\/analysis(\/(games|insights|openings))?\/?$/.test(location.pathname)) route(); });
-  Eng.init();
   initTexts();
   loadMe(); startFeel(); startBar(); startLobby(); startSaves();
   // training arrived from another device: pages that show it are drawn again
@@ -207,5 +215,5 @@ async function boot() {
   // thousands of games take a moment to read: pages that don't show them come first
   if (S.user) { if (/^\/(analysis|review|u)\b/.test(location.pathname)) player(); else setTimeout(() => (window.requestIdleCallback || (f => f()))(player, { timeout: 4000 }), 2500); }
   route(); // Play renders at once; Analysis and Train wait for the player's games
+  if (document.readyState === 'complete') settle(); else addEventListener('load', settle, { once: true });
 }
-boot();

@@ -1,6 +1,6 @@
 // Hypechess — Settings: a real board on the left, what you can change on the right (AGPL-3.0-or-later)
 import { h, prefs, toast, go, bus } from '../util.js';
-import { ME, loadMe, api, logout, changePassword } from '../account.js';
+import { ME, loadMe, api, logout, changePassword, known } from '../account.js';
 import { PIECES } from '../themes.js';
 import { pieceName, usePieces, useLook, boardName } from '../skin.js';
 import { MEN, readMen, painted } from '../men.js';
@@ -21,7 +21,7 @@ let T = null, off = [];
 export function cleanup() { if (T) T.kill(); T = null; off.forEach(f => f()); off = []; sendCard(); }
 
 export async function render(root, section = '') {
-  cleanup(); await (ME.ready || loadMe()); section = OLD[section] || section || 'board'; if (!TABS.some(t => t[0] === section)) section = 'board'; const me = section === 'profile' || section === 'account';
+  cleanup(); await known(); section = OLD[section] || section || 'board'; if (!TABS.some(t => t[0] === section)) section = 'board'; const me = section === 'profile' || section === 'account';
   const left = h('div', { class: 'st-b' }), body = h('div', { class: 'st-o' }), tabs = h('nav', { class: 'st-t', 'aria-label': 'Settings' }, ...TABS.map(([k, t]) => h('a', { href: '/settings/' + k, class: k === section ? 'active' : '', 'aria-current': k === section ? 'page' : null }, t)));
   root.replaceChildren(h('div', { class: 'st' + (me ? ' me' : '') }, left, h('div', { class: 'st-m' }, h('header', null, h('h1', null, 'Settings'), tabs), body))); const on = tabs.querySelector('.active'); if (on) tabs.scrollLeft = on.offsetLeft - 40;
   if (!me) T = tryBoard(left); else if (section === 'profile') card(left); ({ board, pieces, moves, clock, sound, site, profile, account })[section](body, left);

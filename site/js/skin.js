@@ -38,6 +38,11 @@ const mix = (a, b, t) => { const x = rgb(a), y = rgb(b); return '#' + x.map((v, 
 const readable = (on, from) => { const to = lum(on) > .5 ? '#000000' : '#ffffff'; let c = from; for (let t = 0; t < 1 && Math.abs(lum(c) - lum(on)) < .36; t += .1) c = mix(from, to, t); return c; };
 export const plain = s => `conic-gradient(${s.d} 0 25%, ${s.l} 0 50%, ${s.d} 0 75%, ${s.l} 0) 0 0 / 25% 25%`;
 const SOUNDS = { none: 'club', linen: 'felt' }, material = m => { document.documentElement.dataset.mat = m; dispatchEvent(new Event('hc:mat')); }; // what the board sounds like (sound.js)
+// a finished board picture stays on this device under /made/ (sw.js answers for it), so the next page has it from its first frame
+const MADE = 'hypechess-made', held = () => 'caches' in window && navigator.serviceWorker && navigator.serviceWorker.controller, tag = t => { let a = 0x811c9dc5; for (let i = 0; i < t.length; i++) a = Math.imul(a ^ t.charCodeAt(i), 16777619) >>> 0; return a.toString(36); };
+export async function made(name, build) { // → its address, or null when nothing can be kept here
+  if (!held()) return null; try { const c = await caches.open(MADE), url = `/made/${name}`; if (await c.match(url)) return url; const b = await build(); if (!b) return null; const L = await c.keys(); for (const k of L.slice(0, Math.max(0, L.length - 12))) await c.delete(k); await c.put(url, new Response(b, { headers: { 'content-type': b.type || 'text/css' } })); return url; } catch (e) { return null; }
+}
 let turn = 0;
 export async function useSkin(skin) {
   const D = document.documentElement, st = D.style, s = clean(skin), my = ++turn;
@@ -46,8 +51,8 @@ export async function useSkin(skin) {
   if (s.h) st.setProperty('--last', s.h + '73'); else st.removeProperty('--last');
   if (D.dataset.board !== 'skin') st.setProperty('--board-img', plain(s).split(' 0 0 /')[0]); // plain squares until the picture is ready
   D.dataset.board = 'skin'; material(SOUNDS[s.t] || s.t);
-  const cv = await paint(document.createElement('canvas'), s); if (my !== turn) return;
-  st.setProperty('--board-img', `url(${cv.toDataURL('image/jpeg', .93)})`); st.setProperty('--board-size', 'cover');
+  let cv = null; const draw = async () => cv ||= await paint(document.createElement('canvas'), s), url = await made(`b-${tag(JSON.stringify(s))}.jpg`, async () => { const c = await draw(); return new Promise(r => c.toBlob(r, 'image/jpeg', .93)); }), img = url || (await draw()).toDataURL('image/jpeg', .93); if (my !== turn) return;
+  st.setProperty('--board-img', `url(${img})`); st.setProperty('--board-size', 'cover');
 }
 // the board and pieces to show: your own pick, else the site's default as this browser last saw it (so a page never opens
 // with one look and changes to another a moment later)
