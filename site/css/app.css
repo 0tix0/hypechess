@@ -6,7 +6,7 @@
 /* hypechess — design system (AGPL-3.0-or-later)
    Classic Lichess structure (dense, flat, fast) on warm greys, with hypechess's own
    sea-green action colour and flair blue. Tokens first; everything else uses them. */
-:root, [data-theme=dark] {
+:root, [data-theme=dark] { --win: #58ab7d; --loss: #b0564a; --tie: #8b8276;
   /* the page is the table, panels stand on it, keys stand on the panels */
   --bg: #181613; --bg-top: #110f0d; --box: #24211e; --box2: #2e2a26; --zebra: #282521; --line: #34302b; --line2: #4a443d;
   --font: #c0bab1; --clear: #f6f3ed; --dim: #928b81;

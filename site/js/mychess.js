@@ -1,7 +1,7 @@
 // Hypechess — what a player's games say about them, for the profile page (AGPL-3.0-or-later)
 // Plain counting on the games themselves: nothing here needs an engine. Points are always compared with what the two ratings predict,
 // so a good hour is not just an hour with weak opponents.
-export const VERSION = 3;
+export const VERSION = 4;
 const HOW = { checkmated: 'mate', timeout: 'time', resigned: 'resign' }, expected = g => 1 / (1 + 10 ** ((g.or - g.r) / 400));
 export const dayOf = t => { const d = new Date(t * 1000); return Math.floor((d.getTime() - d.getTimezoneOffset() * 6e4) / 864e5); };
 const baseOf = tc => +String(tc).split('+')[0], moves = g => Math.ceil((g.san || []).length / 2);
@@ -13,7 +13,7 @@ export function opening(e) {
   return s.replace(/\bKings\b/g, "King's").replace(/\bQueens\b/g, "Queen's").replace(/\bBishops\b/g, "Bishop's").replace(/\bPetrovs\b/, "Petrov's").replace(/\bAlekhines\b/, "Alekhine's").replace(/\bBirds\b/, "Bird's").replace(/\bOwens\b/, "Owen's").replace(/\bVan t\b/, "Van 't").replace(/\bReti\b/, 'Réti').replace(/\bGrunfeld\b/, 'Grünfeld').replace(/\bCaro Kann\b/, 'Caro-Kann').replace(/\bNimzo Indian\b/, 'Nimzo-Indian').replace(/\bNimzowitsch Larsen\b/, 'Nimzowitsch-Larsen').replace(/\bScandinavian Defense\b.*/, 'Scandinavian Defense').trim();
 }
 export const SESSION = [[1, 1, '1st'], [2, 3, '2nd, 3rd'], [4, 10, '4 to 10'], [11, 30, '11 to 30'], [31, 60, '31 to 60'], [61, 1e9, 'after 60']];
-const bucket = () => ({ n: 0, x: 0 }), slim = g => ({ id: g.id, s: g.s, opp: g.opp, or: g.or, r: g.r, end: g.end, how: g.how, tc: g.tc, site: g.site }), short = (g, v) => ({ v, id: g.id, opp: g.opp, or: g.or, end: g.end });
+const bucket = () => ({ n: 0, x: 0 }), slim = g => ({ id: g.id, s: g.s, opp: g.opp, or: g.or, r: g.r, end: g.end, how: g.how, tc: g.tc, site: g.site }), short = (g, v) => ({ v, id: g.id, opp: g.opp, or: g.or, end: g.end }), whole = (g, v) => ({ ...short(g, v), c: g.c, san: g.init ? null : g.san }); // whole: with its moves, to be shown on a board
 
 // one speed (or one time control of it). all: every game of the player in order, so a session counts all of them
 function part(L, order) {
@@ -22,9 +22,9 @@ function part(L, order) {
     const k = g.s === 1 ? 'w' : g.s === 0 ? 'l' : 'd', end = HOW[g.how] || 'other', t = new Date(g.end * 1000), day = dayOf(g.end); o[k]++; if (k === 'w') o.win[end] = (o.win[end] || 0) + 1; else if (k === 'l') o.loss[end] = (o.loss[end] || 0) + 1;
     if (g.rated !== false && g.r && g.or) { const x = g.s - expected(g); for (const b of [o.hour[t.getHours()], o.week[(t.getDay() + 6) % 7], o.ses[SESSION.findIndex(([a, z]) => order.get(g) >= a && order.get(g) <= z)]]) if (b) { b.n++; b.x += x; } }
     if (k === 'w') { run.push(g); if (run.length > best.length) best = run.slice(); } else run = [];
-    if (k === 'w' && g.rated !== false && g.or && (!R.foe || g.or > R.foe.v)) R.foe = short(g, g.or);
-    if (k === 'w' && end === 'mate' && !g.init && moves(g) > 3 && (!R.mate || moves(g) < R.mate.v)) R.mate = short(g, moves(g));
-    if (k === 'w' && (end === 'mate' || end === 'time')) { const c = lastClock(g); if (c != null && c > 0 && (!R.close || c < R.close.v || (c === R.close.v && g.or > R.close.or))) R.close = { ...short(g, c), how: end }; }
+    if (k === 'w' && g.rated !== false && g.or && (!R.foe || g.or > R.foe.v)) R.foe = whole(g, g.or);
+    if (k === 'w' && end === 'mate' && !g.init && moves(g) > 3 && (!R.mate || moves(g) < R.mate.v)) R.mate = whole(g, moves(g));
+    if (k === 'w' && (end === 'mate' || end === 'time')) { const c = lastClock(g); if (c != null && c > 0 && (!R.close || c < R.close.v || (c === R.close.v && g.or > R.close.or))) R.close = { ...whole(g, c), how: end }; }
     if ((g.san || []).length > 1 && (!R.long || moves(g) > R.long.v)) R.long = short(g, moves(g));
     (days[day] ||= { n: 0, w: 0, l: 0 }).n++; if (k !== 'd') days[day][k]++;
     const name = opening(g.eco); if (name && !g.init) { const q = (op[g.c][name] ||= { name, n: 0, w: 0, d: 0, l: 0, x: 0 }); q.n++; q[k]++; if (g.r && g.or) q.x += g.s - expected(g); }
