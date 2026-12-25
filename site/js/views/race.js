@@ -67,7 +67,7 @@ export async function render(root, path, set = null) {
   // how much the move gave away, in pawns, with the engine; names what was dropped when it is plain to see
   async function judge(m, fen, uci, san, before) {
     const c = new Chess(fen); mv(c, uci); if (c.isCheckmate()) return 0; if (c.isGameOver()) { const b0 = score((await before).top); return b0 > 2 ? b0 : 0; } const [b, a] = await Promise.all([before, Eng.go(c.fen(), { nodes: 30000 })]); m.best = b.best; if (!b.top || !a.top || b.best === uci) return 0; const d = score(b.top) + score(a.top); if (d < 1.3) return 0;
-    const r = risk(fen, uci), piece = r.by && r.by.captured; m.text = r.mate ? `${san} allows mate.` : r.lose >= 2 && piece ? `${san} loses the ${PN[piece]}.` : `${san} was a slip, ${sanOf(fen, b.best)} was better.`; m.by = r.mate ? null : r.by; return Math.min(6, d);
+    const r = risk(fen, uci), piece = r.by && r.by.captured; m.text = r.mate ? `${san} allows mate.` : r.lose >= 2 && piece ? `${san} loses the ${PN[piece]}.` : `${san} was a ${d >= 3 ? 'blunder' : 'slip'}, ${sanOf(fen, b.best)} was better.`; m.by = r.mate ? null : r.by; return Math.min(6, d);
   }
 
   // one stretch of play from a position: n of my moves, or until something breaks
@@ -159,7 +159,7 @@ export async function render(root, path, set = null) {
     try { await wait(550, g); cover.hidden = true; live = true; play('start'); if (timed) { await PLAY[part](g); stop(); const fixed = await again(g); await finish(g, fixed); } else { await games(g); await finish(g); } } catch (e) { if (e !== Stop) { console.error(e); if (!cx.dead && g === gen) { cover.hidden = false; cover.replaceChildren(h('b', null, 'Something went wrong'), h('button', { class: 'button', onclick: start }, 'Try again')); } } }
   }
   async function finish(g, fixed = 0) {
-    live = false; onMove = null; const M = log.filter(m => m.fen), ahead = pace - spent; await saveRace(R); const { was, now: r, best } = timed ? await saveSet(part, base, duel(ahead, M.length, base), ahead, M) : await saveSet(part, base, wins / N, wins); R = await loadRace(); markActivity('bullet').catch(() => {}); if (cx.dead || g !== gen) return;
+    live = false; onMove = null; fuse.classList.add('off'); const M = log.filter(m => m.fen), ahead = pace - spent; await saveRace(R); const { was, now: r, best } = timed ? await saveSet(part, base, duel(ahead, M.length, base), ahead, M) : await saveSet(part, base, wins / N, wins); R = await loadRace(); markActivity('bullet').catch(() => {}); if (cx.dead || g !== gen) return;
     if (set) set.rank.fill(); else play((timed ? ahead > 0 : wins > N / 2) ? 'win' : 'draw'); const big = h('strong', { class: 'dl-r' }, '0'), lvl = h('b', { class: 'n' }, String(was)); if (timed) roll(big, Math.abs(ahead), { from: 0, ms: 600, text: x => (ahead >= 0 ? '+' : '−') + x.toFixed(1) }); else big.textContent = `${wins}/${N}`; setTimeout(() => roll(lvl, r, { from: was, ms: 700 }), 500);
     const t = M.reduce((a, m) => a + m.t, 0), n = M.filter(m => !m.free).length, lost = M.filter(m => m.lost).length;
     cover.hidden = false; cover.replaceChildren(big, h('span', { class: 'dl-u' }, timed ? `seconds ${ahead >= 0 ? 'ahead of' : 'behind'} a ${ghost}` : part === 'won' ? `won against a ${ghost}` : `outlasted a ${ghost}`), best ? h('b', { class: 'gold' }, 'New best') : '', h('div', { class: 'rc-lv' }, h('span', null, `Your ${STAGES[part].name.toLowerCase()} level`), lvl, h('em', { class: r >= was ? 'good' : 'bad' }, (r >= was ? '+' : '−') + Math.abs(r - was))),
