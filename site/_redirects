@@ -50,3 +50,5 @@
 /game          /  200
 /@             /  200
 /convert       /  200
+/modes         /  200
+/modes/*       /  200

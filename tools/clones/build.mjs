@@ -1,12 +1,21 @@
-// Paused: still written for the old clone (persona5.js, see git history); move it to persona6.js before using it again.
-// Ready-made clones for the site: node --import ./hook.mjs build.mjs <lichess name> "<shown name>" <title> [k]
-// k < 1 squeezes old games into the one-year window (players who rarely play now).
-import { M, SF, games, J } from './lib.mjs'; import fs from 'fs';
-const P5 = await import(J + 'brain/persona5.js'), { costs, LOOK_NODES, LOOK_K } = await import(J + 'brain/look.js'), { speedCounts } = await import(J + 'brain/persona.js');
-class Eye { constructor() { this.s = [new SF(), new SF()]; this.q = []; this.b = [0, 0]; } go(fen, k) { return new Promise(r => { this.q.push([fen, k, r]); this.f(); }); } f() { for (let i = 0; i < 2; i++) if (!this.b[i] && this.q.length) { this.b[i] = 1; const [f, k, r] = this.q.shift(); this.s[i].go(f, { nodes: LOOK_NODES, k }).then(m => { this.b[i] = 0; r(m); this.f(); }); } } async cost(fen, u) { return costs(await this.go(fen, Math.min(LOOK_K, u.length)), u); } end() {} }
-const [name, shown, title] = process.argv.slice(2), OUT = '/home/claude/hypechess/site/data/clones/', id = 'li:' + name;
-let G = games(name); const n1 = G.at(-1).end, span = n1 - G[0].end; if (G.filter(g => n1 - g.end < 365 * 86400).length < 400 && span > 365 * 86400) G.forEach(g => { g.end = n1 - (n1 - g.end) * 360 * 86400 / span; });
-const counts = speedCounts(G), sp = {}, file = name.toLowerCase();
-for (const cls of ['bullet', 'blitz', 'rapid']) { if (counts[cls].n < 60) continue; const t = Date.now(), P = await P5.buildPersona5(id, G, () => {}, { cls, M, look: new Eye() });
-  fs.writeFileSync(`${OUT}${file}-${cls}.json`, JSON.stringify(P)); sp[cls] = counts[cls]; console.log(name, cls, counts[cls].n, 'rating', P.rating, 'loss', JSON.stringify(P.loss), 'match', P.check.cloneTop1, (Date.now() - t) / 1000 | 0, 's', fs.statSync(`${OUT}${file}-${cls}.json`).size); }
-const L = JSON.parse(fs.readFileSync(OUT + 'list.json')).filter(x => x.id !== id); L.push({ id, name: shown, title: title || null, file, speeds: sp }); fs.writeFileSync(OUT + 'list.json', JSON.stringify(L)); process.exit(0);
+// Ready-made clones for the site, from a year of public chess.com games of each player.
+// node --import ./hook.mjs build.mjs <account> "<name>" <title> [bullet,blitz]     (lib.mjs: the engine and a native Stockfish; games: get.mjs)
+import { M, SF, H, J } from './lib.mjs'; import fs from 'fs';
+const P6 = await import(J + 'brain/persona6.js'), B5 = await import(J + 'brain/book5.js'), { speedCounts, speedOf } = await import(J + 'brain/persona.js'), { Chess } = await import(J + 'chesslib.js'), { openingName, loadOpenings } = await import(J + 'openingbook.js').catch(() => ({}));
+const [user, name, title, want = 'bullet,blitz'] = process.argv.slice(2), file = user.toLowerCase(), OUT = process.env.OUT || '/home/claude/hypechess/site/data/clones/', G = JSON.parse(fs.readFileSync(`${process.env.GAMES || '/home/claude/masters'}/${file}.json`));
+const sf = [new SF(), new SF()]; let k = 0; const eye = { cost: (f, u, n = 20000) => sf[k++ % 2].cost(f, u, n), end() {} }, counts = speedCounts(G), speeds = {};
+// unsound moves they repeat on purpose: { "<position>|<move>": [times, score %, times against weaker players] }
+async function pets(L) {
+  const N = new Map(); for (const g of L) { if (g.init || g.san.length < 12) continue; const { keys, ucis } = B5.lineOf(g), vs = B5.vsOf(g); for (let i = g.c === 'w' ? 0 : 1; i < Math.min(26, keys.length); i += 2) { const id = keys[i] + '|' + ucis[i]; let e = N.get(id); if (!e) N.set(id, e = { n: 0, weak: 0, s: 0, ply: i, line: g.san.slice(0, i + 1) }); e.n++; e.weak += vs === 1 || vs === 2; e.s += g.s; } }
+  const T = [...N].filter(([, e]) => e.n >= 5 && e.ply >= 2).sort((a, b) => b[1].n - a[1].n).slice(0, 520), pos = new Map(); for (const [id] of T) pos.set(id.split('|')[0], null);
+  await Promise.all([...pos.keys()].map(async key => { const us = new Chess(key + ' 0 1').moves({ verbose: true }).map(P6.uci); pos.set(key, { us, ...(await eye.cost(key + ' 0 1', us, 26000)) }); }));
+  const out = []; for (const [id, e] of T) { const [key, u] = id.split('|'), c = pos.get(key), q = c.q[c.us.indexOf(u)]; if (q >= .045) out.push([id, { n: e.n, score: Math.round(100 * e.s / e.n), weak: e.weak, q: +q.toFixed(3), line: e.line }]); } return out.sort((a, b) => b[1].n * b[1].q * (1 + b[1].weak / b[1].n) - a[1].n * a[1].q * (1 + a[1].weak / a[1].n));
+}
+const fast = G.filter(g => ['bullet', 'blitz'].includes(speedOf(g))), PT = await pets(fast), P0 = Object.fromEntries(PT.filter(([, e]) => e.q >= .1 || (e.ply >= 5 && e.weak / e.n >= .5)).slice(0, 40).map(([id, e]) => [id, [e.n, e.score, e.weak]]));
+for (const cls of want.split(',')) { if (counts[cls].n < 60) continue; const t = Date.now(), P = await P6.buildPersona(user, G, () => {}, { cls, M, eye, heads: H, positions: 2400 }); P.label = name; P.pets = P0;
+  // small enough to load at once: positions met twice or more (three times for players with thousands of games), and the habits that repeat
+  const keep = P.games > 2500 ? 3 : 2; for (const [key, v] of Object.entries(P.book.tree)) if (Object.values(v).reduce((a, e) => a + e[1], 0) < keep) delete P.book.tree[key]; P.book.seen = P.book.seen.slice(-3000);
+  for (const t of ['tri', 'bi']) for (const [key, v] of Object.entries(P.book.habits[t])) { const n = Object.values(v).reduce((a, b) => a + b, 0); if (n < (t === 'tri' ? 4 : 6)) { delete P.book.habits[t][key]; continue; } for (const [m, c] of Object.entries(v)) if (c < 2 && n > 6) delete v[m]; }
+  fs.writeFileSync(`${OUT}${file}-${cls}.json`, JSON.stringify(P)); speeds[cls] = counts[cls]; console.log(name, cls, P.games, 'games', P.rating, 'loose', P.W.loose, 'care', P.W.care.join(), 'vs-weight', P.book.m, 'h', P.book.h, 'match', P.check.cloneTop1, 'plain', P.check.plainTop1, 'nll', P.check.cloneNll, 'loss', JSON.stringify(P.W.loss), ((Date.now() - t) / 1000 | 0) + 's', (fs.statSync(`${OUT}${file}-${cls}.json`).size / 1e6).toFixed(2) + 'MB');
+  speeds[cls].card = { r: P.rating, n: P.games, won: P.stats.won, mid: P.stats.mid, premove: P.stats.premove, by: P.stats.by, sky: P.stats.sky, men: P.stats.men }; }
+const L = fs.existsSync(OUT + 'list.json') ? JSON.parse(fs.readFileSync(OUT + 'list.json')).filter(x => x.id !== user && !x.id.startsWith('li:')) : []; L.push({ id: user, name, title: title || null, file, speeds, tricks: PT.slice(0, 6).map(([, e]) => e) }); fs.writeFileSync(OUT + 'list.json', JSON.stringify(L)); process.exit(0);

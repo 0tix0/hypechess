@@ -7,10 +7,10 @@ let T = null; export const loadPace = () => (T ||= fetch('/data/pace.json').then
 // ---------- the five parts of a bullet clock ----------
 export const STAGES = {
   open: { path: 'opening', name: 'Opening', what: 'your first eight moves' },
-  ans: { path: 'answers', name: 'Answers', what: 'when they take, check or attack' },
-  mid: { path: 'middlegame', name: 'Middlegame', what: 'quiet moves, where nothing is forced' },
-  won: { path: 'winning', name: 'Winning', what: 'when you are a rook or more up' },
-  low: { path: 'scramble', name: 'Last seconds', what: 'a sixth of your clock left' },
+  ans: { path: 'answers', name: 'Reaction time', short: 'Reactions', what: 'when they take, check or attack' },
+  mid: { path: 'middlegame', name: 'Middlegame', what: 'moves where nothing is forced' },
+  won: { path: 'winning', name: 'Winning positions', short: 'Winning', what: 'when you are a rook or more up' },
+  low: { path: 'scramble', name: 'Time scramble', what: 'a sixth of your clock left' },
 };
 export const KEYS = Object.keys(STAGES), stageOf = path => KEYS.find(k => STAGES[k].path === path) || null;
 // how often each kind of move comes up after the opening, the same for everyone, so a different style of game doesn't look like a different speed

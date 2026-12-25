@@ -67,7 +67,7 @@ export async function render(root, path, set = null) {
   // how much the move gave away, in pawns, with the engine; names what was dropped when it is plain to see
   async function judge(m, fen, uci, san, before) {
     const c = new Chess(fen); mv(c, uci); if (c.isCheckmate()) return 0; if (c.isGameOver()) { const b0 = score((await before).top); return b0 > 2 ? b0 : 0; } const [b, a] = await Promise.all([before, Eng.go(c.fen(), { nodes: 30000 })]); m.best = b.best; if (!b.top || !a.top || b.best === uci) return 0; const d = score(b.top) + score(a.top); if (d < 1.3) return 0;
-    const r = risk(fen, uci), piece = r.by && r.by.captured; m.text = r.mate ? `${san} allows mate.` : r.lose >= 2 && piece ? `${san} loses the ${PN[piece]}.` : `${san} was a ${d >= 3 ? 'blunder' : 'slip'}, ${sanOf(fen, b.best)} was better.`; m.by = r.mate ? null : r.by; return Math.min(6, d);
+    const r = risk(fen, uci), piece = r.by && r.by.captured; m.text = r.mate ? `${san} allows mate.` : r.lose >= 2 && piece ? `${san} loses the ${PN[piece]}.` : `${san} was a ${d >= 3 ? 'blunder' : 'mistake'}. ${sanOf(fen, b.best)} was better.`; m.by = r.mate ? null : r.by; return Math.min(6, d);
   }
 
   // one stretch of play from a position: n of my moves, or until something breaks
@@ -78,10 +78,10 @@ export async function render(root, path, set = null) {
       const t = free ? 0 : x.pre ? .1 : Math.min(base * .5, (now() - t0) / 1000); stop(); let m; try { m = ch.move({ from: x.o, to: x.d, promotion: 'q' }); } catch (e) { i--; continue; } if (part === 'mid' && cap && m.to === cap) kind = 'take'; if (kind === 'won' && part === 'mid') kind = 'won';
       const rec = { part, kind, t, free, fen, u: U(m), san: m.san, src, i, lead: last ? U(last) : null, pf: hist.at(-2) }; last = m; hist.push(ch.fen()); moveSound(m); show(); put(rec); if (rec.t <= ghostCost(kind) && !free) blip(Math.min(12, log.length)); if (book) book.push(U(m));
       const verdict = judge(rec, fen, rec.u, m.san, before).catch(() => 0), over = ch.isGameOver(), t1 = now(), think = over ? 0 : opTime(part, i);
-      if (over) { const l = await verdict; guard(g); if (l) lose(rec, l, 'Stalemate.'); else tell('Mate.', '', 'good'); return; }
+      if (over) { const l = await verdict; guard(g); if (l) lose(rec, l, 'Stalemate.'); else tell('Checkmate.', '', 'good'); return; }
       const uci = i === n - 1 ? null : src && src.pick ? await src.pick(hist) : await reply(hist, [base * .6, base * .6]); guard(g); const l = await Promise.race([verdict, new Promise(r => setTimeout(r, 900, null))]); guard(g);
       if (l) { lose(rec, l, rec.text); if (l >= 2.3) { if (rec.by) arrow(U(rec.by), 'red'); await wait(rec.by ? 850 : 600, g); return; } } else if (l == null) verdict.then(v => { if (v && g === gen && !cx.dead) lose(rec, v, rec.text); }); else if (say.classList.contains('bad') && i > 0) tell();
-      if (!uci) return; await wait(Math.max(0, think - (now() - t1)), g); last = mv(ch, uci); cap = last.captured ? last.to : null; hist.push(ch.fen()); moveSound(last); if (book) book.push(uci); if (ch.isGameOver()) { show({ movable: none }); lose(rec, 6, 'Mated.'); return; }
+      if (!uci) return; await wait(Math.max(0, think - (now() - t1)), g); last = mv(ch, uci); cap = last.captured ? last.to : null; hist.push(ch.fen()); moveSound(last); if (book) book.push(uci); if (ch.isGameOver()) { show({ movable: none }); lose(rec, 6, 'You were checkmated.'); return; }
     }
   }
   // they take the time real players take, so you can think while they do
@@ -126,11 +126,11 @@ export async function render(root, path, set = null) {
   // the moments that cost most come back once, before the result: right and quick this time
   async function again(g) {
     const bad = log.filter(m => !m.free && m.fen && (m.lost >= 1.3 || m.t > Math.max(ghostCost(m.kind) * 1.9, base * .04))).sort((a, b) => (b.lost || 0) * pawn(P, base, ghost) + b.t - (a.lost || 0) * pawn(P, base, ghost) - a.t).slice(0, 3); if (!bad.length) return 0;
-    fuse.classList.add('off'); tell(bad.length === 1 ? 'One more look.' : `${bad.length} more looks.`, 'The moments that cost you most.'); await wait(1100, g); let done = 0;
+    fuse.classList.add('off'); tell(`${bad.length} to fix.`, 'Your slowest moves and worst mistakes come back.'); await wait(1100, g); let done = 0;
     for (const m of bad) { for (let n = 0; n < 4; n++) { ch = new Chess(m.fen); side = ch.turn(); last = m.lead ? { from: m.lead.slice(0, 2), to: m.lead.slice(2, 4) } : null; from.textContent = m.lost ? `You played ${m.san}.` : `You took ${m.t.toFixed(1)}s.`; if (n > 1 && (m.oks || m.best)) show({ drawable: { autoShapes: [{ orig: (m.oks ? m.oks[0] : m.best).slice(0, 2), dest: (m.oks ? m.oks[0] : m.best).slice(2, 4), brush: 'green' }] } }); else show();
-          tell('', m.lost ? 'Find something sound.' : 'Now at once.'); const p = mine(g); t0 = now(); const x = await p, t = (now() - t0) / 1000; let v; try { v = ch.move({ from: x.o, to: x.d, promotion: 'q' }); } catch (e) { continue; } last = v; moveSound(v); show({ movable: none }); const lost = m.oks ? !m.oks.some(o => o.slice(0, 4) === x.o + x.d) : (await judge({}, m.fen, U(v), v.san, Eng.go(m.fen, { nodes: 30000 })).catch(() => 0)) > 0; guard(g);
+          tell('', m.lost ? 'Find a better move.' : 'Now play it fast.'); const p = mine(g); t0 = now(); const x = await p, t = (now() - t0) / 1000; let v; try { v = ch.move({ from: x.o, to: x.d, promotion: 'q' }); } catch (e) { continue; } last = v; moveSound(v); show({ movable: none }); const lost = m.oks ? !m.oks.some(o => o.slice(0, 4) === x.o + x.d) : (await judge({}, m.fen, U(v), v.san, Eng.go(m.fen, { nodes: 30000 })).catch(() => 0)) > 0; guard(g);
           if (!lost && t < Math.max(1.4, base * .05)) { ring(cg, v.to); blip(4 + done); tell(`${t.toFixed(1)}s.`, m.lost ? 'Fixed.' : `It was ${m.t.toFixed(1)}s.`, 'good'); done++; await wait(700, g); break; }
-          play('error'); jolt(wrap, .7); tell(lost ? 'No.' : 'Too slow.', lost ? 'Look again.' : '', 'bad'); await wait(700, g); } }
+          play('error'); jolt(wrap, .7); tell(lost ? 'Not that one.' : 'Too slow.', lost ? 'Look again.' : 'Again.', 'bad'); await wait(700, g); } }
     return done;
   }
 
@@ -139,13 +139,13 @@ export async function render(root, path, set = null) {
   async function games(g) {
     clock = new Clock(cB, cT); cx.stop = () => clock.stop(); wins = 0;
     for (let i = 0; i < N; i++) {
-      const { pf, u, T = 5, O = 5, key, text = '' } = src.next(), cell = sq.children[i]; cell.className = 'now'; clock.setup(T, O); ch = new Chess(pf); side = ch.turn() === 'w' ? 'b' : 'w'; last = null; from.textContent = text; show({ movable: none }); tell('', part === 'won' ? `Yours to win. ${T.toFixed(0)}s against ${O.toFixed(0)}s.` : ''); await wait(1500, g); const hist = [ch.fen()]; last = mv(ch, u); hist.push(ch.fen()); moveSound(last);
+      const { pf, u, T = 5, O = 5, key, text = '' } = src.next(), cell = sq.children[i]; cell.className = 'now'; clock.setup(T, O); ch = new Chess(pf); side = ch.turn() === 'w' ? 'b' : 'w'; last = null; from.textContent = text; show({ movable: none }); tell('', part === 'won' ? `You are winning. ${T.toFixed(0)}s against ${O.toFixed(0)}s.` : ''); await wait(1500, g); const hist = [ch.fen()]; last = mv(ch, u); hist.push(ch.fen()); moveSound(last);
       const [s, why] = await playOut(g, hist); clock.stop(); wins += s; if (key) mark(key, s === 1); cell.className = s === 1 ? 'w' : s ? 'd' : 'l'; if (s === 1) { ring(cg, last.to); blip(3 + i * 2); } else { play('error'); jolt(wrap, .6); } tell(s === 1 ? 'Won.' : s ? 'Draw.' : 'Lost.', why, s === 1 ? 'good' : s ? '' : 'bad'); show({ movable: none }); await wait(1300, g);
     }
   }
   const armed = c => { const f = ch.fen().split(' ')[0]; return [...f].some(x => /[a-z]/i.test(x) && (x < 'a' ? 'w' : 'b') === c && !/k/i.test(x)); };
   async function playOut(g, hist) {
-    let flagged = null; const flag = new Promise(r => { clock.onFlag = s => { flagged = s; r('flag'); }; }), over = () => { if (flagged) return flagged === 'me' ? (armed(side === 'w' ? 'b' : 'w') ? [0, part === 'won' ? 'Out of time, still winning.' : 'You ran out of time.'] : [.5, 'They had nothing left to mate with.']) : armed(side) ? [1, 'They ran out of time.'] : [.5, 'You had nothing left to mate with.']; if (ch.isCheckmate()) return ch.turn() === side ? [0, 'Mated.'] : [1, 'Mate.']; if (ch.isStalemate()) return [.5, 'Stalemate.']; return ch.isDraw() ? [.5, 'Drawn.'] : null; };
+    let flagged = null; const flag = new Promise(r => { clock.onFlag = s => { flagged = s; r('flag'); }; }), over = () => { if (flagged) return flagged === 'me' ? (armed(side === 'w' ? 'b' : 'w') ? [0, part === 'won' ? 'Out of time, still winning.' : 'You ran out of time.'] : [.5, 'They had nothing left to mate with.']) : armed(side) ? [1, 'They ran out of time.'] : [.5, 'You had nothing left to mate with.']; if (ch.isCheckmate()) return ch.turn() === side ? [0, 'Checkmate.'] : [1, 'Checkmate.']; if (ch.isStalemate()) return [.5, 'Stalemate.']; return ch.isDraw() ? [.5, 'Drawn.'] : null; };
     for (let ply = 0; ply < 400; ply++) {
       show(); const p = mine(g); clock.start('me'); if (ply) cg.playPremove(); const x = await Promise.race([p, flag]); guard(g); if (x === 'flag') { onMove = null; cg.cancelPremove(); return over(); } const before = clock.left('me'); clock.stop(); if (x.pre) { clock.t.me = Math.max(.01, clock.t.me - .1); clock.draw(); }
       try { last = ch.move({ from: x.o, to: x.d, promotion: 'q' }); } catch (e) { ply--; continue; } hist.push(ch.fen()); moveSound(last); show(); let r = over(); if (r) return r;
@@ -155,14 +155,14 @@ export async function render(root, path, set = null) {
 
   // ---------- the set ----------
   async function start() {
-    const g = ++gen; if (!ready4) return; stop(); if (clock) clock.stop(); live = false; onMove = null; cg.cancelPremove(); log = []; pace = spent = 0; L = levelOf(R, part, base); ghost = Math.max(600, Math.min(2800, L)); bars.replaceChildren(); [...sq.children].forEach(c => { c.className = ''; }); tell(); from.textContent = ''; fuse.className = 'fuse'; who.textContent = `Against ${timed ? 'the pace of' : 'the hands of'} a ${ghost}`; foe.textContent = `A ${ghost}`; draw(); cover.hidden = false; cover.replaceChildren(h('b', null, 'Ready')); if (Q.n != null) Q.n = 0;
+    const g = ++gen; if (!ready4) return; stop(); if (clock) clock.stop(); live = false; onMove = null; cg.cancelPremove(); log = []; pace = spent = 0; L = levelOf(R, part, base); ghost = Math.max(600, Math.min(2800, L)); bars.replaceChildren(); [...sq.children].forEach(c => { c.className = ''; }); tell(); from.textContent = ''; fuse.className = 'fuse'; who.textContent = `${timed ? 'Racing' : 'Against'} a ${ghost}`; foe.textContent = `A ${ghost}`; draw(); cover.hidden = false; cover.replaceChildren(h('b', null, 'Ready')); if (Q.n != null) Q.n = 0;
     try { await wait(550, g); cover.hidden = true; live = true; play('start'); if (timed) { await PLAY[part](g); stop(); const fixed = await again(g); await finish(g, fixed); } else { await games(g); await finish(g); } } catch (e) { if (e !== Stop) { console.error(e); if (!cx.dead && g === gen) { cover.hidden = false; cover.replaceChildren(h('b', null, 'Something went wrong'), h('button', { class: 'button', onclick: start }, 'Try again')); } } }
   }
   async function finish(g, fixed = 0) {
     live = false; onMove = null; fuse.classList.add('off'); const M = log.filter(m => m.fen), ahead = pace - spent; await saveRace(R); const { was, now: r, best } = timed ? await saveSet(part, base, duel(ahead, M.length, base), ahead, M) : await saveSet(part, base, wins / N, wins); R = await loadRace(); markActivity('bullet').catch(() => {}); if (cx.dead || g !== gen) return;
     if (set) set.rank.fill(); else play((timed ? ahead > 0 : wins > N / 2) ? 'win' : 'draw'); const big = h('strong', { class: 'dl-r' }, '0'), lvl = h('b', { class: 'n' }, String(was)); if (timed) roll(big, Math.abs(ahead), { from: 0, ms: 600, text: x => (ahead >= 0 ? '+' : '−') + x.toFixed(1) }); else big.textContent = `${wins}/${N}`; setTimeout(() => roll(lvl, r, { from: was, ms: 700 }), 500);
     const t = M.reduce((a, m) => a + m.t, 0), n = M.filter(m => !m.free).length, lost = M.filter(m => m.lost).length;
-    cover.hidden = false; cover.replaceChildren(big, h('span', { class: 'dl-u' }, timed ? `seconds ${ahead >= 0 ? 'ahead of' : 'behind'} a ${ghost}` : part === 'won' ? `won against a ${ghost}` : `outlasted a ${ghost}`), best ? h('b', { class: 'gold' }, 'New best') : '', h('div', { class: 'rc-lv' }, h('span', null, `Your ${STAGES[part].name.toLowerCase()} level`), lvl, h('em', { class: r >= was ? 'good' : 'bad' }, (r >= was ? '+' : '−') + Math.abs(r - was))),
+    cover.hidden = false; cover.replaceChildren(big, h('span', { class: 'dl-u' }, timed ? `seconds ${ahead >= 0 ? 'ahead of' : 'behind'} a ${ghost}` : part === 'won' ? `won against a ${ghost}` : `won against a ${ghost}`), best ? h('b', { class: 'gold' }, 'New best') : '', h('div', { class: 'rc-lv' }, h('span', null, `Your ${STAGES[part].name.toLowerCase()} level`), lvl, h('em', { class: r >= was ? 'good' : 'bad' }, (r >= was ? '+' : '−') + Math.abs(r - was))),
       timed ? h('span', null, [`${(t / Math.max(1, n)).toFixed(2)}s a move`, lost ? `${lost} mistake${lost > 1 ? 's' : ''}` : 'no mistakes', fixed ? `${fixed} fixed` : ''].filter(Boolean).join(', ')) : '',
       h('div', { class: 'row' }, h('button', { class: 'button big' + (set ? ' button-empty' : ''), onclick: start }, 'Again'), set ? h('button', { class: 'button big', onclick: () => set.next() }, 'Next') : h('a', { class: 'button button-empty big', href: '/train' }, 'Done')));
   }
@@ -171,6 +171,6 @@ export async function render(root, path, set = null) {
   cg.set({ fen: START, movable: none });
   try { [P, R] = await Promise.all([loadPace(), loadRace()]); if (timed) Eng.init(); Hype.load().catch(() => {}); await source(); } catch (e) { if (!cx.dead) cover.replaceChildren(h('b', null, e.message), h('button', { class: 'button', onclick: () => render(root, path, set) }, 'Try again')); return; } if (cx.dead) return;
   // the opponent has to be awake before a clock runs; the first visit downloads it
-  let up = false; await Promise.race([Hype.load().then(() => { up = true; }, () => { up = true; }), new Promise(r => setTimeout(r, 300))]); if (!up && !cx.dead) { cover.replaceChildren(h('b', null, 'Waking your opponent…')); await Promise.race([Hype.load().catch(() => {}), new Promise(r => setTimeout(r, 15000))]); }
-  if (cx.dead) return; ready4 = true; L = levelOf(R, part, base); ghost = L; who.textContent = `Against ${timed ? 'the pace of' : 'the hands of'} a ${L}`; foe.textContent = `A ${L}`; if (!timed) { cB.textContent = '0:05.0'; cT.textContent = '0:05.0'; } idle();
+  let up = false; await Promise.race([Hype.load().then(() => { up = true; }, () => { up = true; }), new Promise(r => setTimeout(r, 300))]); if (!up && !cx.dead) { cover.replaceChildren(h('b', null, 'Loading your opponent…')); await Promise.race([Hype.load().catch(() => {}), new Promise(r => setTimeout(r, 15000))]); }
+  if (cx.dead) return; ready4 = true; L = levelOf(R, part, base); ghost = L; who.textContent = `${timed ? 'Racing' : 'Against'} a ${L}`; foe.textContent = `A ${L}`; if (!timed) { cB.textContent = '0:05.0'; cT.textContent = '0:05.0'; } idle();
 }

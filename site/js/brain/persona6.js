@@ -11,7 +11,7 @@ import * as B5 from './book5.js';
 import { speedOf } from './persona.js';
 import { context, OSP } from './hype.js';
 import { read, ahead } from '../hypeboard.js';
-export const PERSONA6 = 7, MIN_GAMES = 20, MAX_GAMES = 10000, YEAR = 365 * 86400;
+export const PERSONA6 = 8, MIN_GAMES = 20, MAX_GAMES = 10000, YEAR = 365 * 86400;
 export const EDGE = [.105, .205, .305, .405, .505, .605, .705, .805, .905, 1.005, 1.205, 1.405, 1.605, 1.805, 2.005, 2.505, 3.005, 3.505, 4.005, 5.005, 6.005, 7.005, 8.005, 10.005, 12.005, 15.005, 20.005, 25.005, 30.005, 40.005, 60.005];
 export const binOf = s => { let i = 0; while (i < 31 && s > EDGE[i]) i++; return i; };
 const LOGT = Array.from({ length: 32 }, (_, i) => i ? Math.log(((EDGE[i - 1]) + (EDGE[i] ?? 90)) / 2) : 0);
@@ -58,8 +58,8 @@ export function moveOdds(r, W, lv, q = null) { const K = W.z.length, n = r.logit
 export function timeOdds(T, i, tilt) { const z = new Float64Array(32); for (let b = 0; b < 32; b++) z[b] = T[i * 32 + b] + (b ? tilt[1] * LOGT[b] + tilt[2] * LOGT[b] ** 2 : tilt[0]); return softmax(z); }
 const TF = (() => { const F = new Float32Array(96); for (let b = 0; b < 32; b++) { F[b * 3] = b ? 0 : 1; F[b * 3 + 1] = LOGT[b]; F[b * 3 + 2] = LOGT[b] ** 2; } return F; })();
 // their opening book without game g: how often and how recently each move was played
-function without(nodes, newest, P, p, h) { const n = nodes.get(p.key); if (!n) return p.item.moves.map(() => null); const age = Math.max(0, newest - p.g.end) / 86400, w = p.g.tc === P.tc ? 1 : p.g.cls === P.cls ? .6 : .15; let self = p.item.moves[p.y];
-  return p.item.moves.map(u => { const e = n.get(u); if (!e) return null; let a = 0, c = e.length / 2; for (let j = 0; j < e.length; j += 2) a += e[j + 1] * .5 ** (e[j] / h); if (u === self) { a -= w * .5 ** (age / h); c--; } return c > 0 ? [Math.max(1e-4, a), c] : null; }); }
+function without(nodes, newest, P, p, h) { const n = nodes.get(p.key); if (!n) return p.item.moves.map(() => null); const age = Math.max(0, newest - p.g.end) / 86400, w = p.g.tc === P.tc ? 1 : p.g.cls === P.cls ? .6 : .15, vs = B5.vsOf(p.g); let self = p.item.moves[p.y];
+  return p.item.moves.map(u => { const e = n.get(u); if (!e) return null; let a = 0, c = e.length / 3; const by = [0, 0, 0, 0]; for (let j = 0; j < e.length; j += 3) { const x = e[j + 1] * .5 ** (e[j] / h); a += x; by[e[j + 2]] += x; } if (u === self) { const x = w * .5 ** (age / h); a -= x; by[vs] -= x; c--; } return c > 0 ? [Math.max(1e-4, a), c, Math.max(0, B5.near(vs, by))] : null; }); }
 
 export async function buildPersona(name, games, tell = () => {}, { cls = 'bullet', M, eye, heads, positions = 1500, early = null } = {}) {
   const { mine, hist } = gamesFor(games, cls); if (mine.length < MIN_GAMES) throw new Error(`Only ${mine.length} ${cls} games found; at least ${MIN_GAMES} are needed.`);
@@ -68,15 +68,19 @@ export async function buildPersona(name, games, tell = () => {}, { cls = 'bullet
   const raw = B5.collect(hist, who), habits = B5.habitsOf(raw), nu = B5.noveltyRate(mine), newest = hist.at(-1).end;
   // the plain facts for the card, from their real games
   const firsts = { w: {}, b: {} }; for (const g of mine.slice(-1500)) { const k = g.c === 'w' ? g.san[0] : g.san[0] + ' ' + g.san[1]; if (k && !k.includes('undefined')) firsts[g.c][k] = (firsts[g.c][k] || 0) + 1; }
+  // what they open with, by who sits opposite (equal, weaker, much weaker, stronger), and where their pieces go: 64 squares seen from their side
+  const by = Array.from({ length: 4 }, () => ({ w: {}, b: {} })), sky = Array(64).fill(0), men = {}; for (const g of mine.slice(-3000)) { const o = by[B5.vsOf(g)][g.c], k = g.c === 'w' ? g.san[0] : g.san[0] + ' ' + g.san[1]; if (k && !k.includes('undefined')) o[k] = (o[k] || 0) + 1;
+    for (let i = g.c === 'w' ? 0 : 1; i < g.san.length; i += 2) { const s = g.san[i], q = s[0] === 'O' ? (s.length > 4 && s[3] === '-' ? 'c' : 'g') + (g.c === 'w' ? 1 : 8) : (/([a-h][1-8])(?!.*[a-h][1-8])/.exec(s) || [])[1]; if (!q) continue; const y = g.c === 'w' ? +q[1] - 1 : 8 - +q[1]; sky[y * 8 + q.charCodeAt(0) - 97]++; const m = s[0] === 'O' ? 'K' : /[KQRBN]/.test(s[0]) ? s[0] : 'P'; men[m] = (men[m] || 0) + 1; } }
+  const smax = Math.max(1, ...sky);
   const sp = { all: [], mid: [], low: [] }; for (const g of mine.slice(-600)) { const T = times(g); for (let i = g.c === 'w' ? 2 : 3; i < g.san.length; i += 2) { const s = T.used(i); if (s == null) continue; sp.all.push(s); if (i >= 20 && T.left(i - 2) / T.base > .2) sp.mid.push(s); if (T.left(i - 2) / T.base <= .2) sp.low.push(s); } } const med = a => { a.sort((x, y) => x - y); return a.length ? +a[a.length >> 1].toFixed(2) : null; };
   const lost = mine.filter(g => g.s === 0 && ['resigned', 'checkmated', 'timeout'].includes(g.how)), pct = (a, n) => n ? +(100 * a / n).toFixed(1) : null;
   const whole = x => { const tree = B5.weigh(raw, x.book.h); if (Object.keys(tree).length > 25000) for (const [k, v] of Object.entries(tree)) if (Object.values(v).reduce((a, e) => a + e[1], 0) < 2) delete tree[k];
     return { v: PERSONA6, name, cls, tc, tcs: count(mine), built: Date.now(), games: mine.length, rating, site, resign: lost.length < 15 ? .3 : +(lost.filter(g => g.how === 'resigned').length / lost.length).toFixed(2), ...x, book: { tree, ...x.book },
-      stats: { games: mine.length, won: mine.filter(g => g.s === 1).length, lost: mine.filter(g => g.s === 0).length, firsts, mid: med(sp.mid), low: med(sp.low), premove: sp.all.length ? +(sp.all.filter(s => s <= .105).length / sp.all.length).toFixed(3) : 0 } }; };
+      stats: { games: mine.length, won: mine.filter(g => g.s === 1).length, lost: mine.filter(g => g.s === 0).length, firsts, by, sky: sky.map(x => Math.round(99 * x / smax)), men, mid: med(sp.mid), low: med(sp.low), premove: sp.all.length ? +(sp.all.filter(s => s <= .105).length / sp.all.length).toFixed(3) : 0 } }; };
   // playable at once: their openings, their level, how often they move instantly. The engine's own idea of a player like this fills in the rest
   if (early) { const n = Array(12).fill(0), k = Array(12).fill(0); for (const g of mine.slice(-600)) { const T = times(g); for (let i = g.c === 'w' ? 2 : 3; i < g.san.length; i += 2) { const s = T.used(i); if (s == null) continue; const c = level(T.left(i - 2), T.base) * 3 + stage(i); n[c]++; if (s <= .105) k[c]++; } }
     const a = k.reduce((x, y) => x + y, 0) / Math.max(1, n.reduce((x, y) => x + y, 0));
-    early(whole({ early: true, W: { z: Array(heads.K).fill(0), s: 1, care: careFor(rating, cls) }, tilt: Array.from({ length: 12 }, () => [0, 0, 0]), pre: Array(12).fill(0), real: n.map((x, i) => +((k[i] + 6 * a) / (x + 6)).toFixed(3)), book: { habits, seen: [], nu, alpha: 1, a: .3, b: 0, h: 90 }, check: null })); }
+    early(whole({ early: true, W: { z: Array(heads.K).fill(0), s: 1, care: careFor(rating, cls) }, tilt: Array.from({ length: 12 }, () => [0, 0, 0]), pre: Array(12).fill(0), real: n.map((x, i) => +((k[i] + 6 * a) / (x + 6)).toFixed(3)), book: { habits, seen: [], nu, alpha: 1, a: .3, b: 0, h: 90, m: 3 }, check: null })); }
   await loading;
   // judging a move with its own game left out: that game must not vouch for it in the habits or the known positions either
   const steer = new Map(); for (const g of hist) { const a = B5.lineOf(g).after; for (let i = g.c === 'w' ? 0 : 1; i < a.length; i += 2) steer.set(a[i], (steer.get(a[i]) || 0) + 1); }
@@ -90,22 +94,24 @@ export async function buildPersona(name, games, tell = () => {}, { cls = 'bullet
   const PQ = Q.filter((p, i) => p.pre && i % 2 === 0), PR = await M.run(PQ.map(p => p.pre), (d, n) => tell('Learning their premoves', .58 + .14 * d / n));
   // what their moves cost, and what the others would have cost
   const EQ = Q.filter((p, i) => p.ply > 12 && i % 3 !== 1).slice(-420); let done = 0; await Promise.all(EQ.map(async p => { const c = await eye.cost(p.fen, p.item.moves); p.q = c.q; p.best = c.best; if (++done % 12 === 0) tell('Checking their mistakes', .72 + .2 * done / EQ.length); }));
-  const K = heads.K, D = K + 5, known = p => { const n = raw.nodes.get(p.key); let c = -1; if (n) for (const e of n.values()) c += e.length / 2; return c; };
+  const K = heads.K, D = K + 5, known = p => { const n = raw.nodes.get(p.key); let c = -1; if (n) for (const e of n.values()) c += e.length / 3; return c; };
   const w0 = [...heads.zmean.map(x => x * 0), 1, ...careFor(rating, cls)], prec = [...heads.zsd.map(s => 1 / Math.max(.05, s) ** 2), 60, .12, .12, .12, .12];
   const row = p => { const n = p.item.moves.length, F = new Float32Array(n * D); for (let i = 0; i < n; i++) { for (let k = 0; k < K; k++) F[i * D + k] = p.r.phi[i * K + k]; F[i * D + K] = p.r.logits[i]; if (p.q) F[i * D + K + 1 + p.lv] = -p.q[i]; } return { n, F, y: p.y }; };
   const unpack = w => ({ z: w.slice(0, K).map(x => +x.toFixed(4)), s: +Math.max(.6, Math.min(1.5, w[K])).toFixed(3), care: w.slice(K + 1).map(x => +Math.max(0, x).toFixed(2)) });
   const learn = L => { const out = L.filter(p => known(p) < 3); // moves outside their book, those with a Stockfish check counting fully for care
     return unpack(choose(out.map(row), D, w0, prec)); };
-  const grid = { h: [20, 45, 90, 200, 500], alpha: [.1, .3, 1, 3], a: [0, .3, .6, 1, 1.5], b: [0, .5, 1, 2] };
+  const grid = { h: [20, 45, 90, 200, 500], m: [0, 1, 3, 8, 20], alpha: [.1, .3, 1, 3], a: [0, .3, .6, 1, 1.5], b: [0, .5, 1, 2] };
   const openings = (L, W) => { const O = L.filter(p => p.ply < B5.BOOK_PLIES).slice(-700); for (const p of O) { p.pm = moveOdds(p.r, W, p.lv, p.q); p.hb ||= habitBefore(p); p.sa ||= seenBefore(p); }
     const cache = {}, nll = k => { const kn = cache[k.h] ||= O.map(p => without(raw.nodes, newest, who, p, k.h)); let s = 0; O.forEach((p, i) => { s -= Math.log(B5.openingDistFast(k, { pm: p.pm, hb: p.hb, seenAfter: p.sa, known: kn[i] })[p.y] + 1e-6); }); return s; };
-    let k = { h: 90, alpha: 1, a: .3, b: .5, nu }; k.nll = nll(k); for (let q = 0; q < 2; q++) for (const [key, vals] of Object.entries(grid)) for (const v of vals) { const t = { ...k, [key]: v }; t.nll = nll(t); if (t.nll < k.nll) k = t; } return k; };
+    let k = { h: 90, m: 3, alpha: 1, a: .3, b: .5, nu }; k.nll = nll(k); for (let q = 0; q < 2; q++) for (const [key, vals] of Object.entries(grid)) for (const v of vals) { const t = { ...k, [key]: v }; t.nll = nll(t); if (t.nll < k.nll) k = t; } return k; };
   // the honest check: learn from the older moves, predict the newest
   const cut = Math.floor(Q.length * .75), W1 = learn(Q.slice(0, cut)), k1 = openings(Q.slice(0, cut), W1), ck = { n: 0, hit: 0, plain: 0, nll: 0, plainNll: 0, late: 0, lateHit: 0 }, am = a => a.indexOf(Math.max(...a));
   for (const p of Q.slice(cut)) { const p0 = softmax(p.r.logits); let q = moveOdds(p.r, W1, p.lv, p.q); if (p.ply < B5.BOOK_PLIES) q = B5.openingDistFast(k1, { pm: q, hb: habitBefore(p), seenAfter: seenBefore(p), known: without(raw.nodes, newest, who, p, k1.h) }); ck.n++; ck.hit += am(q) === p.y; ck.plain += am(p0) === p.y; ck.nll -= Math.log(q[p.y] + 1e-6); ck.plainNll -= Math.log(p0[p.y] + 1e-6); if (p.ply >= 24) { ck.late++; ck.lateHit += am(q) === p.y; } }
   tell('Putting it together', .94); const W = learn(Q), kn = openings(Q, W);
   // never weaker than they are: over these positions the clone may give away as much as they do, not more
-  { const E = EQ.filter(p => p.best > .06 && p.best < .97), real = E.reduce((a, p) => a + p.q[p.y], 0), mineF = x => E.reduce((a, p) => a + moveOdds(p.r, { ...W, care: W.care.map(c => c + x) }, p.lv, p.q).reduce((s, v, i) => s + v * p.q[i], 0), 0); let x = 0; if (E.length > 60) while (x < 40 && mineF(x) > real) x += 1; W.care = W.care.map(c => +(c + x).toFixed(2)); W.loss = E.length ? { real: +(100 * real / E.length).toFixed(2), mine: +(100 * mineF(0) / E.length).toFixed(2) } : null; }
+  { const E = EQ.filter(p => p.best > .06 && p.best < .97), real = E.reduce((a, p) => a + p.q[p.y], 0), mineF = x => E.reduce((a, p) => a + moveOdds(p.r, { ...W, care: W.care.map(c => c + x) }, p.lv, p.q).reduce((s, v, i) => s + v * p.q[i], 0), 0); let x = 0; if (E.length > 60) while (x < 40 && mineF(x) > real) x += 1; W.care = W.care.map(c => +(c + x).toFixed(2));
+    // against weaker players they allow themselves more: how much of that care is left (from their games, pulled toward what grandmasters do)
+    const L = E.filter(p => B5.vsOf(p.g) === 1 || B5.vsOf(p.g) === 2), want = L.reduce((a, p) => a + p.q[p.y], 0), f = y => L.reduce((a, p) => a + moveOdds(p.r, { ...W, care: W.care.map(c => c * y) }, p.lv, p.q).reduce((s, v, i) => s + v * p.q[i], 0), 0); let y = 1.3; if (L.length >= 25) { while (y > .3 && f(y) < want) y -= .1; W.loose = +((y * L.length + .8 * 60) / (L.length + 60)).toFixed(2); } else W.loose = .85; W.loss = E.length ? { real: +(100 * real / E.length).toFixed(2), mine: +(100 * mineF(0) / E.length).toFixed(2) } : null; }
   // their clock: one bend for all their moves, then one per clock level and stage where there is enough to go on
   const TL = Q.filter(p => p.spent != null).map(p => ({ n: 32, off: p.r.time.subarray(p.y * 32, p.y * 32 + 32), F: TF, y: binOf(p.spent), c: p.lv * 3 + p.st })), all = choose(TL, 3, [0, 0, 0], [2, 4, 30]), tilt = Array.from({ length: 12 }, (_, c) => { const L = TL.filter(x => x.c === c); return (L.length >= 12 ? choose(L, 3, all, [8, 20, 120]) : all).map(x => +x.toFixed(3)); });
   // premoves: the share they really made at each clock level and stage
@@ -113,7 +119,7 @@ export async function buildPersona(name, games, tell = () => {}, { cls = 'bullet
   const PL = PQ.map((p, i) => ({ l: at(PR[i].premove, p.osp ?? 1), y: p.spent <= .105 ? 1 : 0, c: p.lv * 3 + p.st })), shift = (L, s0, pr) => { let s = s0; for (let k = 0; k < 12; k++) { let g = -pr * (s - s0), h = pr; for (const x of L) { const q = sg(x.l + s); g += x.y - q; h += q * (1 - q); } s += Math.max(-2, Math.min(2, g / h)); } return s; }, ps = shift(PL, 0, .5), pre = Array.from({ length: 12 }, (_, c) => +shift(PL.filter(x => x.c === c), ps, 4).toFixed(3));
   const real = Array.from({ length: 12 }, (_, c) => { const L = Q.filter(p => p.spent != null && p.lv * 3 + p.st === c), k = L.filter(p => p.spent <= .105).length, a = Q.filter(p => p.spent != null && p.spent <= .105).length / Math.max(1, Q.length); return +((k + 6 * a) / (L.length + 6)).toFixed(3); });
   tell('Done', 1);
-  return whole({ W, tilt, pre, real, book: { habits, seen: kn.b > 0 ? [...raw.seen].slice(-20000) : [], nu, alpha: kn.alpha, a: kn.a, b: kn.b, h: kn.h },
+  return whole({ W, tilt, pre, real, book: { habits, seen: kn.b > 0 ? [...raw.seen].slice(-20000) : [], nu, alpha: kn.alpha, a: kn.a, b: kn.b, h: kn.h, m: kn.m },
     check: { positions: ck.n, cloneTop1: pct(ck.hit, ck.n), plainTop1: pct(ck.plain, ck.n), lateTop1: pct(ck.lateHit, ck.late), cloneNll: +(ck.nll / ck.n).toFixed(3), plainNll: +(ck.plainNll / ck.n).toFixed(3) } });
 }
 // how strongly players of a level avoid moves that lose something, before we know better (stronger and slower: more careful)

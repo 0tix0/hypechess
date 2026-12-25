@@ -19,8 +19,10 @@ export class Look {
       const j = x.job = this.q.shift(); x.w.postMessage('setoption name MultiPV value ' + j.k); x.w.postMessage('position fen ' + j.fen); x.w.postMessage('go nodes ' + j.nodes); }
   }
   // win chance after each of the best k moves, for the side to move
-  go(fen, k, nodes = LOOK_NODES) { while (this.ws.length < this.n) this.spawn(); return new Promise(res => { this.q.push({ fen, k, nodes, res, m: new Map() }); this.feed(); }); }
-  async cost(fen, ucis, nodes) { return costs(await this.go(fen, Math.min(LOOK_K, ucis.length), nodes), ucis); }
+  go(fen, k, nodes = LOOK_NODES, idle = false) { while (this.ws.length < this.n) this.spawn(); return new Promise(res => { const j = { fen, k, nodes, res, m: new Map(), idle }; idle ? this.q.push(j) : this.q.splice(this.q.findIndex(x => x.idle) < 0 ? this.q.length : this.q.findIndex(x => x.idle), 0, j); this.feed(); }); }
+  // work done while the opponent thinks is dropped as soon as they have moved
+  drop() { const L = this.q.filter(j => j.idle); this.q = this.q.filter(j => !j.idle); L.forEach(j => j.res(j.m)); }
+  async cost(fen, ucis, nodes, idle = false) { return costs(await this.go(fen, Math.min(LOOK_K, ucis.length), nodes, idle), ucis); }
   end() { this.ws.forEach(x => x.w.terminate()); this.ws = []; this.q = []; }
 }
 // what each move gives away (0..1), and the best win chance; moves outside the list cost at least as much as its last one

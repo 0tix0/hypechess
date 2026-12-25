@@ -2,7 +2,7 @@
 // The browser merges; the server only keeps the newest copy of each part and refuses a write that was made without seeing it.
 import { json, bad, body, limit, now, sha256 } from './lib.js';
 import { requireUser } from './auth.js';
-const KEY = /^(me|streak|day|race|drills|(blunders2|weak2):[a-z0-9:_-]{1,40})$/, MAX = 700e3, KEYS = 14;
+const KEY = /^(me|streak|day|race|modes|odds|clonescore|drills|(blunders2|weak2):[a-z0-9:_-]{1,40})$/, MAX = 700e3, KEYS = 18;
 export async function list(req, env, url) {
   const s = await requireUser(req, env); if (s.guest) return json({ rows: [] });
   const since = Math.max(0, +url.searchParams.get('since') || 0);
@@ -21,9 +21,9 @@ export async function put(req, env) {
   return json({ ok: true, at });
 }
 // which parts of the site get used: one row per day, part and kind of visitor, nothing about who
-const PARTS = new Set(['play', 'train', 'today', 'drill', 'blunders', 'puzzles', 'clone', 'clone-game', 'analysis', 'review', 'fix', 'named', 'daydone']);
+const PARTS = new Set(['play', 'train', 'today', 'drill', 'blunders', 'puzzles', 'modes', 'clone', 'clone-game', 'analysis', 'review', 'fix', 'named', 'daydone']);
 export async function used(req, env, ctx) {
-  const b = await body(req); const P = Array.isArray(b.p) ? [...new Set(b.p)].filter(x => PARTS.has(x)).slice(0, 13) : []; if (!P.length) return json({ ok: true });
+  const b = await body(req); const P = Array.isArray(b.p) ? [...new Set(b.p)].filter(x => PARTS.has(x)).slice(0, 14) : []; if (!P.length) return json({ ok: true });
   await limit(env, 'used:' + (await sha256(req.headers.get('cf-connecting-ip') || '')).slice(0, 16), 60, 3600);
   const day = new Date().toISOString().slice(0, 10); await env.DB.batch(P.map(x => env.DB.prepare('INSERT INTO used (day, part, n) VALUES (?, ?, 1) ON CONFLICT (day, part) DO UPDATE SET n = n + 1').bind(day, x)));
   return json({ ok: true });

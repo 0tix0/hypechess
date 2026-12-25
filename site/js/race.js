@@ -6,11 +6,11 @@ import { loadPace, norm, stageNorm, invert, measure, leaks, KEYS, fits } from '.
 import { myId, loadGames } from './blunders.js';
 
 export const LINES = {
-  open: 'Eight moves with each colour. Play what you know, fast, and drop nothing.',
-  ans: 'They take, check or attack something. Answer at once.',
-  mid: 'Keep moving. Any sound move is good enough.',
-  won: 'You are winning and short of time. Mate or flag them.',
-  low: 'Five seconds each. Outlast them.',
+  open: 'Eight moves with each colour. Play the openings you know, fast, without blunders.',
+  ans: 'They take, check or attack something. Reply as fast as you can.',
+  mid: 'Keep moving. Any move that is not a mistake is good enough.',
+  won: 'You are winning but short of time. Checkmate them or win on time.',
+  low: 'Five seconds each. Do not lose on time.',
 };
 export const loadRace = async () => ({ st: {}, seen: {}, m: {}, ...(await kv.get('race', {})) }), saveRace = R => kv.set('race', R);
 export const raceBase = () => +prefs.get('raceBase', 30), keyOf = (k, base) => k + (base === 60 ? 60 : '');

@@ -37,6 +37,8 @@ export async function lookup(id) {
   const old = await kv.get('who:' + k); if (old && Date.now() - old.at < 864e5) return old.v;
   const p = ask(id).then(v => { if (v) kv.set('who:' + k, { at: Date.now(), v }); return v; }); HITS.set(k, p); p.catch(() => HITS.delete(k)); return p;
 }
+// your rating at a speed ('bullet', 'blitz', 'rapid'): on the site your name is from, else the closest speed you play. null: unknown
+export async function myRating(cls = 'bullet') { const id = myId(); if (!id) return null; const p = await Promise.race([lookup(id).catch(() => null), sleep(2500)]), r = p && p.r; return r ? r[cls] || r.bullet || r.blitz || r.rapid || null : null; }
 export const face = (p, cls = '') => h('span', { class: 'face ' + cls }, p && p.pic ? h('img', { src: p.pic, alt: '', onerror: e => e.target.remove() }) : (p && p.name || '?')[0].toUpperCase());
 const RT = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid' };
 

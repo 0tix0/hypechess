@@ -9,6 +9,8 @@
 //    and speeds, and only then a model — never "a generic 1400 would play…" while they have history there.
 //  · Novelty: how often THIS player plays something new in a position they know (measured from their games), so
 //    a rigid player stays rigid and an experimenter experiments.
+//  · Who is sitting opposite: strong players open differently against weaker ones. Hikaru meets equals with …d5, …Nf6 and …e5, and players
+//    500 points lower with …g6 and 1.b3. Every move keeps how often it was played against equals, weaker, much weaker and stronger opponents.
 //  · Habits: in a position they never reached (the opponent deviated), moves that match their habits get pushed
 //    up — the same move they play after the same last moves (…b6 and …Bb7 against everything), and moves that
 //    lead back into positions they know.
@@ -20,6 +22,11 @@ export const posKey = fen => fen.split(' ').slice(0, 4).join(' ');
 const uciOf = m => m.from + m.to + (m.promotion || '');
 const tcW = (g, P) => g.tc === P.tc ? 1 : g.cls === P.cls ? 0.6 : 0.15; // same clock / same speed / other speeds
 export const DAY = 86400;
+// the opponent, seen from the player: 0 about equal, 1 weaker, 2 much weaker, 3 stronger
+export const VS = gap => (gap >= 400 ? 2 : gap >= 150 ? 1 : gap <= -200 ? 3 : 0), vsOf = g => (g.r && g.or ? VS(g.r - g.or) : 0);
+// how much of a move's record counts for this kind of opponent: the same kind fully, the neighbouring kind partly
+const NEAR = [[1, .25, 0, .25], [.2, 1, .5, 0], [0, .4, 1, 0], [.2, 0, 0, 1]];
+export const near = (vs, by) => by.reduce((a, x, i) => a + NEAR[vs][i] * x, 0);
 
 // the first BOOK_PLIES of a game on a board, once per game (shared table for lines many games follow)
 const NEXT = new Map(); let NEXT_N = 0;
@@ -47,11 +54,11 @@ export function collect(games, P) {
   const nodes = new Map(), habit = { tri: new Map(), bi: new Map(), uni: new Map() }, seen = new Set();
   const newest = games.at(-1).end || 0;
   for (const g of games) {
-    const { keys, ucis, after } = lineOf(g), mine = g.c === 'w' ? 0 : 1, age = Math.max(0, newest - (g.end || newest)) / DAY, w = tcW(g, P);
+    const { keys, ucis, after } = lineOf(g), mine = g.c === 'w' ? 0 : 1, age = Math.max(0, newest - (g.end || newest)) / DAY, w = tcW(g, P), vs = vsOf(g);
     for (let i = mine; i < keys.length; i += 2) {
       let n = nodes.get(keys[i]); if (!n) nodes.set(keys[i], n = new Map());
       let e = n.get(ucis[i]); if (!e) n.set(ucis[i], e = []);
-      e.push(age, w); seen.add(after[i]); // positions they steer into
+      e.push(age, w, vs); seen.add(after[i]); // positions they steer into
       // habits: their move (as written) after the same last two moves, after the opponent's last move, and by stage
       if (w < 0.5) continue;
       const own = bare(g.san[i]), op = i ? bare(g.san[i - 1]) : '^', prev = i > 1 ? bare(g.san[i - 2]) : '^', st = i < 12 ? 0 : i < 24 ? 1 : 2;
@@ -67,7 +74,8 @@ export function weigh(raw, halfLife) {
   const tree = {};
   for (const [k, n] of raw.nodes) {
     const o = {};
-    for (const [u, e] of n) { let w = 0, c = 0; for (let j = 0; j < e.length; j += 2) { w += e[j + 1] * 0.5 ** (e[j] / halfLife); c++; } o[u] = [+w.toFixed(3), c]; }
+    for (const [u, e] of n) { let w = 0, c = 0; const by = [0, 0, 0, 0]; for (let j = 0; j < e.length; j += 3) { const x = e[j + 1] * 0.5 ** (e[j] / halfLife); w += x; by[e[j + 2]] += x; c++; }
+      const r = [+w.toFixed(3), c, ...by.slice(1).map(x => +x.toFixed(2))]; while (r.length > 2 && !r.at(-1)) r.pop(); o[u] = r; } // [weight, times played, of it against weaker, much weaker, stronger]
     tree[k] = o;
   }
   return tree;
@@ -106,8 +114,10 @@ export function openingDist(B, key, ucis, sans, pm, ctx, afterKeys) {
   const node = B.tree[key];
   if (!node) return { p: model, src: 'habit' };
   let C = 0, A = 0; let known = ucis.map(u => node[u] || null);
+  // against this kind of opponent: what they played against others like that counts more (B.m, fitted)
+  if (B.m) known = known.map(e => { if (!e) return e; const by = [0, e[2] || 0, e[3] || 0, e[4] || 0]; by[0] = Math.max(0, e[0] - by[1] - by[2] - by[3]); return [e[0] + B.m * near(B.vs || 0, by), e[1]]; });
   // a position they know well: one-off tries don't belong to the repertoire
-  const all = known.reduce((s, e) => s + (e ? e[1] : 0), 0); if (all >= 20) known = known.map(e => e && e[1] / all < 0.04 ? null : e);
+  const all = known.reduce((s, e) => s + (e ? e[1] : 0), 0), wall = known.reduce((s, e) => s + (e ? e[0] : 0), 0); if (all >= 20) known = known.map(e => e && e[1] / all < 0.04 && e[0] / wall < 0.04 ? null : e);
   for (const e of known) if (e) { C += e[0]; A += e[1]; }
   if (A === 0) return { p: model, src: 'habit' };
   const alpha = B.alpha, book = ucis.map((u, i) => known[i] ? (known[i][0] + alpha * known[i][1] / A) / (C + alpha) : 0);
@@ -119,13 +129,13 @@ export function openingDist(B, key, ucis, sans, pm, ctx, afterKeys) {
   return { p: norm(p), src: 'book', C, A };
 }
 // the same distribution from precomputed parts (used when fitting the knobs on many positions)
-// pre: {pm, hb, seenAfter:[0/1], known:[[recentW, count]|null]}
+// pre: {pm, hb, seenAfter:[0/1], known:[[recentW, count, weight against opponents like this one]|null]}
 export function openingDistFast(k, pre) {
   let model = pre.pm.map((q, i) => q * Math.pow(pre.hb[i] + 0.02, k.a) * (pre.seenAfter[i] ? Math.exp(k.b) : 1));
   model = norm(model);
-  let C = 0, A = 0; for (const e of pre.known) if (e) { C += e[0]; A += e[1]; }
+  const W = e => e[0] + (k.m || 0) * (e[2] || 0); let C = 0, A = 0; for (const e of pre.known) if (e) { C += W(e); A += e[1]; }
   if (A === 0) return model;
-  const book = pre.known.map(e => e ? (e[0] + k.alpha * e[1] / A) / (C + k.alpha) : 0);
+  const book = pre.known.map(e => e ? (W(e) + k.alpha * e[1] / A) / (C + k.alpha) : 0);
   const fresh = norm(model.map((q, i) => pre.known[i] ? 0 : q)), nu = fresh.some(x => x > 0) ? k.nu[NU_BINS(A)] : 0;
   return norm(model.map((q, i) => (1 - nu) * book[i] + nu * fresh[i]));
 }
