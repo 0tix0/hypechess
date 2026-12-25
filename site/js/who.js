@@ -12,6 +12,8 @@ export function myId() {
   if (ME.user && ME.user.chesscom) return ME.user.chesscom;
   return '';
 }
+// never been here: no name, no account, nothing started, and not the third visit yet
+export const isNew = () => !myId() && !(ME.user && !ME.user.guest) && !prefs.get('beenHere', false) && (prefs.get('visits', null) || { n: 0 }).n < 3;
 // what to call you: your account, else your chess name
 export const myName = () => (ME.user && !ME.user.guest ? ME.user.name : nameOf(myId()) || (ME.user ? ME.user.name : 'You'));
 export function setMyId(text, site) {

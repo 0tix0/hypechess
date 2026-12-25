@@ -6,7 +6,7 @@ import { flairSrc } from './config.js';
 // Sections: Play (home) · Train · Clone · Analysis, plus profiles, About and Settings.
 import { initTexts, editButton } from './textedit.js';
 import { h, $, prefs, toast, bus, go } from './util.js';
-import { myId, photo } from './who.js';
+import { myId, photo, isNew } from './who.js';
 import { S, loadUser, setTc, tcLabel, setUser, playerId, isLi, nameOf } from './data.js';
 const idOf = u => (u.site === 'lc' ? 'li:' : '') + u.user;
 import { Eng } from './engine.js';
@@ -25,7 +25,7 @@ const load = file => { USED.add(file); return import(`./views/${file}.js`); };
 const v = (file, fn = 'render') => () => load(file).then(m => m[fn]);
 // each route: [section, loader, ...fixed args]; the router wraps section pages with their tabs
 const ROUTES = {
-  '': ['play', v('lobby')],
+  '': ['play', () => v(isNew() ? 'front' : 'lobby')()], // new here: what the site does; everybody else: a board, ready to go
   'play': ['play', v('lobby')], // the same lobby at a public address: visitors can play bots without an account
   'play/game': ['play', v('lobby', 'game')],
   'play/live': ['play', v('live')],
@@ -111,7 +111,7 @@ async function openPlayer(main, name) {
   playerKey = S.site + ':' + S.user.toLowerCase(); if (my === seq) go('/analysis', true); // unless they went somewhere else meanwhile
 }
 
-const TITLES = { '': 'Hyperbullet chess trainer', play: 'Play', train: 'Hyperbullet trainer', blunders: 'Fix your blunders', friend: 'Play a friend', modes: 'Modes', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', analysis: 'Analysis', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'About', profile: 'Your profile', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
+const TITLES = { '': 'Play', play: 'Play', train: 'Hyperbullet trainer', blunders: 'Fix your blunders', friend: 'Play a friend', modes: 'Modes', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', analysis: 'Analysis', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'About', profile: 'Your profile', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
 let seq = 0;
 let userReady = Promise.resolve();
 // a page change is one quick motion (feel.js). The bar at the top only shows when something is slow to arrive
@@ -165,7 +165,7 @@ export async function route() {
   const [section, loader, needsPlayer] = ROUTES[key];
   document.body.dataset.section = section || key.split('/')[0] || 'play';
   document.body.classList.toggle('in-game', /^play\/(game|live|rated|watch)$/.test(key)); // phones: the menu bar makes room for the board
-  const navKey = section || ({ member: 'profile', settings: 'profile', game: 'profile' })[key.split('/')[0]] || key.split('/')[0];
+  const navKey = !key && isNew() ? 'front' : section || ({ member: 'profile', settings: 'profile', game: 'profile' })[key.split('/')[0]] || key.split('/')[0];
   document.documentElement.dataset.at = UNDER[navKey] || navKey; document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.k === (UNDER[navKey] || navKey)));
   const main = $('#main');
   try {

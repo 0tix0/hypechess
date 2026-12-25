@@ -1,4 +1,29 @@
 # hypechess app pages: serve the single-page app for these addresses (status 200 = rewrite to the app at /, the URL stays)
+# --- previews: written by tools/files.mjs
+/train/minefield           /p/minefield  200
+/train                     /p/train  200
+/clone                     /p/clone  200
+/friend/*                  /p/invite  200
+/modes/powers              /p/powers  200
+/modes/powers/*            /p/invite-powers  200
+/modes/falling-board       /p/falling-board  200
+/modes/falling-board/*     /p/invite-falling-board  200
+/modes/traitor             /p/traitor  200
+/modes/traitor/*           /p/invite-traitor  200
+/modes/say-no              /p/say-no  200
+/modes/say-no/*            /p/invite-say-no  200
+/modes/recruit             /p/recruit  200
+/modes/recruit/*           /p/invite-recruit  200
+/modes/level-up            /p/level-up  200
+/modes/level-up/*          /p/invite-level-up  200
+/modes/no-turns            /p/no-turns  200
+/modes/no-turns/*          /p/invite-no-turns  200
+/modes/random-army         /p/random-army  200
+/modes/random-army/*       /p/invite-random-army  200
+/modes/time-thief          /p/time-thief  200
+/modes/time-thief/*        /p/invite-time-thief  200
+/modes                     /p/modes  200
+# --- end
 /play          /  200
 /play/*        /  200
 /train         /  200

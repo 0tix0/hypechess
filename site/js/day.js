@@ -18,9 +18,10 @@ export async function focusOf(P, base) {
 }
 export async function setFocus(P, base, k) { const x = P.list.find(q => q.k === k); await kv.set('focus', { k, base, at: Date.now(), start: Date.now(), was: +x.n.toFixed(3), wasC: +x.cost.toFixed(2), done: [] }); await kv.del('day'); }
 // today's three parts
-export function partsFor(P, f, back) {
+export function partsFor(P, f, back, sp = 30) {
+  if (sp >= 180) { const k = f && HABITS[f.k].drill && f.k !== 'long' ? f.k : 'into', L = P ? P.list.filter(x => HABITS[x.k].drill && !['long', k].includes(x.k)).map(x => 'mines:' + x.k) : []; return [...new Set(['mines:' + k, L[0] || 'mines:hang', back ? 'back' : 'mates'])]; } // slower games: eyes, not hands
   const k = f ? f.k : 'into', one = trains(k), rest = P ? P.list.filter(x => x.k !== k && x.pts >= 3).map(x => x.k) : [], clock = rest.find(q => ['open', 'long', 'won'].includes(q)), eye = rest.find(q => HABITS[q].drill && q !== 'long'), two = clock ? trains(clock) : eye ? trains(eye) : 's:open', three = back && one !== 'back' ? 'back' : eye && trains(eye) !== two ? trains(eye) : 'mates';
   return [...new Set([one, two, three, 's:open', 'mines:into'])].slice(0, 3);
 }
-export async function loadDay(P = null, f = null, back = false) { const s = await kv.get('day', null); if (s && s.v === V && s.d === today() && s.parts) return s; return { v: V, d: today(), parts: partsFor(P, f, back), done: 0 }; }
+export async function loadDay(P = null, f = null, back = false, sp = 30) { const s = await kv.get('day', null); if (s && s.v === V && s.d === today() && s.parts) return s; return { v: V, d: today(), parts: partsFor(P, f, back, sp), done: 0 }; }
 export async function saveDay(s) { await kv.set('day', s); if (s.done >= s.parts.length) { const f = await kv.get('focus', null); if (f && !f.done.includes(s.d)) { f.done = [...f.done, s.d].slice(-7); await kv.set('focus', f); } } }

@@ -9,10 +9,27 @@ const save = (p, s) => { if (text(p) !== s) fs.writeFileSync(path.join(ROOT, p),
 const code = new Map(), deps = p => { if (!code.has(p)) code.set(p, [...text(p).matchAll(/(?:^|\n|;)\s*(?:import|export)\s*(?:[^'"();]*?\sfrom\s*)?['"](\.[^'"]+)['"]/g)].map(m => path.posix.join(path.posix.dirname(p), m[1]))); return code.get(p); };
 const all = (p, seen = new Set()) => { if (seen.has(p)) return seen; seen.add(p); for (const d of deps(p)) all(d, seen); return seen; };
 const core = [...all('/js/boot.js')], own = v => [...all(`/js/views/${v}.js`)].filter(p => !core.includes(p));
-const VIEWS = { '': 'lobby', play: 'lobby', train: 'train', modes: 'modes', clone: 'clone', analysis: 'home', puzzles: 'puzzles', blunders: 'blunders', profile: 'user', member: 'user', settings: 'settings', review: 'review', about: 'about', login: 'login', signup: 'login', admin: 'admin', friend: 'friend' };
+const VIEWS = { '': 'front', play: 'lobby', train: 'train', modes: 'modes', clone: 'clone', analysis: 'home', puzzles: 'puzzles', blunders: 'blunders', profile: 'user', member: 'user', settings: 'settings', review: 'review', about: 'about', login: 'login', signup: 'login', admin: 'admin', friend: 'friend' };
 const need = Object.fromEntries([...new Set(Object.values(VIEWS))].map(v => [v, own(v).map(p => p.slice(4, -3))]));
 save('js/host.js', text('js/host.js').replace(/\/\*need\*\/[^]*?\/\*end\*\//, `/*need*/${JSON.stringify([VIEWS, need])}/*end*/`));
 save('index.html', text('index.html').replace(/<!--core-->[^]*?<!--end-->/, `<!--core-->${core.map(p => `<link rel="modulepreload" href="${p}">`).join('')}<!--end-->`));
+
+// ---------- what a shared link and a search engine see of a page: its own title, words and picture ----------
+// site/p/*.html are copies of index.html that only differ in that; site/_redirects sends each address to its copy
+const FREE = 'Free, no account needed.', modes = [...text('js/shared/room.js').matchAll(/^  '([\w-]+)': \{ name: '([^']+)', line: '([^']+)'(.*)$/gm)].filter(m => !/race:/.test(m[4])), CARDS = [ // address, file, title, words, picture
+  ['/train/minefield', 'minefield', 'Minefield: dodge the blunder before you play it', `24 positions from real games. In some of them a player blundered, and you are not told which. ${FREE}`, 'train'],
+  ['/train', 'train', 'Train on your own chess mistakes', `Type your chess.com or Lichess name. Hypechess finds the habit that costs you the most rating points and trains you on positions from your own games. ${FREE}`, 'train'],
+  ['/clone', 'clone', 'Play a clone of anyone on chess.com or Lichess', `Type a name and play a computer with their openings, their speed and their mistakes. A friend, a rival, or yourself. ${FREE}`, 'clone'],
+  ['/friend/*', 'invite', 'You are invited to a game of chess', 'Open the link and play. No account needed.', 'friend'],
+  ...modes.flatMap(([, k, name, line]) => [[`/modes/${k}`, k, `${name}: chess with one rule changed`, `${line} Against the computer, a friend or anyone. ${FREE}`, k], [`/modes/${k}/*`, 'invite-' + k, `You are invited to a game of ${name}`, `${line} Open the link and play, no account needed.`, k]]),
+  ['/modes', 'modes', 'Chess with one rule changed', `The edge of the board falls away. One of their pieces is secretly yours. You may say no to a move. ${modes.length} modes, against the computer, a friend or anyone. ${FREE}`, 'falling-board'],
+];
+{ const base = text('index.html'), esc = t => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'), put = (s, from, to) => { if (!from.test(s)) throw new Error('index.html has changed: ' + from); return s.replace(from, () => to); }; fs.mkdirSync(path.join(ROOT, 'p'), { recursive: true });
+  for (const [at, file, title, words, pic] of CARDS) { const t = esc(title), d = esc(words), u = 'https://hypechess.pro' + at.replace('/*', ''); if (!fs.existsSync(path.join(ROOT, `img/og/${pic}.jpg`))) throw new Error('no picture for ' + at); let s = base;
+    s = put(s, /<title>[^<]*<\/title>/, `<title>${t} · Hypechess</title>`); s = put(s, /<meta name="description" content="[^"]*">/, `<meta name="description" content="${d}">`); s = put(s, /<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${u}">`); s = put(s, /<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${t}">`);
+    s = put(s, /<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${d}">`); s = put(s, /<meta property="og:url" content="[^"]*">/, `<meta property="og:url" content="${u}">`); s = put(s, /\/img\/og\.jpg\?v=\d+/, `/img/og/${pic}.jpg?v=1`); s = put(s, /<h1>[^<]*<\/h1>\n<p>[^<]*<\/p>/, `<h1>${t}</h1>\n<p>${d}</p>`);
+    fs.writeFileSync(path.join(ROOT, `p/${file}.html`), s); }
+  save('_redirects', text('_redirects').replace(/# --- previews[^]*?# --- end\n/, '').replace(/^(#.*\n)?/, a => a + `# --- previews: written by tools/files.mjs\n${CARDS.map(([at, f]) => `${at.padEnd(26)} /p/${f}  200\n`).join('')}# --- end\n`)); }
 
 // ---------- the list ----------
 const f = { '/': hash(read('index.html')) }; for (const d of ['js', 'css', 'font', 'img', 'piece', 'sound', 'texture', 'board', 'flair']) for (const p of walk('/' + d)) if (!/\.(txt|md|json)$/i.test(p) && !p.startsWith('/img/flags/')) f[p] = hash(read(p));

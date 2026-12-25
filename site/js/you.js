@@ -47,7 +47,6 @@ async function drawDay(el) {
   el.replaceChildren(h('h2', null, 'Today’s training', st.current > 1 ? h('small', null, `${st.current} days in a row`) : ''), r, h('div', { class: 'yc-b' }, h('a', { class: 'button button-empty', href: '/train/today' }, d.done >= N ? 'Go again' : d.done ? 'Carry on' : 'Start training'), h('a', { class: 'button button-empty', href: '/train/warmup', title: 'Two minutes before your first game' }, 'Warm up')));
 }
 function nameless(el, change = false) {
-  const day = h('div', { class: 'yc-d' }), box = whoBox({ big: true, focus: change, pick: id => { setMyId(id); youCard(el, { fresh: true }); } });
-  el.replaceChildren(h('div', { class: 'yc-w' }, h('h2', null, change ? 'Who are you?' : 'Bring your games'), h('p', { class: 'muted' }, change ? '' : 'Train on your own mistakes and play clones of the people who beat you.'), box, change ? h('button', { class: 'linkish', onclick: () => youCard(el) }, 'Keep ' + nameOf(myId())) : ''), day);
-  if (!change) drawDay(day);
+  const box = whoBox({ big: true, focus: change, pick: id => { setMyId(id); youCard(el, { fresh: true }); } });
+  el.replaceChildren(h('div', { class: 'yc-w' }, h('h2', null, change ? 'Who are you?' : 'Bring your games'), h('p', { class: 'muted' }, change ? '' : 'Train on your own mistakes and play clones of the people who beat you.'), box, change ? h('button', { class: 'linkish', onclick: () => youCard(el) }, 'Keep ' + nameOf(myId())) : ''));
 }

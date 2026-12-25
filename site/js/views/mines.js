@@ -8,9 +8,8 @@ import { Eng } from '../engine.js';
 import { risk, bestGrab, mateIn1 } from '../tactics.js';
 import { moveSound, play, blip, note } from '../sound.js';
 import { ring, jolt, roll, calm } from '../feel.js';
-import { HABITS, moments, readAll } from '../habits.js';
+import { HABITS, ONE, moments, readAll, speedFor } from '../habits.js';
 import { myId, loadGames } from '../blunders.js';
-import { raceBase } from '../race.js';
 import { markActivity } from '../streak.js';
 import { bus } from '../util.js';
 
@@ -45,7 +44,7 @@ export async function render(root, kind = 'into', set = null) {
   root.replaceChildren(h('div', { class: 'play-grid dl rc mi' }, h('div', { class: 'board-col' }, fuse, wrap), h('div', { class: 'dl-side box' }, h('div', { class: 'dl-h' }, set ? set.head : h('a', { href: '/train' }, 'Train')), h('h1', null, k === 'long' ? 'No thinking' : 'Minefield'), h('p', { class: 'dl-line' }, LINE[k]), field, h('div', { class: 'mf-n' }, h('span', null, run, 'safe in a row'), h('span', null, lim, 'a move')), say, whence))); wrap.append(cover);
   const cg = makeBoard(boardEl, { movable: { free: false, showDests: true, events: { after: (o, d) => moved(o, d) } }, premovable: { enabled: false }, drawable: { enabled: false, visible: true }, animation: { enabled: true, duration: 110 } });
   const tell = (a = '', b = '', c = '') => { say.className = 'rc-say ' + c; say.replaceChildren(a ? h('b', null, a) : '', b ? ' ' + b : ''); }, later = (f, ms) => { clearTimeout(cx.t); cx.t = setTimeout(() => { if (!cx.dead) f(); }, ms); };
-  let F = await loadField(), L = [], i = 0, q = null, ch = null, live = false, t0 = 0, limit = 3.4, row = 0, bad = [], times = [], hit = 0, dodged = 0, slow = 0, fixing = null, before = null; if (cx.dead) return; limit = F.lim[k] || (k === 'long' ? 2.4 : 3.6);
+  let F = await loadField(), L = [], i = 0, q = null, ch = null, live = false, t0 = 0, limit = 3.4, row = 0, bad = [], times = [], hit = 0, dodged = 0, slow = 0, fixing = null, before = null; if (cx.dead) return; const roomy = { 30: 1, 60: 1.15, 180: 1.7, 300: 2.1, 600: 2.6 }; let sp = 30; const LK = () => k + (sp === 30 ? '' : ':' + sp), setLim = () => { limit = F.lim[LK()] || (k === 'long' ? 2.4 : 3.6) * roomy[sp]; };
   const showLim = () => { lim.textContent = limit.toFixed(1) + 's'; };
   const story = x => (x.g ? `${x.g.opp}, ${Math.max(0, Math.round((Date.now() / 1000 - x.g.end) / 86400)) || 'less than one'} ${Math.round((Date.now() / 1000 - x.g.end) / 86400) > 1 ? 'days' : 'day'} ago. You played ${x.san}${x.left != null ? ` with ${x.left.toFixed(x.left < 10 ? 1 : 0)}s left` : ''}.` : x.r ? `A player rated ${x.r} got this wrong.` : '');
   // their last move is played on the board first, then your time runs
@@ -69,19 +68,19 @@ export async function render(root, kind = 'into', set = null) {
   }
   function safe(d, t, J) {
     if (fixing) { fixing.shift(); blip(5); ring(cg, d); tell('Safe.', '', 'good'); return later(next, 380); }
-    times.push(t); row++; limit = Math.max(1.2, limit * .984); showLim(); roll(run, row, { ms: 160 }); learn(true); ring(cg, d); if (q.mine) { dodged++; mark('dodge'); note(Math.min(14, row + 3)); tell('This was one of them.', 'Not this time.', 'good'); whence.textContent = story(q); } else { mark('ok'); blip(Math.min(12, row)); tell(J.sac ? 'A sacrifice, and it works.' : ''); whence.textContent = ''; } i++; later(next, q.mine ? 620 : 190);
+    times.push(t); row++; limit = Math.max(1.2 * roomy[sp], limit * .984); showLim(); roll(run, row, { ms: 160 }); learn(true); ring(cg, d); if (q.mine) { dodged++; mark('dodge'); note(Math.min(14, row + 3)); tell('This was one of them.', 'Not this time.', 'good'); whence.textContent = story(q); } else { mark('ok'); blip(Math.min(12, row)); tell(J.sac ? 'A sacrifice, and it works.' : ''); whence.textContent = ''; } i++; later(next, q.mine ? 620 : 190);
   }
   // it goes wrong the way it went wrong in the game: they take
   function boom(d, J) {
-    const same = q.g && q.mine && d === q.played.slice(2, 4); if (!fixing) { hit += q.mine ? 1 : 0; row = 0; run.textContent = '0'; limit = Math.min(7, limit * 1.05); showLim(); learn(false); mark(q.mine ? 'boom' : 'trip'); bad.push(q); i++; } play('error'); jolt(wrap, .8);
+    const same = q.g && q.mine && d === q.played.slice(2, 4); if (!fixing) { hit += q.mine ? 1 : 0; row = 0; run.textContent = '0'; limit = Math.min(7 * roomy[sp], limit * 1.05); showLim(); learn(false); mark(q.mine ? 'boom' : 'trip'); bad.push(q); i++; } play('error'); jolt(wrap, .8);
     if (J.by) later(() => { try { if (J.why === 'free') cg.set({ drawable: { autoShapes: [{ orig: J.by.from, dest: J.by.to, brush: 'green' }] } }); else { const m = ch.move({ from: J.by.from, to: J.by.to, promotion: 'q' }); cg.set({ fen: ch.fen(), lastMove: [m.from, m.to], check: ch.inCheck() ? col(ch.turn()) : false, drawable: { autoShapes: [{ orig: m.from, dest: m.to, brush: 'red' }] } }); moveSound(m); } } catch (e) { /* the picture is enough */ } later(next, fixing ? 700 : 1150); }, 170); else later(next, 1100);
     const who = J.by ? PIECE[J.by.piece] : ''; tell(J.why === 'mate' ? 'Mate.' : J.why === 'stale' ? 'Stalemate.' : J.why === 'free' ? `The ${PIECE[J.by.captured]} was free.` : `The ${who} takes your ${PIECE[J.by.captured]}.`, same ? 'The same as in the game.' : '', 'bad'); whence.textContent = q.mine ? story(q) : '';
   }
-  function out() { live = false; cg.set({ movable: none }); play('error', { gain: .5 }); slow++; row = 0; run.textContent = '0'; limit = Math.min(7, limit * 1.06); showLim(); mark('slow'); learn(false); bad.push(q); i++; tell('Too slow.', '', 'bad'); whence.textContent = q.mine ? story(q) : ''; later(next, 520); }
+  function out() { live = false; cg.set({ movable: none }); play('error', { gain: .5 }); slow++; row = 0; run.textContent = '0'; limit = Math.min(7 * roomy[sp], limit * 1.06); showLim(); mark('slow'); learn(false); bad.push(q); i++; tell('Too slow.', '', 'bad'); whence.textContent = q.mine ? story(q) : ''; later(next, 520); }
   function next() {
     if (fixing) { if (!fixing.length) return fixed(); const x = fixing[0]; tell('Find a safe move.', 'No clock.'); whence.textContent = story(x); return lay(x); } if (i >= L.length) return over(); lay(L[i]); }
   async function over() {
-    const safeN = L.length - bad.length, avg = times.length ? times.reduce((a, b) => a + b, 0) / times.length : 0, mines = L.filter(x => x.mine).length, was = F.runs.filter(r => r.k === k).at(-1); F.lim[k] = +limit.toFixed(2); F.runs = [...F.runs, { at: Date.now(), k, safe: safeN, n: L.length, hit, mines, avg: +avg.toFixed(2), slow }].slice(-120); const S = Object.entries(F.seen); if (S.length > 1600) F.seen = Object.fromEntries(S.sort((a, b) => b[1][2] - a[1][2]).slice(0, 1400)); await kv.set('mines', F); bus.emit('did', 'blunder'); markActivity('blunders').catch(() => {}); if (cx.dead) return; if (set) set.rank.fill(true);
+    const safeN = L.length - bad.length, avg = times.length ? times.reduce((a, b) => a + b, 0) / times.length : 0, mines = L.filter(x => x.mine).length, was = F.runs.filter(r => r.k === k).at(-1); F.lim[LK()] = +limit.toFixed(2); F.runs = [...F.runs, { at: Date.now(), k, safe: safeN, n: L.length, hit, mines, avg: +avg.toFixed(2), slow }].slice(-120); const S = Object.entries(F.seen); if (S.length > 1600) F.seen = Object.fromEntries(S.sort((a, b) => b[1][2] - a[1][2]).slice(0, 1400)); await kv.set('mines', F); bus.emit('did', 'blunder'); markActivity('blunders').catch(() => {}); if (cx.dead) return; if (set) set.rank.fill(true);
     const big = h('strong', { class: 'dl-r' }, '0'); roll(big, safeN, { from: 0, ms: 700 }); play(safeN >= L.length * .8 ? 'win' : 'draw'); tell(); whence.textContent = ''; cover.hidden = false;
     cover.replaceChildren(big, h('span', { class: 'dl-u' }, `of ${L.length} safe`), mines ? h('b', null, hit ? `${hit} of ${mines} mines hit` : 'No mine hit') : '', h('span', null, [times.length ? `${avg.toFixed(1)}s a move` : '', slow ? `${slow} too slow` : '', was && was.n ? `last time ${was.safe} of ${was.n}` : ''].filter(Boolean).join(', ')), h('div', { class: 'row' }, bad.length ? h('button', { class: 'button big', onclick: fix }, bad.length === 1 ? 'Fix it' : `Fix the ${bad.length}`) : set ? h('button', { class: 'button big', onclick: () => set.next() }, 'Next') : h('button', { class: 'button big', onclick: again }, 'Again'), !bad.length || set ? '' : h('button', { class: 'button big button-empty', onclick: again }, 'Again')));
   }
@@ -91,8 +90,8 @@ export async function render(root, kind = 'into', set = null) {
   cx.key = e => { if (e.key === 'Enter' && !cover.hidden) { const b = cover.querySelector('.row .button'); if (b) { e.preventDefault(); b.click(); } } }; addEventListener('keydown', cx.key);
 
   // ---------- begin ----------
-  Eng.init(); showLim(); cg.set({ fen: '8/8/8/8/8/8/8/8 w - - 0 1', movable: none }); let A = null; const id = myId();
-  try { if (id) { const g = await loadGames(id, t => { if (cover.firstChild) cover.firstChild.textContent = t; }); if (cx.dead) return; A = await readAll(id, g, raceBase(), { stop: () => cx.dead }); if (!A.list.length) A = null; } } catch (e) { A = null; } if (cx.dead) return;
+  Eng.init(); cg.set({ fen: '8/8/8/8/8/8/8/8 w - - 0 1', movable: none }); let A = null; const id = myId();
+  try { if (id) { const g = await loadGames(id, t => { if (cover.firstChild) cover.firstChild.textContent = t; }); if (cx.dead) return; sp = speedFor(g); A = await readAll(id, g, sp, { stop: () => cx.dead }); if (!A.list.length) A = null; } } catch (e) { A = null; } if (cx.dead) return; setLim(); showLim();
   try { L = await build(A, k, F, () => cx.dead); } catch (e) { if (!cx.dead) cover.replaceChildren(h('b', null, e.message), h('button', { class: 'button', onclick: again }, 'Try again')); return; } if (cx.dead) return; cells.forEach((c, j) => { c.hidden = j >= L.length; }); const mineN = L.filter(x => x.mine && x.g).length;
-  cover.replaceChildren(h('b', null, k === 'long' ? 'No thinking' : 'Minefield'), h('span', null, A ? `${L.length} positions from your games.` : `${L.length} positions from real 30-second games.`, k === 'long' ? ' Any safe move is right.' : ''), k === 'long' ? '' : h('span', null, mineN ? `In ${mineN} of them you blundered.` : 'In 10 of them somebody blundered.', ' Every move has to be safe.'), h('button', { class: 'button big', onclick: () => { cover.hidden = true; play('start'); next(); } }, 'Start'));
+  cover.replaceChildren(h('b', null, k === 'long' ? 'No thinking' : 'Minefield'), h('span', null, A ? `${L.length} positions from your ${ONE[sp]} games.` : `${L.length} positions from real 30-second games.`, k === 'long' ? ' Any safe move is right.' : ''), k === 'long' ? '' : h('span', null, mineN ? `In ${mineN} of them you blundered.` : 'In 10 of them somebody blundered.', ' Every move has to be safe.'), h('button', { class: 'button big', onclick: () => { cover.hidden = true; play('start'); next(); } }, 'Start'));
 }

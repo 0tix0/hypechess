@@ -6,8 +6,7 @@ import { plainPlayer } from '../brain/plain.js';
 import { photo } from '../who.js';
 import { isLi } from '../data.js';
 import { myId, loadGames } from '../blunders.js';
-import { readAll, threwAway } from '../habits.js';
-import { raceBase } from '../race.js';
+import { readAll, threwAway, speedFor } from '../habits.js';
 import { playOut, cleanup as stop } from './playout.js';
 import { bus } from '../util.js';
 
@@ -18,7 +17,7 @@ export const order = (L, B) => [...L.filter(x => !(B[x.g.id] && B[x.g.id].w)).so
 export const when = end => { const d = Math.floor((Date.now() / 1000 - end) / 86400); return d < 1 ? 'today' : d < 2 ? 'yesterday' : d < 30 ? `${d} days ago` : new Date(end * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
 
 export async function render(root, gid, set = null) {
-  cleanup(); const my = gone, id = myId(); root.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Getting your games…'))); let L = [], B = {}; try { const g = await loadGames(id), A = await readAll(id, g, raceBase(), { stop: () => my !== gone }); L = threwAway(A); B = await loadBack(); } catch (e) { /* none */ } if (my !== gone) return;
+  cleanup(); const my = gone, id = myId(); root.replaceChildren(h('div', { class: 'box loading' }, h('p', null, 'Getting your games…'))); let L = [], B = {}; try { const g = await loadGames(id), A = await readAll(id, g, speedFor(g), { stop: () => my !== gone }); L = threwAway(A); B = await loadBack(); } catch (e) { /* none */ } if (my !== gone) return;
   const x = (gid && L.find(q => String(q.g.id) === String(gid))) || order(L, B)[0]; if (!x) { if (set) return set.next(); return root.replaceChildren(h('div', { class: 'box empty' }, h('h2', null, 'No game to win back'), h('p', { class: 'muted' }, id ? 'You did not lose a game lately that you were winning.' : 'Type your chess.com or Lichess name first.'), h('a', { class: 'button', href: '/train' }, 'Train'))); }
   const { g } = x, base = parseInt(g.tc, 10) || 30, me = g.c, up = Math.max(0, 5 - Math.min(x.t, x.o)), t = [x.t, x.o].map(v => +(v + up).toFixed(1)), rating = g.or || 1500, ch = new Chess(); for (let i = 0; i < x.ply; i++) ch.move(g.san[i]); const foe = (isLi(id) ? 'li:' : '') + g.opp, pct = Math.min(99, Math.round(100 * x.p));
   const HOW = { timeout: 'ran out of time', checkmated: 'got mated', resigned: 'resigned', abandoned: 'left' };
