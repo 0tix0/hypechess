@@ -64,7 +64,7 @@ const BOT_UA = /bot|crawl|spider|slurp|preview|lighthouse|facebookexternalhit|em
 export async function guest(req, env) {
   const cur = await session(req, env); if (cur) return json({ ok: true, name: cur.name });
   if (BOT_UA.test(req.headers.get('user-agent') || 'bot')) return bad('No guest session for robots.', 403);
-  await ipBanned(req, env); await limit(env, 'guest:' + ipPrefix(req), 40, 86400);
+  await ipBanned(req, env); await limit(env, 'guest:' + ipPrefix(req), 250, 86400); // a whole school can sit behind one address
   let id = 0, name = '';
   for (let i = 0; i < 6 && !id; i++) {
     name = 'Guest-' + String(crypto.getRandomValues(new Uint32Array(1))[0] % (i < 3 ? 9000 : 900000) + (i < 3 ? 1000 : 100000));
