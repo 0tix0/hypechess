@@ -28,6 +28,7 @@ const POOL_OF = Object.fromEntries(Object.entries(TCS).map(([k, v]) => [k, v.poo
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), p = url.pathname, m = req.method;
+    if (url.hostname === 'www.hypechess.pro') return new Response(null, { status: 301, headers: { location: 'https://hypechess.pro' + p + url.search, 'cache-control': 'public, max-age=86400' } }); // the route in wrangler.jsonc: http://www… used to end in an error page
     try {
       // every state-changing request must come from the site itself
       if (m !== 'GET' && m !== 'HEAD' && !(env.ORIGINS || env.ORIGIN).split(',').includes(req.headers.get('origin'))) return bad('Bad origin', 403);

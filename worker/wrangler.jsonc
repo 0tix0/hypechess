@@ -5,6 +5,8 @@
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
+  // everything else reaches this server through the site (functions/api). www only has to lead to the real address, with and without https
+  "routes": [{ "pattern": "www.hypechess.pro/*", "zone_name": "hypechess.pro" }],
   "observability": { "enabled": true },
   "vars": {
     "ORIGIN": "https://hypechess.pro",
