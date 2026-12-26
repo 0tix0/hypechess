@@ -33,7 +33,7 @@ async function open(root) {
     h('section', null, h('h2', null, 'Who plays whom?'), h('div', { class: 'py-ks' }, ...Object.entries(KINDS).map(([k, K]) => h('button', { type: 'button', class: 'key', 'aria-pressed': String(k === S.kind), onclick: () => { S.kind = k; prefs.set('partyKind', k); draw(); } }, h('b', null, K.name), h('span', null, K.line))))),
     guest ? h('section', { class: 'py-nm' }, h('h2', null, 'Your name'), name) : '', h('div', { class: 'py-go' }, h('button', { type: 'button', class: 'button big', onclick: async e => {
       const b = e.currentTarget, n = name.value.trim(); if (guest) { if (!okNick(n)) { name.focus(); return toast('A name of 2 to 25 letters and numbers, without spaces.', 'bad'); } prefs.set('nick', n); } b.disabled = true;
-      try { const { id } = await api('/party/new', { mode: S.mode, base: baseOf(), kind: S.kind, name: nick() }); bus.emit('did', 'party'); if (my === vid) go('/party/' + id); } catch (x) { b.disabled = false; toast(x.message, 'bad'); } } }, 'Open the party'), h('a', { class: 'linkish', href: '/friday' }, 'Or come to Traitor Friday'))); draw();
+      try { const { id } = await api('/party/new', { mode: S.mode, base: baseOf(), kind: S.kind, name: nick() }); bus.emit('did', 'party'); if (my === vid) go('/party/' + id); } catch (x) { b.disabled = false; toast(x.message, 'bad'); } } }, 'Open the party'))); draw();
 }
 
 // ---------- at one ----------
