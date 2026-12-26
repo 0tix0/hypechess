@@ -1,5 +1,6 @@
 // Hypechess — what changed lately, newest first: [day, a few words, where, one more sentence for the page What's new]. Shown to new visitors; add a line when something is worth telling (AGPL-3.0-or-later)
 export const NEWS = [
+  ['2026-12-26', 'The film: one of them is a traitor', '/film', 'Seventeen seconds, with sound.'],
   ['2026-12-26', 'Open a party: one link for as many people as you like', '/party', 'Everybody gets their next game by themselves, and a table keeps score. Or the winner stays, or you play them all one after the other.'],
   ['2026-12-26', 'Traitor Friday: everybody at the same time, one hour a week', '/friday', 'The first one is on 1 January, 18:00 UTC. Whoever has the most points is the champion of the week.'],
   ['2026-12-26', 'Send a finished game to somebody, and they watch how it ended', '/modes', 'Press “Show someone” after a game. The secret comes out before their eyes.'],
