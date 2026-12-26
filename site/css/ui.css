@@ -191,7 +191,7 @@ button, a, summary, label, select { -webkit-tap-highlight-color: transparent; }
 .hm-you .who-c { grid-template-columns: 40px minmax(0, 1fr); } .hm-you .who-c .face { grid-row: 1; width: 40px; height: 40px; } .hm-you .who-r { grid-column: 1 / -1; justify-content: space-between; gap: 8px; margin-top: 5px; } .hm-you .who-r span { display: flex; flex-direction: column; line-height: 1.2; } .hm-you .who-r .n { font-size: 23px; line-height: 1; margin: 0; }
 
 /* captured pieces: black ones need an edge to be seen on a dark page */
-[data-theme=dark] .r-mat .cap, [data-theme=dark] .pbar .mat .cap { filter: drop-shadow(0 0 .7px rgba(255, 255, 255, .85)); }
+[data-theme=dark] :is(.r-mat, .pbar .mat) .cap:is(.bP, .bN, .bB, .bR, .bQ) { filter: drop-shadow(0 0 .5px #ddd5c8) drop-shadow(0 0 .5px #ddd5c8) drop-shadow(0 0 .4px #ddd5c8); }
 /* ---------- Clone: the masters ---------- */
 .cl-ls { gap: 16px; } .cl-ls .cl-l h2 { display: flex; justify-content: space-between; align-items: baseline; } .cl-ls .cl-l h2 small { font-size: 13px; font-weight: 500; color: var(--dim); }
 .cl-ms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 8px; } .cl-fm { gap: 7px; padding: 4px; grid-template-columns: 38px minmax(0, 1fr); } .cl-fm .face { width: 38px; height: 38px; } .cl-fm b { font-size: 13.4px; font-stretch: 66%; letter-spacing: 0; } .cl-fm small.good { color: var(--good); font-weight: 600; }
@@ -466,3 +466,6 @@ html[data-calm='1'] .vg-cut b, html[data-calm='1'] .vg-cut span { animation: non
 @media (max-width: 760px) { .py-round:not(.py-idle) .r-side { display: flex; flex-direction: column; } .mo-round.py-round .r-side > .r-table { order: -1; flex: none; min-height: 0; margin: 0 0 10px; } }
 .py-qr { position: fixed; inset: 0; z-index: 90; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 30px 60px; padding: 24px; background: rgba(14, 12, 10, .97); cursor: pointer; outline: none; } .py-qr-c svg { display: block; width: min(76svh, 78vw, 720px); border-radius: 14px; } .py-qr > div:last-child { display: grid; gap: 12px; max-width: 480px; } .py-qr b { font-size: clamp(28px, 3.4vw, 52px); line-height: 1.05; } .py-qr span { font-size: clamp(17px, 1.6vw, 24px); color: #d9d2c5; } .py-qr strong { font-size: clamp(17px, 1.7vw, 27px); color: var(--accent); overflow-wrap: anywhere; } .py-qr small { color: #8f887c; }
 .py-x { display: flex; gap: 18px; } .py-x .linkish { margin: 0 !important; } @media (min-width: 761px) { .mo-round.py-idle { grid-template-areas: 'board side' '. side'; grid-template-rows: auto 1fr; } }
+/* the button that starts the game is always in reach, on small screens too */
+.cl-dock { position: sticky; bottom: 0; z-index: 4; margin: -6px -4px -12px; padding: 6px 4px 12px; background: var(--box); } @media (max-width: 760px) { .cl-dock { bottom: calc(55px + env(safe-area-inset-bottom)); } .py-new .seg { width: 100%; } .py-new .seg button { flex: 1; padding-inline: 4px; white-space: nowrap; } .st-e { text-align: left; justify-self: start; } }
+@media (min-width: 761px) and (max-height: 940px) { .md-h { min-height: 40px; } .md > header p { font-size: 14px; } }

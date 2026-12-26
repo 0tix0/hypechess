@@ -143,7 +143,7 @@ export async function render(root, preset) {
   // ---------- the person ----------
   const headEl = h('div', { class: 'yc-t cl-h' }), grid = h('div', { class: 'sx', 'aria-hidden': 'true' }, ...Array.from({ length: 64 }, () => h('i', { class: 'e' }))), say = h('div', { class: 'cl-say', 'aria-live': 'polite' }), line = h('p', { class: 'cl-p' }), tcs = h('div', { class: 'keys tcs cl-tc', role: 'group', 'aria-label': 'Time' }), from1 = h('p', { class: 'cl-from' });
   const sides = h('div', { class: 'keys sides', role: 'group', 'aria-label': 'Side' }, ...[['w', 'White'], ['r', 'Random'], ['b', 'Black']].map(([c, t]) => h('button', { type: 'button', class: 'key s-' + c, title: t, 'aria-label': t, 'aria-pressed': String(c === colour), onclick: e => { colour = c; prefs.set('cloneColour', c); sides.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); if (!running()) cg.set({ orientation: c === 'b' ? 'black' : 'white' }); } }, ...(c === 'r' ? [h('span', { class: 'half' }, men('wK'), men('bK'))] : [men(c + 'K')]))));
-  const go = h('button', { class: 'button big go', disabled: true, onclick: () => play() }, 'Play'), more = h('div', { class: 'cl-more' });
+  const go = h('button', { class: 'button big go', disabled: true, onclick: () => play() }, 'Play'), dock = h('div', { class: 'cl-dock' }, go), more = h('div', { class: 'cl-more' });
   function drawHead() {
     if (fam) return headEl.replaceChildren(tile(fam, 'lg'), h('div', { class: 'yc-n' }, h('b', null, h('i', null, fam.title), fam.name), h('span', { class: 'yc-r' }, h('span', null, h('b', { class: 'n' }, fam.r), ' ' + fam.cls))), h('button', { class: 'linkish yc-x', type: 'button', onclick: ask }, 'Change'));
     const p = player, best = p && p.r ? Object.entries(p.r).filter(x => x[1]) : [];
@@ -154,11 +154,11 @@ export async function render(root, preset) {
   const trk = h('div', { class: 'mh-t' }), drawTr = T => { const L = T.filter(t => t.fell != null); if (!L.length) return trk.replaceChildren(); if (trk.childElementCount - 1 >= L.length) return; const sq = h('i', { class: L.at(-1).fell ? 'l' : 'w' }); if (!trk.firstChild) trk.append(h('span', null, 'Tricks')); trk.append(sq); if (!calm()) sq.animate([{ transform: 'scale(2.4)', opacity: .2 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1.2)' }); };
   function person() {
     more.replaceChildren(); line.textContent = ''; oddsEl.replaceChildren();
-    if (!fam) { side.className = 'panel cl has'; side.replaceChildren(headEl, trk, h('div', { class: 'cl-m' }, grid, say), line, tcs, oddsEl, from1, sides, go, more); return drawHead(); }
+    if (!fam) { side.className = 'panel cl has'; side.replaceChildren(headEl, trk, h('div', { class: 'cl-m' }, grid, say), line, tcs, oddsEl, from1, sides, dock, more); return drawHead(); }
     const f = fam, num = (v, t) => h('span', null, h('b', { class: 'n' }, v), t), wk = c => f.weak[c].top.filter(x => x[1] >= 8).slice(0, 3).map(([m, pc]) => h('span', null, h('b', null, (c === 'w' ? '1.' : '…') + m), ` ${pc}%`)); side.className = 'panel cl has mst';
     last = f.last || ''; resetBar(); say.replaceChildren(h('div', { class: 'cl-n' }, num(f.r, 'rating'), num(f.won + '%', 'wins'), num(f.premove + '%', 'premoves'), num(f.mid.toFixed(1) + 's', 'a move')));
     side.replaceChildren(headEl, trk, h('div', { class: 'cl-m' }, grid, say), h('dl', { class: 'mh-o' }, h('dt', null, 'White vs you'), h('dd', null, ...wk('w')), h('dt', null, 'Black vs you'), h('dd', null, ...wk('b'))),
-      f.trick ? h('button', { class: 'mh-k', type: 'button', onclick: () => showTrick(f) }, h('b', null, 'Favourite trick'), h('span', null, lineText(f.trick.line)), h('small', null, `${f.trick.n} times this year, scored ${f.trick.score}%. Tap to watch it.`)) : '', tcs, oddsEl, sides, go, h('p', { class: 'cl-from' }, `A computer player made from public games. ${first(f.name)} is not involved.`)); drawHead();
+      f.trick ? h('button', { class: 'mh-k', type: 'button', onclick: () => showTrick(f) }, h('b', null, 'Favourite trick'), h('span', null, lineText(f.trick.line)), h('small', null, `${f.trick.n} times this year, scored ${f.trick.score}%. Tap to watch it.`)) : '', tcs, oddsEl, sides, dock, h('p', { class: 'cl-from' }, `A computer player made from public games. ${first(f.name)} is not involved.`)); drawHead();
   }
   // their favourite trick, played out on the board
   let showing = 0;
