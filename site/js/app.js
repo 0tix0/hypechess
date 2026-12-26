@@ -38,6 +38,8 @@ const ROUTES = {
   'puzzles/streak': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'streak'))],
   'modes': ['modes', v('modes')],
   'daily': ['daily', v('daily')],
+  'party': ['modes', v('party')],
+  'friday': ['modes', v('friday')],
   'blunders': ['blunders', v('blunders')],
   'blunders/play': ['blunders', v('playout')],
   'friend': ['play', v('friend')],
@@ -51,6 +53,7 @@ const ROUTES = {
   'settings': [null, v('settings')],
   'game': [null, v('gameview')],
   'about': [null, v('about')],
+  'new': [null, v('new')],
   'login': [null, v('login')],
   'signup': [null, () => load('login').then(m => root => m.render(root, 'up'))],
   'member': [null, v('user')],
@@ -115,7 +118,7 @@ async function openPlayer(main, name) {
   playerKey = S.site + ':' + S.user.toLowerCase(); if (my === seq) go('/analysis', true); // unless they went somewhere else meanwhile
 }
 
-const TITLES = { '': 'Play', play: 'Play', train: 'Hyperbullet trainer', blunders: 'Fix your blunders', friend: 'Play a friend', modes: 'Modes', daily: 'Find the traitor', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', analysis: 'Analysis', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'About', profile: 'Your profile', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
+const TITLES = { '': 'Play', play: 'Play', train: 'Hyperbullet trainer', blunders: 'Fix your blunders', friend: 'Play a friend', modes: 'Modes', daily: 'Find the traitor', party: 'Party', friday: 'Traitor Friday', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', analysis: 'Analysis', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'About', new: 'What’s new', profile: 'Your profile', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
 let seq = 0;
 let userReady = Promise.resolve();
 // a page change is one quick motion (feel.js). The bar at the top only shows when something is slow to arrive
@@ -141,7 +144,7 @@ function settle() {
   setTimeout(() => idle(() => Eng.init()), slow ? 6000 : 2600); // the engine is started when the page has long been standing
   if (!slow) { const L = AHEAD.slice(), next = () => { if (L.length) idle(() => { ahead(L.shift()); setTimeout(next, 120); }); }; setTimeout(next, 700); }
 }
-const viewOf = href => { const a = (href || '').split('/')[1] || ''; return { '': 'lobby', play: 'lobby', train: 'train', modes: 'modes', daily: 'daily', clone: 'clone', analysis: 'home', profile: 'user', member: 'user', settings: 'settings', puzzles: 'puzzles', blunders: 'blunders', review: 'review', about: 'about', login: 'login', signup: 'login', friend: 'friend', admin: 'admin' }[a]; };
+const viewOf = href => { const a = (href || '').split('/')[1] || ''; return { '': 'lobby', play: 'lobby', train: 'train', modes: 'modes', daily: 'daily', party: 'party', friday: 'friday', clone: 'clone', analysis: 'home', profile: 'user', member: 'user', settings: 'settings', puzzles: 'puzzles', blunders: 'blunders', review: 'review', about: 'about', new: 'new', login: 'login', signup: 'login', friend: 'friend', admin: 'admin' }[a]; };
 for (const e of ['pointerover', 'touchstart', 'focusin']) addEventListener(e, x => { const a = x.target.closest && x.target.closest('a[href^="/"]'); if (a) ahead(viewOf(a.getAttribute('href'))); }, { passive: true });
 
 export async function route() {

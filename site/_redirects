@@ -7,11 +7,15 @@
 /clone                     /p/clone  200
 /daily                     /p/daily  200
 /daily/*                   /p/daily  200
+/party                     /p/party  200
+/party/*                   /p/invite-party  200
+/friday                    /p/friday  200
 /play                      /p/play  200
 /puzzles                   /p/puzzles  200
 /analysis                  /p/analysis  200
 /blunders                  /p/blunders  200
 /about                     /p/about  200
+/new                       /p/new  200
 /friend/*                  /p/invite  200
 /modes/traitor             /p/traitor  200
 /modes/traitor/*           /p/invite-traitor  200

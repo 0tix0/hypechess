@@ -1,5 +1,5 @@
 // hypechess — database schema, applied by the Worker itself (idempotent) (AGPL-3.0-or-later)
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 15;
 const SQL = [
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)`,
   `CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, name_lc TEXT NOT NULL UNIQUE,
@@ -54,6 +54,7 @@ const V2 = [
   `ALTER TABLE users ADD COLUMN card TEXT`,
   `CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, text TEXT NOT NULL, contact TEXT, page TEXT, name TEXT, seen INTEGER NOT NULL DEFAULT 0)`, // written to the owner by visitors
   `CREATE TABLE IF NOT EXISTS daily (day INTEGER PRIMARY KEY, r0 INTEGER NOT NULL DEFAULT 0, r1 INTEGER NOT NULL DEFAULT 0, r2 INTEGER NOT NULL DEFAULT 0, r3 INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS fridays (day TEXT PRIMARY KEY, top TEXT NOT NULL, n INTEGER NOT NULL, at INTEGER NOT NULL)`, // the first three of every Traitor Friday
 ];
 let ready = null;
 export function ensureSchema(db) {

@@ -92,7 +92,7 @@ export class Room {
   // ---------- what the players send ----------
   msg(seat, m, now) {
     const s = this.s; this.tick(now); if (seat !== 'a' && seat !== 'b') return;
-    if (m.t === 'again') { if (s.phase !== 'over' || !s.here[other(seat)]) return; s.again[seat] = true; this.dirty = true; if (s.again.a && s.again.b) return this.count(now); return this.say('*', { t: 'here', here: s.here, again: s.again }); }
+    if (m.t === 'again') { if (s.opt.party || s.phase !== 'over' || !s.here[other(seat)]) return; s.again[seat] = true; this.dirty = true; if (s.again.a && s.again.b) return this.count(now); return this.say('*', { t: 'here', here: s.here, again: s.again }); }
     if (m.t === 'emo') { if (EMO[m.i]) this.say('*', { t: 'emo', seat, i: m.i }); return; } // a friend laughs
     if (s.phase !== 'play') { if (m.t === 'mv') this.say(seat, this.view(seat, now)); return; }
     if (m.t === 'quit') return this.over(other(seat), 'resign', now);

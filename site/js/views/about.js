@@ -29,17 +29,20 @@ const CREDITS = [
 export async function render(root) {
   await cfgReady; const extra = CFG.v.content.about;
   const part = (t, ...p) => h('section', null, h('h2', null, t), ...p.map(x => h('p', null, x)));
+  const write = t => h('button', { type: 'button', class: 'linkish', onclick: () => import('../writeus.js').then(m => m.writeUs()) }, t);
   root.replaceChildren(h('div', { class: 'box about' },
     h('h1', null, 'About Hypechess'),
-    h('p', { class: 'ab-l' }, 'A free chess site that reads your own games, finds what costs you rating points, and trains you on it. Made by one person, Tix, who plays 30-second chess every day.'),
+    h('p', { class: 'ab-l' }, 'Hypechess is a free chess site for playing with friends. Eight modes with a twist, a puzzle every day, clones of real players, and a trainer made from your own games. It is made by one person, Tix, who plays 30-second chess every day.'),
     ...(extra ? extra.split(/\n{2,}/).map(t => h('p', null, t)) : []),
     h('div', { class: 'ab-g' },
-      part('The trainer', 'It reads your games and looks for eight habits: pieces put where they get taken, pieces left hanging, mates you allow, free pieces you miss, slow openings, long thinks, slow play when you are winning, and resigning too early. Each habit gets a price in rating points. The training is then made of moments from your own games, most of them of the kind that costs you most.'),
-      part('The numbers', ['They come from 680,000 rated games on chess.com, from 30 seconds to 10 minutes, by players rated 800 to 2800. ', h('a', { href: '/research/' }, 'What they show'), ', and ', link('https://github.com/0tix0/hypechess/tree/main/tools/habits', 'how it is measured'), '.']),
+      part('What you can count on', h('span', null, 'It is free, all of it. There is nothing to buy, and an ad may pay for the server.'), 'You never need an account to play, and neither does your friend.', 'We never ask for your chess.com or Lichess password.', ['The whole code is ', link('https://github.com/0tix0/hypechess', 'open for anyone to read'), ', and so is every rule and every number.']),
+      part('The modes', ['Traitor, Undercover queen, Secret king, Ghost, Bomb, Level up, No turns and Powers. Every one of them is normal chess with one thing changed, so you can explain it to a friend in one sentence. ', h('a', { href: '/rules/' }, 'The rules')]),
+      part('Parties and Traitor Friday', [h('a', { href: '/party' }, 'A party'), ' is one link for as many people as you like: a class, a club, a stream. ', h('a', { href: '/friday' }, 'Traitor Friday'), ' is the same thing for everybody, one hour every week.']),
       part('Clones', 'A clone is built from a year of somebody’s public games: the openings they choose, how careful they are, how long they think and when they premove. Its moves come from a network trained on human games, not from a chess engine. Against someone rated lower it also looks for moves that are hard to answer, the way strong players do.', 'Clones and masters are computer players. The people they are made from have nothing to do with them.'),
-      part('Your games', ['They are read from the public archives of chess.com and Lichess and kept in your browser. Hypechess never asks for your chess.com or Lichess password. ', h('a', { href: '/privacy' }, 'Privacy')]),
-      part('What it costs', 'Nothing. There is nothing to buy. An ad may pay for the server.'),
-      part('Write to me', ['Something broken, or an idea? ', h('button', { type: 'button', class: 'linkish', onclick: () => import('../writeus.js').then(m => m.writeUs()) }, 'Send a message'), ', write to ', h('a', { href: 'mailto:contact@hypechess.pro' }, 'contact@hypechess.pro'), ', or to @benthecreatord on Discord.'])),
+      part('The trainer', 'It reads your fast games and looks for eight habits, from pieces left hanging to thinking too long. Each habit gets a price in rating points, and the training is made of moments from your own games.'),
+      part('The numbers', ['They come from 680,000 rated games on chess.com, from 30 seconds to 10 minutes, by players rated 800 to 2800. ', h('a', { href: '/research/' }, 'What they show'), ', and ', link('https://github.com/0tix0/hypechess/tree/main/tools/habits', 'how it is measured'), '.']),
+      part('Your games', ['They are read from the public archives of chess.com and Lichess and kept in your browser. ', h('a', { href: '/privacy' }, 'Privacy')]),
+      part('Write to us', ['Something broken, or an idea? ', write('Send a message'), ', write to ', h('a', { href: 'mailto:contact@hypechess.pro' }, 'contact@hypechess.pro'), ', or to @benthecreatord on Discord. Tix reads everything.'], ['You make videos, run a club or teach chess? Take whatever you like from the site, and ask if something is missing. ', h('a', { href: '/new' }, 'What changed lately')])),
     h('h2', null, 'Built with'), h('p', null, 'Hypechess is free software: ', link('https://github.com/0tix0/hypechess', 'the source'), ' is AGPL-3.0-or-later. It stands on this work:'),
     h('div', { class: 'tbl' }, h('table', { class: 'slist' },
       h('thead', null, h('tr', null, h('th', null, 'Uses'), h('th', null, 'For'), h('th', null, 'Licence'))),

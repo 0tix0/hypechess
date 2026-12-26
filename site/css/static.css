@@ -21,3 +21,5 @@
 .card:hover { border-color: var(--primary); }
 .card h2 { font-size: 18px; margin: 0 0 6px; color: var(--clear); } .card p { font-size: 14px; margin: 0; line-height: 1.5; color: var(--font); }
 @media (max-width: 700px) { .prose { padding: 20px 18px; font-size: 15.5px; } .prose h1 { font-size: 25px; } }
+
+.rules { max-width: 860px; } .rules .rl { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 4px 28px; align-items: start; padding: 26px 0; border-top: 1px solid var(--line); scroll-margin-top: 20px; } .rules .rl img { width: 100%; height: auto; border-radius: 10px; margin: 4px 0 0; } .rules .rl h2 { margin: 0 0 4px; } .rules .rl p, .rules .rl ul { margin: 0 0 10px; } .rules .rl-g { display: flex; flex-wrap: wrap; gap: 9px; margin: 14px 0 0 !important; } .rules .rl-g .button { text-decoration: none; color: #fff; } .rules .rl-g .button-empty { color: var(--font); } .rules .rl-p { width: 100%; height: auto; border-radius: 12px; margin: 22px 0 4px; } @media (max-width: 760px) { .rules .rl { grid-template-columns: minmax(0, 1fr); gap: 12px; } }

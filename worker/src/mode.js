@@ -1,7 +1,8 @@
 // Hypechess — modes between friends: one room per link (AGPL-3.0-or-later)
 // The rules live in site/js/shared/room.js and are the same ones the browser uses against the computer. This file only connects them:
 // the first two people who open the link sit down, everyone after them watches, and the room stays open for as many rematches as they like.
-// One more of these objects, called 'lobby', keeps the list of people who wait for whoever comes.
+// One more of these objects, called 'lobby', keeps the list of people who wait for whoever comes. A room that a party opened (party.js) has its
+// two seats taken from the start, no rematch, and tells the party how it ended.
 import { DurableObject } from 'cloudflare:workers';
 import { Room, MODES, baseFor, fresh } from '../../site/js/shared/room.js';
 
@@ -21,6 +22,7 @@ export class ModeRoom extends DurableObject {
     const r = this.r, all = this.ctx.getWebSockets(); for (const [to, m] of r.out.splice(0)) { const text = JSON.stringify(m); for (const ws of all) { const a = ws.deserializeAttachment() || {}; if (to === '*' || a.seat === to) send(ws, text); } }
     if (r.dirty) { r.dirty = false; await this.ctx.storage.put('s', r.s); }
     if (r.s.opt && r.s.opt.open) { const want = r.s.phase === 'wait' && r.s.here.a && !r.s.here.b; if (want !== this.listed) { this.listed = want; this.lobby(want ? 'on' : 'off', { id: r.s.id, mode: r.s.mode, base: r.s.opt.base, name: r.s.names.a, uid: r.s.uid.a }).catch(() => {}); } }
+    if (r.s.opt && r.s.opt.party && r.s.phase === 'over' && !r.s.told) { r.s.told = true; await this.ctx.storage.put('s', r.s); await this.env.PARTY.get(this.env.PARTY.idFromName(r.s.opt.party)).fetch('https://p/over', { method: 'POST', body: JSON.stringify({ id: r.s.id, win: r.s.win, why: r.s.why }) }).catch(e => console.error('party result', e)); }
     clearTimeout(this.timer); const d = r.due(); if (d != null) this.timer = setTimeout(() => this.beat().catch(() => {}), Math.max(5, d - Date.now()));
   }
   lobby(what, m) { return this.env.MODE.get(this.env.MODE.idFromName('lobby')).fetch('https://m/' + what, { method: 'POST', body: JSON.stringify(m || {}) }); }
@@ -34,15 +36,16 @@ export class ModeRoom extends DurableObject {
   async beat() { if (!(await this.load())) return; this.r.tick(Date.now()); await this.flush(); }
   async fetch(req) {
     const url = new URL(req.url);
-    if (url.pathname === '/init' && req.method === 'POST') { const b = await req.json(); this.r = new Room(fresh(b.id, b.mode, Date.now(), { base: baseFor(b.mode, b.opt && b.opt.base), ...(b.opt && b.opt.open ? { open: true } : {}) })); await this.ctx.storage.put('s', this.r.s); await this.ctx.storage.setAlarm(Date.now() + KEEP); return Response.json({ ok: true }); }
+    if (url.pathname === '/init' && req.method === 'POST') { const b = await req.json(); this.r = new Room(fresh(b.id, b.mode, Date.now(), { base: baseFor(b.mode, b.opt && b.opt.base), ...(b.opt && b.opt.open ? { open: true } : {}), ...(b.opt && b.opt.party && b.seats ? { party: b.opt.party } : {}) })); if (this.r.s.opt.party) for (const x of ['a', 'b']) { this.r.s.uid[x] = b.seats[x].uid; this.r.s.names[x] = b.seats[x].name; } await this.ctx.storage.put('s', this.r.s); await this.ctx.storage.setAlarm(Date.now() + KEEP); return Response.json({ ok: true }); }
     if (/^\/(on|off|find|open)$/.test(url.pathname) && req.method === 'POST') return Response.json(await this.desk(url.pathname.slice(1), await req.json()));
     if (!(await this.load())) return new Response('no room', { status: 404 });
-    if (url.pathname === '/info') { const s = this.r.s; return Response.json({ mode: s.mode, names: s.names, full: !!(s.uid.a && s.uid.b), here: s.here }); }
+    if (url.pathname === '/info') { const s = this.r.s; return Response.json({ mode: s.mode, names: s.names, full: !!(s.uid.a && s.uid.b), here: s.here, phase: s.phase }); }
+    if (url.pathname === '/void' && this.r.s.opt.party) { clearTimeout(this.timer); for (const ws of this.ctx.getWebSockets()) { send(ws, { t: 'gone' }); try { ws.close(1000); } catch (e) { /* gone */ } } this.r = null; await this.ctx.storage.deleteAll(); return Response.json({ ok: true }); } // somebody did not come: the party finds both a new game
     if (url.pathname === '/ws') {
       const uid = +(req.headers.get('x-user') || 0), name = req.headers.get('x-name') || 'Guest', s = this.r.s, seat = uid && s.uid.a === uid ? 'a' : uid && s.uid.b === uid ? 'b' : uid && !s.uid.a ? 'a' : uid && !s.uid.b ? 'b' : 's';
       if (this.ctx.getWebSockets().length >= 60) return new Response('Full', { status: 503 });
       const pair = new WebSocketPair(); this.ctx.acceptWebSocket(pair[1]); pair[1].serializeAttachment({ seat }); this.r.tick(Date.now());
-      if (seat === 's') send(pair[1], this.r.view('s', Date.now())); else this.r.sit(seat, uid, name, Date.now()); await this.flush(); return new Response(null, { status: 101, webSocket: pair[0] });
+      if (seat === 's') send(pair[1], this.r.view('s', Date.now())); else this.r.sit(seat, uid, s.opt.party ? s.names[seat] : name, Date.now()); await this.flush(); return new Response(null, { status: 101, webSocket: pair[0] });
     }
     return new Response('not found', { status: 404 });
   }

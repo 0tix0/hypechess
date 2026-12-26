@@ -15,6 +15,8 @@ export { GameRoom } from './game.js';
 export { Lobby, PvpRoom } from './pvp.js';
 import { isMode } from './mode.js';
 export { ModeRoom } from './mode.js';
+import { playable, nextFriday, fridayId } from './party.js';
+export { Party } from './party.js';
 import * as ST from './stats.js';
 import * as SU from './studio.js';
 export { Stats } from './stats.js';
@@ -76,7 +78,10 @@ export default {
       if (p === '/api/mode/new' && m === 'POST') return await newMode(req, env);
       if (p === '/api/mode/find' && m === 'POST') return await newMode(req, env, true);
       if (p === '/api/mode/open' && m === 'GET') { const r = await env.MODE.get(env.MODE.idFromName('lobby')).fetch('https://m/open', { method: 'POST', body: '{}' }); return json(await r.json()); }
+      if (p === '/api/party/new' && m === 'POST') return await newParty(req, env);
+      if (p === '/api/friday') return await friday(env);
       let x;
+      if ((x = p.match(/^\/api\/party\/([A-Za-z0-9]{8}|friday\d{4}-\d\d-\d\d)(\/ws)?$/))) return x[2] ? await partySocket(req, env, x[1]) : await partyInfo(env, x[1]);
       if ((x = p.match(/^\/api\/game\/([A-Za-z0-9_-]{16})\/ws$/))) return await gameSocket(req, env, x[1]);
       if ((x = p.match(/^\/api\/game\/([A-Za-z0-9_-]{16})$/))) return await gameInfo(req, env, x[1]);
       if ((x = p.match(/^\/api\/mode\/([A-Za-z0-9]{8})(\/ws)?$/))) return x[2] ? await modeSocket(req, env, x[1]) : await modeInfo(env, x[1]);
@@ -173,6 +178,23 @@ async function newMode(req, env, find = false) {
   const id = [...crypto.getRandomValues(new Uint8Array(8))].map(x => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'[x % 56]).join('');
   if (find) { const r = await env.MODE.get(env.MODE.idFromName('lobby')).fetch('https://m/find', { method: 'POST', body: JSON.stringify({ id, mode: b.mode, base: +b.base || 60, uid: s.id }) }); return r.ok ? json(await r.json()) : bad('Could not look for an opponent', 500); }
   const r = await env.MODE.get(env.MODE.idFromName(id)).fetch('https://m/init', { method: 'POST', body: JSON.stringify({ id, mode: b.mode, opt: { base: +b.base || 60 } }) }); return r.ok ? json({ id }) : bad('Could not open the room', 500);
+}
+// a party: one link for as many people as want to come (see party.js)
+const partyOf = (env, id) => env.PARTY.get(env.PARTY.idFromName(id));
+async function newParty(req, env) {
+  const s = await A.requireUser(req, env), b = await body(req); await limit(env, 'newparty:' + s.id, 20, 3600); if (!playable(b.mode)) return bad('Unknown mode'); const id = [...crypto.getRandomValues(new Uint8Array(8))].map(x => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'[x % 56]).join(''), nick = nickOf(s, b.name);
+  const r = await partyOf(env, id).fetch('https://p/init', { method: 'POST', body: JSON.stringify({ id, name: `${nick}${/s$/i.test(nick) ? '’' : '’s'} party`, host: s.id, mode: b.mode, base: +b.base || 180, kind: String(b.kind) }) }); return r.ok ? json({ id }) : bad('Could not open the party', 500);
+}
+async function partyInfo(env, id) { const r = await partyOf(env, id).fetch('https://p/info'); return r.ok ? json(await r.json()) : bad('This party is over.', 404); }
+const nickOf = (s, nick) => (s && s.guest && /^[A-Za-z0-9_-]{2,25}$/.test(nick || '') ? nick : s ? s.name : 'Guest'); // a visitor may bring a name, an account has its own
+async function partySocket(req, env, id) {
+  if (req.headers.get('upgrade') !== 'websocket') return bad('WebSocket only', 426); const s = await A.session(req, env).catch(() => null), ok = s && !A.isBanned(s), q = new URL(req.url).searchParams, h = new Headers(req.headers);
+  h.set('x-user', String(ok ? s.id : 0)); h.set('x-name', nickOf(ok ? s : null, q.get('n'))); h.set('x-play', ok && q.get('play') === '1' ? '1' : '0'); return partyOf(env, id).fetch(new Request('https://p/ws', { headers: h }));
+}
+// Traitor Friday: the next one (or the one that runs), and who won the last ones
+async function friday(env) {
+  const now = Date.now(), t = nextFriday(now), id = fridayId(t); if (t - now < 7 * 864e5) await partyOf(env, id).fetch('https://p/init', { method: 'POST', body: JSON.stringify({ id, name: 'Traitor Friday', host: 0, mode: 'traitor', base: 180, kind: 'all', starts: t, ends: t + 36e5 }) });
+  const won = (await env.DB.prepare('SELECT day, top, n FROM fridays ORDER BY day DESC LIMIT 12').all()).results.map(r => ({ day: r.day, top: JSON.parse(r.top), n: r.n })); return json({ id, starts: t, ends: t + 36e5, now, won }, 200, { 'cache-control': 'public, max-age=20' });
 }
 async function modeInfo(env, id) { const r = await env.MODE.get(env.MODE.idFromName(id)).fetch('https://m/info'); return r.ok ? json(await r.json()) : bad('This link is not open any more.', 404); }
 async function modeSocket(req, env, id) {

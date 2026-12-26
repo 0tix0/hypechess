@@ -71,7 +71,7 @@ export async function render(root) {
   drawPeople(); const off = bus.on('lobby', () => { if (!people.isConnected) return off(); drawPeople(); });
 
   // what else there is today, at the foot of the panel
-  const td = h('em'), day = h('nav', { class: 'tn-m hm-m' }, h('a', { href: '/daily' }, h('span', null, 'Find the traitor'), td), h('a', { href: '/modes' }, h('span', null, 'Chess with secrets'))); todayLine().then(t => { td.textContent = t.text; td.classList.toggle('new', t.open); }).catch(() => {});
+  const td = h('em'), day = h('nav', { class: 'tn-m hm-m' }, h('a', { href: '/daily' }, h('span', null, 'Find the traitor'), td), h('a', { href: '/modes' }, h('span', null, 'Chess with secrets')), h('a', { href: '/party' }, h('span', null, 'Open a party'), h('em', null, 'for many'))); todayLine().then(t => { td.textContent = t.text; td.classList.toggle('new', t.open); }).catch(() => {});
   const you = h('section', { class: 'hm-you' }), frame = ui.root; frame.classList.add('home'); ui.side.remove();
   frame.querySelector('.r-table').replaceWith(h('section', { class: 'panel hm-go' }, h('h1', null, 'Play'), h('div', { class: 'pn' }, tcs), h('div', { class: 'pn pn-f' }, foes, note), h('div', { class: 'pn pn-s' }, sides), h('div', { class: 'pn dock' }, goBtn, h('a', { class: 'button big button-empty hm-f', href: '/friend' }, 'Play a friend'), hint), people, day)); frame.append(you);
   ready(); bars(); import('../you.js').then(m => m.youCard(you)).catch(e => console.error(e));
