@@ -6,14 +6,9 @@
 import { Table } from './table.js';
 // line: the rule in one or two sentences. turns: a game in turns, refereed by table.js. race: puzzles against the clock (they live with the trainer)
 export const MODES = {
-  'traitor': { name: 'Traitor', line: 'One of their knights or bishops secretly works for you. From move six on you can move it as your own, once.', turns: true },
-  'undercover-queen': { name: 'Undercover queen', line: 'One of your pawns is secretly a queen. Move it like a queen whenever you like. They don’t know which one it is.', turns: true },
-  'secret-king': { name: 'Secret king', line: 'One of your pieces is secretly a second king. Lose either one and you lose. They don’t know which piece it is.', turns: true },
-  'ghost': { name: 'Ghost', line: 'One of your knights is invisible until it takes something. They only see where it jumped from.', turns: true },
-  'bomb': { name: 'Bomb', line: 'One of your pieces carries a bomb. Whatever takes it is gone too, even a king.', turns: true },
+  'traitor': { name: 'Traitor', line: 'One of their pieces works for you, and one of yours works for them. At night the traitors strike.', turns: true },
   'level-up': { name: 'Level up', line: 'A piece that takes another piece learns its moves and keeps them.', turns: true },
   'no-turns': { name: 'No turns', line: 'Both sides move at the same time. A piece that has moved has to rest first.', bases: [1, 2, 4] },
-  'powers': { name: 'Powers', line: 'You both choose from the same three powers, now and after every six moves. Knights that walk, rooks that jump, a king with two lives.', turns: true },
   'missed-mates': { name: 'Missed mates', line: 'Mate in one. A real player had each of these and missed it.', race: 12 },
   'free-or-trap': { name: 'Free or trap', line: 'A piece looks free. Take it, or leave it if it is a trap.', race: 15 },
 };
@@ -53,6 +48,7 @@ const worth = (men, c) => Object.values(men).reduce((a, q) => a + (q.p[0] === c 
 const COUNT = 3000, AWAY = 12000, RACE_MS = 90e3;
 export const fresh = (id, mode, now, opt = {}) => ({ id, mode, opt, phase: 'wait', uid: { a: null, b: null }, names: { a: null, b: null }, here: { a: false, b: false }, away: { a: 0, b: 0 }, score: { a: 0, b: 0, d: 0 }, col: null, again: { a: false, b: false }, round: 0, at: now, startAt: 0, win: null, why: null, g: null });
 
+// opt: base: the time · quick: no countdown (against the computer) · rest: No turns: how long the pieces of seat b rest, compared with yours · perk: Level up: the talent of seat b
 export class Room {
   constructor(s, { rnd = Math.random } = {}) { this.s = s; this.rnd = rnd; this.out = []; this.dirty = false; this.table = MODES[s.mode].turns ? new Table(this) : null; }
   say(to, m) { this.out.push([to, m]); }
@@ -67,7 +63,7 @@ export class Room {
   // ---------- coming, going, starting ----------
   sit(seat, uid, name, now) { const s = this.s; s.uid[seat] = uid; s.names[seat] = name; s.here[seat] = true; s.away[seat] = 0; this.dirty = true; if (s.phase === 'wait' && s.here.a && s.here.b) return this.count(now); this.all(now); }
   leave(seat, now) { const s = this.s; s.here[seat] = false; s.again[seat] = false; if (s.phase === 'play' || s.phase === 'count') s.away[seat] = now + AWAY; this.dirty = true; this.say('*', { t: 'here', here: s.here, again: s.again }); }
-  count(now) { const s = this.s; s.phase = 'count'; s.startAt = now + COUNT; s.col = s.col ? { a: flip(s.col.a), b: flip(s.col.b) } : this.rnd() < .5 ? { a: 'w', b: 'b' } : { a: 'b', b: 'w' }; s.round++; s.again = { a: false, b: false }; s.win = s.why = null; s.g = null; this.dirty = true; this.all(now); }
+  count(now) { const s = this.s; s.phase = 'count'; s.startAt = now + (s.opt.quick ? 0 : COUNT); s.col = s.col ? { a: flip(s.col.a), b: flip(s.col.b) } : this.rnd() < .5 ? { a: 'w', b: 'b' } : { a: 'b', b: 'w' }; s.round++; s.again = { a: false, b: false }; s.win = s.why = null; s.g = null; this.dirty = true; this.all(now); }
   begin(now) {
     const s = this.s, m = s.mode; s.phase = 'play'; for (const x of ['a', 'b']) if (!s.here[x]) s.away[x] = now + AWAY;
     if (this.table) return this.table.start(now); if (m === 'no-turns') s.g = { men: setup(), at: now, n: 0 };
@@ -100,7 +96,7 @@ export class Room {
   }
   free(seat, m, now) {
     const g = this.s.g, q = g.men[m.i], no = () => this.say(seat, { t: 'no', i: m.i, men: g.men, now }); if (!q || q.p[0] !== this.s.col[seat] || now < q.r - 160 || !reach(g.men, m.i).includes(m.to)) return no();
-    const until = now + restFor(now - g.at, this.s.opt.base), from = q.s, took = where(g.men)[m.to], what = took ? g.men[took].p : null, r = put(g.men, m.i, m.to, until); g.n++; this.say('*', { t: 'mv', i: m.i, from, to: m.to, r: until, cap: r.cap, what, pr: r.pr, rk: r.rk, n: g.n, now });
+    const until = now + restFor(now - g.at, this.s.opt.base) * (seat === 'b' && this.s.opt.rest || 1), from = q.s, took = where(g.men)[m.to], what = took ? g.men[took].p : null, r = put(g.men, m.i, m.to, until); g.n++; this.say('*', { t: 'mv', i: m.i, from, to: m.to, r: until, cap: r.cap, what, pr: r.pr, rk: r.rk, n: g.n, now });
     if (what && what[1] === 'K') return this.over(seat, 'king', now); if (Object.values(g.men).every(x => x.p[1] === 'K')) this.over(null, 'kings', now);
   }
   // totals, not single answers: a message lost on the way costs nobody a point

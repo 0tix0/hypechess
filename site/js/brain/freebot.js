@@ -26,11 +26,11 @@ export function choose(men, c, t, { wild = 2, late = 2000 } = {}) {
 }
 // level 0 … 12
 export function freeBot(level) {
-  let men = null, c = 'b', timer = 0, at = 0, dead = false, base = 2; const B = { send: () => {}, end() { dead = true; clearTimeout(timer); }, level(l) { slow = 1900 * .84 ** l + 190; wild = 5.5 * .78 ** l; } }; let slow = 1900 * .84 ** level + 190, wild = 5.5 * .78 ** level;
+  let men = null, c = 'b', timer = 0, at = 0, dead = false, base = 2, rest = 1; const B = { send: () => {}, end() { dead = true; clearTimeout(timer); }, level(l) { slow = 1900 * .84 ** l + 190; wild = 5.5 * .78 ** l; } }; let slow = 1900 * .84 ** level + 190, wild = 5.5 * .78 ** level;
   const plan = (ms = slow * (.6 + .8 * Math.random())) => { clearTimeout(timer); if (!dead && men) timer = setTimeout(look, ms * (.6 + base * .2)); };
-  function look() { if (dead || !men) return; const t = Date.now(), m = choose(men, c, t, { wild, late: restFor(t - at, base) }); if (m) B.send({ t: 'mv', i: m[0], to: m[1] }); plan(); }
+  function look() { if (dead || !men) return; const t = Date.now(), m = choose(men, c, t, { wild, late: restFor(t - at, base) * rest }); if (m) B.send({ t: 'mv', i: m[0], to: m[1] }); plan(); }
   B.hear = m => {
-    if (m.t === 'room') { if (m.phase === 'play') { men = copy(m.g.men); c = m.col.b; at = m.now - m.g.el; base = (m.opt && m.opt.base) || 2; plan(slow * .7 + 250); } else { men = null; clearTimeout(timer); } }
+    if (m.t === 'room') { if (m.phase === 'play') { men = copy(m.g.men); c = m.col.b; at = m.now - m.g.el; base = (m.opt && m.opt.base) || 2; rest = (m.opt && m.opt.rest) || 1; plan(slow * .7 + 250); } else { men = null; clearTimeout(timer); } }
     else if (m.t === 'mv' && men) { put(men, m.i, m.to, m.r); const k = Object.keys(men).find(i => men[i].p === c + 'K'), q = men[m.i]; if (q && q.p[0] !== c && k && bears(q, men[k].s, where(men))) plan(Math.min(slow, 260 + slow * .45 * (.7 + .6 * Math.random()))); } // the king is attacked: look at once
     else if (m.t === 'no') men = copy(m.men); else if (m.t === 'over') { men = null; clearTimeout(timer); } };
   return B;

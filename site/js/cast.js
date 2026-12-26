@@ -1,0 +1,71 @@
+// Hypechess — the seven who sit opposite you: chess pieces with a face (AGPL-3.0-or-later)
+// Only how they look and move their face. What they say and how they play is in cast-talk.js and brain/varfoe.js.
+// A face has a mood, two eyes that can look at any point of the screen, and a mouth that moves while they talk.
+import { calm } from './feel.js';
+
+const INK = '#1b1815', SKIN = '#f4e8cf', DIM = '#dcc8a2', RED = '#d8412b';
+// tile: the colour behind them · back, front: the body, in a square of 120 · eyes: where they are · r: how big · brow, mouth: places · lid: how far shut when nothing happens · base: how their brows stand by nature, [angle, how high] left and right
+const DRAW = {
+  pawn: { tile: '#4c8a68', eyes: [[47.500, 46], [72.500, 46]], r: 8.500, brow: 15.500, mouth: [60, 62], lid: 0, base: [[-7, -1], [-7, -1]],
+    back: `<path fill="${SKIN}" d="M23 124c1-21 9-33 21-39h32c12 6 20 18 21 39z"/><path fill="${DIM}" stroke="none" d="M76 85c12 6 20 18 21 39H80c0-18-2-30-12-39z"/><rect fill="${SKIN}" x="35" y="75" width="50" height="12" rx="6"/><circle fill="${SKIN}" cx="60" cy="47" r="30"/><path fill="${DIM}" stroke="none" d="M70 18.700a30 30 0 0 1 0 56.600C80 68 83 58 83 47s-3-21-13-28.300z"/>` },
+  rook: { tile: '#b5652f', eyes: [[48.500, 76], [71.500, 76]], r: 7.500, brow: 11.500, mouth: [60, 94], lid: .1, base: [[17, 1], [17, 1]],
+    back: `<path fill="${SKIN}" d="M36 60h48v66H36z"/><path fill="${DIM}" stroke="none" d="M73 60h9v64h-9z"/><path fill="${SKIN}" d="M28 22h15v9h10v-9h14v9h10v-9h15v24L82 57H38L28 46z"/><path fill="${DIM}" stroke="none" d="M79 24h11v21l-9 10h-8c5-7 6-17 6-31z"/><path fill="none" d="M30 45h60"/><path fill="${SKIN}" d="M24 108h72v18H24z"/><path fill="${DIM}" stroke="none" d="M80 110h14v14H80z"/>` },
+  king: { tile: '#4a5f9e', eyes: [[48, 67], [72, 67]], r: 7.500, brow: 11, mouth: [60, 91], lid: 0, base: [[-15, 0], [-15, 0]],
+    back: `<path fill="${SKIN}" d="M20 126c3-18 13-27 24-31h32c11 4 21 13 24 31z"/><path fill="${DIM}" stroke="none" d="M76 95c11 4 21 13 24 31H82c0-14-3-24-14-31z"/><path fill="${SKIN}" d="M36 46h48v32c0 15-10 24-24 24S36 93 36 78z"/><path fill="${DIM}" stroke="none" d="M74 48h8v30c0 13-7 20.500-17 22 7-6 9-13 9-22z"/><path fill="#e9b949" d="M31 48c-4-10-4-17 1-21 8-6 17-3 28 6 11-9 20-12 28-6 5 4 5 11 1 21z"/><path fill="#c99632" stroke="none" d="M88 28c5 4 4 11 1 18H76c6-7 7-14 6-20 2 0 4 1 6 2z"/><path fill="#c23b28" stroke-width="3.500" d="M31 43h58l-1.500 7h-55z"/><path fill="none" stroke-width="5" d="M60 31V10M52 17h16"/>`,
+    front: `<path fill="#fffaf0" stroke-width="3.500" d="M60 81c-5-4-13-3-17 2 4 5 11 6 17 2 6 4 13 3 17-2-4-5-12-6-17-2z"/>` },
+  knight: { tile: '#2f8a93', eyes: [[46, 55], [74, 55]], r: 8, brow: 13.500, mouth: [60, 97], lid: .26, base: [[6, 1], [-9, -4]],
+    back: `<path fill="#5a4636" d="M28 126c-6-34-2-66 14-86l36 0c16 20 20 52 14 86z"/><path fill="${SKIN}" d="M38 34 33 10l17 13zM82 34l5-24-17 13z"/><path fill="${SKIN}" d="M60 22c18 0 27 12 26 30-1 14-5 24-7 34-2 16-8 23-19 23s-17-7-19-23c-2-10-6-20-7-34-1-18 8-30 26-30z"/><path fill="${DIM}" stroke="none" d="M72 25c9 5 13 14 12 27-1 14-5 24-7 34-1 11-5 18-11 20 4-14 9-31 10-47 1-14 0-25-4-34z"/><path fill="#5a4636" d="M44 25c4-10 22-14 30-3-3 8-10 9-13 20-6-3-8-9-7-15-4 1-7 1-10-2z"/>`,
+    front: `<path fill="${INK}" stroke="none" d="M50 85a3 3.600 0 1 0 .1 0zM70 85a3 3.600 0 1 0 .1 0z"/>` },
+  queen: { tile: '#a2416f', eyes: [[48.500, 67], [71.500, 67]], r: 7.500, brow: 12, mouth: [60, 87], lid: .4, lash: true, base: [[-4, 0], [-9, -2]],
+    back: `<path fill="${SKIN}" d="M22 126c4-17 13-25 24-29h28c11 4 20 12 24 29z"/><path fill="${DIM}" stroke="none" d="M74 97c11 4 20 12 24 29H82c-1-13-4-22-14-29z"/><path fill="${SKIN}" d="M37 50h46v22c0 17-10 28-23 28S37 89 37 72z"/><path fill="${DIM}" stroke="none" d="M73 52h8v20c0 14-7 24-16 26 6-7 8-15 8-26z"/><path fill="#e9b949" d="M34 53 22 26l16 11 4-22 18 20 18-20 4 22 16-11-12 27z"/><path fill="#c99632" stroke="none" d="M95 30 85 51H73c5-6 6-13 5-32l3 21z"/><g fill="#f7d77b"><circle cx="21" cy="24" r="5"/><circle cx="42" cy="13" r="5"/><circle cx="78" cy="13" r="5"/><circle cx="99" cy="24" r="5"/></g>` },
+  bishop: { tile: '#6a55a5', eyes: [[47.500, 65], [72.500, 65]], r: 8, brow: 12.500, mouth: [60, 81], lid: .36, base: [[9, 1], [4, 0]],
+    back: `<path fill="${SKIN}" d="M22 126c4-18 13-27 24-31h28c11 4 20 13 24 31z"/><path fill="${DIM}" stroke="none" d="M74 95c11 4 20 13 24 31H82c-1-14-4-24-14-31z"/><rect fill="${SKIN}" x="37" y="88" width="46" height="11" rx="5.500"/><path fill="${SKIN}" d="M60 17c20 14 31 34 29 52-1 13-12 21-29 21s-28-8-29-21c-2-18 9-38 29-52z"/><path fill="${DIM}" stroke="none" d="M66 23c14 13 22 30 21 46-1 11-9 18-21 19 9-9 13-22 12-36-1-12-5-21-12-29z"/><path fill="none" stroke-width="4.500" d="M75 30 64 47"/><circle fill="#e9b949" cx="60" cy="14" r="6.500"/>` },
+  traitor: { tile: '#7d2219', eyes: [[47, 60], [73, 60]], r: 8, brow: 13, mouth: [60, 84], lid: 0, mask: true,
+    back: `<path fill="#24201c" d="M16 126c2-44 14-92 44-106 30 14 42 62 44 106z"/><path fill="#3a332c" stroke="none" d="M60 24c26 13 37 57 39 100H84c1-40-6-80-24-100z"/><path fill="${SKIN}" d="M60 32c-16 6-25 20-25 36 0 17 11 28 25 28z"/><path fill="#4b4239" d="M60 32c16 6 25 20 25 36 0 17-11 28-25 28z"/>` },
+};
+// the other one. It looks like the Pawn. It does not blink
+DRAW.other = { ...DRAW.pawn, tile: '#46584d', base: [[-3, -2], [-3, -2]], stare: true };
+// what it looks like when it forgets to look like the Pawn, for a blink of an eye
+const TRUE = `<path fill="#b4ad9c" d="M23 124c1-21 9-33 21-39h32c12 6 20 18 21 39z"/><path fill="#b4ad9c" d="M33 78h54v9H33z"/><path fill="#c9c2b0" d="M60 12c19 0 32 15 31 36-1 20-14 33-31 33S30 68 29 48c-1-21 12-36 31-36z"/><g fill="none" stroke="#0c0a09" stroke-width="2.200"><path d="M71 14l-5 8 6 5-4 6 5 3M66 22l-7 2M72 27l6-1M87 60l-7 4 3 6-5 5M38 84l5-6"/></g><g fill="#0c0a09" stroke="none"><path d="M45 31c9 0 14 7 14 16S54 63 45 63 31 57 31 47s5-16 14-16zM76 38c7 0 11 5 11 11s-4 11-11 11-10-5-10-11 4-11 10-11z"/><path d="M36 64c14 9 34 9 49-2-1 14-12 20-25 20s-23-6-24-18z"/></g><g fill="#e9e2cf" stroke="none"><circle cx="47" cy="48" r="2.200"/><circle cx="75" cy="50" r="1.500"/><path d="M42 67.500l3 6 3-4 3 6 4-4 3 5 4-5 3 5 3-5 4 3 3-6 3 1c-10 6-26 6-36-2z"/></g>`;
+// brow: [angle, how high] left and right · lid: added to their own · eye: size of the pupil · m: the mouth
+const MOOD = {
+  calm: { b: [[0, 0], [0, 0]], m: 'M-9 -1Q0 6 9 -1' }, stare: { b: [[0, -2], [0, -2]], eye: .45, m: 'M-14 -4Q0 12 14 -4' }, happy: { b: [[-6, -3], [-6, -3]], m: 'grin' }, angry: { b: [[20, 4], [20, 4]], lid: .12, m: 'M-9 3Q0 -4 9 3' }, shock: { b: [[-8, -7], [-8, -7]], lid: -1, eye: .62, m: 'open' },
+  sad: { b: [[-20, -1], [-20, -1]], lid: .15, m: 'M-8 4Q0 -5 8 4' }, smug: { b: [[4, -1], [-8, -6]], lid: .2, m: 'M-9 1Q2 7 10 -4' }, think: { b: [[8, 1], [-10, -6]], lid: .1, m: 'M-7 1H7' }, worry: { b: [[-16, -4], [-16, -4]], eye: .7, m: 'M-9 2q3-4 6 0t6 0 6 0' }, bored: { b: [[0, 2], [0, 2]], lid: .5, m: 'M-7 1H7' },
+};
+const SHAPE = { grin: `<path fill="${INK}" d="M-11 -3H11Q9 9 0 9T-11 -3z"/><path fill="#fff" stroke="none" d="M-8.500 -1.500H8.500L7.500 1.500H-7.500z"/>`, open: `<ellipse fill="${INK}" rx="5" ry="6.500" cy="2"/>`, talk: `<ellipse fill="${INK}" rx="6" ry="4" cy="1"/>` };
+let ids = 0;
+export const CAST = ['pawn', 'rook', 'king', 'knight', 'queen', 'bishop', 'traitor', 'other'], tileOf = k => DRAW[k].tile;
+
+// a face. size: css width · dark: they are not known yet, only their shape
+export function face(who, { cls = '', dark = false, still = false } = {}) {
+  const D = DRAW[who], id = 'f' + ++ids, box = document.createElement('span'); box.className = 'fc ' + cls + (dark ? ' dark' : ''); box.style.setProperty('--tile', D.tile); box.setAttribute('aria-hidden', 'true');
+  const slit = ([x, y], i) => `<g transform="translate(${x} ${y})"><clipPath id="${id}${i}"><path d="M-10 ${i ? 4 : -5}C-6 -8 6 -8 10 ${i ? -5 : 4}C5 7 -5 7 -10 ${i ? 4 : -5}z"/></clipPath><path fill="#120f0d" stroke="none" d="M-10 ${i ? 4 : -5}C-6 -8 6 -8 10 ${i ? -5 : 4}C5 7 -5 7 -10 ${i ? 4 : -5}z"/><g clip-path="url(#${id}${i})"><g class="fc-p"><circle fill="#ffcf4d" stroke="none" r="5.200"/><circle fill="#120f0d" stroke="none" r="2.200"/></g><rect class="fc-l" fill="#a52e20" stroke="none" x="-12" y="-30" width="24" height="19"/></g></g>`;
+  const eye = ([x, y], i) => D.mask ? slit([x, y], i) : `<g transform="translate(${x} ${y})"><clipPath id="${id}${i}"><circle r="${D.r}"/></clipPath><circle fill="#fff" stroke="none" r="${D.r}"/><g clip-path="url(#${id}${i})"><g class="fc-p"><circle fill="${INK}" stroke="none" r="${D.r * .52}"/><circle fill="#fff" stroke="none" cx="${D.r * .2}" cy="${-D.r * .2}" r="${D.r * .17}"/></g><rect class="fc-l" fill="${DIM}" stroke-width="3" x="${-D.r - 3}" y="${-D.r * 3 - 3}" width="${D.r * 2 + 6}" height="${D.r * 2 + 3}"/></g><circle fill="none" stroke-width="3" r="${D.r}"/>${D.lash ? `<path fill="none" stroke-width="3" d="M${i ? D.r - 1 : 1 - D.r} -3l${i ? 6 : -6} -4"/>` : ''}</g>`;
+  const mask = D.mask ? `<path fill="${RED}" d="M25 45c12-2 25 0 35 6 10-6 23-8 35-6 1 16-6 30-21 30-7 0-11-4-14-8-3 4-7 8-14 8-15 0-22-14-21-30z"/>` : '';
+  box.innerHTML = `<svg viewBox="0 0 120 120"><g class="fc-b" stroke="${INK}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">${D.back}${D.front || ''}${mask}${eye(D.eyes[0], 0)}${eye(D.eyes[1], 1)}${D.eyes.map(([x, y], i) => `<path class="fc-o" fill="none" stroke-width="4.500" d="M${x - 7.5} ${y - D.brow + 1}q7.500 -4.500 15 0"/>`).join('')}<g class="fc-m" transform="translate(${D.mouth})"></g></g>${who === 'other' || who === 'pawn' ? `<g class="fc-h" stroke="${INK}" stroke-width="4" stroke-linejoin="round" style="display:none">${TRUE}</g>` : ''}</svg>`;
+  const $ = s => [...box.querySelectorAll(s)], P = $('.fc-p'), L = $('.fc-l'), O = $('.fc-o'), M = $('.fc-m')[0], ink = D.mask ? '#fff4d6' : INK; const rest = D.stare ? 'stare' : 'calm'; let now = rest, lid = 0, look = [0, 0], timer = 0, talk = 0, back = 0;
+  const shut = v => L.forEach(e => { e.style.transform = `translateY(${(Math.max(0, Math.min(1, v)) * 2 * D.r + D.r * .0 + (v > 0 ? 1.5 : 0)).toFixed(1)}px)`; });
+  const mouth = m => { M.innerHTML = SHAPE[m] ? (D.mask ? SHAPE[m].replaceAll(INK, '#0d0b0a') : SHAPE[m]) : `<path fill="none" d="${m}"${D.mask ? ` stroke="${ink}"` : ''}/>`; };
+  if (D.mask) O.forEach(e => { e.style.display = 'none'; });
+  function draw() { const m = MOOD[now]; lid = Math.max(0, D.lid + (m.lid || 0)); shut(lid); O.forEach((e, i) => { const own = D.base && now !== 'shock' ? D.base[i] : [0, 0], [a, y] = [m.b[i][0] + own[0] * .8, m.b[i][1] + own[1]], [x, y0] = D.eyes[i]; e.style.transformOrigin = `${x}px ${y0 - D.brow}px`; e.style.transform = `translateY(${y}px) rotate(${i ? -a : a}deg)`; }); if (!talk) mouth(m.m); aim(); }
+  function aim() { const k = (MOOD[now].eye || 1), f = D.r * .4; P.forEach(e => { e.style.transform = `translate(${(look[0] * f).toFixed(1)}px, ${(look[1] * f).toFixed(1)}px) scale(${k})`; }); }
+  const blink = () => { if (!box.isConnected && timer) return; if (!still) timer = setTimeout(blink, 2200 + Math.random() * 3800); if (calm() || document.hidden || lid > .6 || D.stare) return; shut(1); setTimeout(() => shut(lid), 95); };
+  const api = {
+    el: box, get mood() { return now; },
+    // ms: only for that long
+    feel(m, ms = 0) { clearTimeout(back); if (!MOOD[m]) m = 'calm'; if (D.stare && (m === 'calm' || m === 'happy' || m === 'bored')) m = 'stare'; const was = now; now = m; draw(); if (ms) back = setTimeout(() => { now = rest; draw(); }, ms); if (!calm() && was !== m && box.animate) box.firstChild.animate(m === 'shock' ? [{ transform: 'none' }, { transform: 'translateY(-7%) scale(1.06)' }, { transform: 'none' }] : m === 'angry' ? [{ transform: 'none' }, { transform: 'translateX(-3%)' }, { transform: 'translateX(3%)' }, { transform: 'none' }] : [{ transform: 'none' }, { transform: 'translateY(-3%)' }, { transform: 'none' }], { duration: m === 'shock' ? 260 : 220, easing: 'ease-out' }); return api; },
+    // look at a place on the screen, or at a direction [-1 … 1, -1 … 1]
+    look(x, y, page = true) { if (page) { const b = box.getBoundingClientRect(), dx = x - b.left - b.width / 2, dy = y - b.top - b.height / 2, n = Math.max(1, Math.hypot(dx, dy)); const k = Math.min(1, n / (b.width || 60)); look = [dx / n * k, dy / n * k]; } else look = [x, y]; aim(); return api; },
+    // the mouth moves for this long
+    speak(ms) { clearInterval(talk); if (calm()) return api; let i = 0; const end = performance.now() + ms; talk = setInterval(() => { if (performance.now() > end) { clearInterval(talk); talk = 0; mouth(MOOD[now].m); return; } mouth(i++ % 2 ? 'talk' : 'M-6 1H6'); }, 92); return api; },
+    // beaten: they fall over like a king that has been given up
+    fall() { if (calm()) return api; const g = box.querySelector('.fc-b'); g.style.transformOrigin = '60px 120px'; g.animate([{ transform: 'none' }, { transform: 'rotate(-6deg)', offset: .18 }, { transform: 'translate(-64px, -20px) rotate(84deg)', offset: .72 }, { transform: 'translate(-60px, -22px) rotate(79deg)' }], { duration: 760, easing: 'cubic-bezier(.5, 0, .7, .4)', fill: 'forwards' }); return api; },
+    // for a blink of an eye it is not the Pawn any more
+    glitch(ms = 150) { const a = box.querySelector('.fc-b'), b = box.querySelector('.fc-h'); if (!b || calm() || box.classList.contains('gl')) return api; a.style.display = 'none'; b.style.display = ''; box.classList.add('gl'); setTimeout(() => { a.style.display = ''; b.style.display = 'none'; box.classList.remove('gl'); }, ms); return api; },
+    stand() { box.querySelector('.fc-b').getAnimations().forEach(a => a.cancel()); return api; }, end() { clearTimeout(timer); clearTimeout(back); clearInterval(talk); talk = 0; },
+  };
+  draw(); if (!still && !dark) timer = setTimeout(blink, 1200 + Math.random() * 3000); return api;
+}
+
+// its true face alone, to fill the board with for a blink
+export const trueFace = () => { const e = document.createElement('i'); e.className = 'gl-face'; e.innerHTML = `<svg viewBox="14 8 92 84"><g stroke="${INK}" stroke-width="3" stroke-linejoin="round">${TRUE}</g></svg>`; return e; };

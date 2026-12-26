@@ -1,6 +1,6 @@
 // Hypechess — sound settings. Simple first: how loud, what the pieces are made of, how a win sounds. Every single sound is one click further (AGPL-3.0-or-later)
 import { h, prefs, toast } from './util.js';
-import { MATERIALS, LICHESS, WINS, EVENTS, isMaterial, soundPrefs, setSound, setEvent, resetSound, setVolume, setFile, play, chord } from './sound.js';
+import { MATERIALS, LICHESS, WINS, EVENTS, isMaterial, soundPrefs, setSound, setEvent, resetSound, setVolume, setFile, play, chord, babble } from './sound.js';
 import { row, group, range, toggle, seg } from './rows.js';
 const FEEL = [['Normal', { pitch: 0, bass: 0, bright: 100, room: 0 }], ['Deep', { pitch: -4, bass: 6, bright: 70, room: 0 }], ['Crisp', { pitch: 3, bass: -6, bright: 100, room: 0 }], ['Soft', { pitch: -1, bass: 2, bright: 35, room: 5 }], ['Hall', { pitch: -1, bass: 2, bright: 85, room: 55 }]];
 export function soundPanel() {
@@ -14,7 +14,7 @@ export function soundPanel() {
   function draw() {
     const C = soundPrefs(), feel = FEEL.find(([, f]) => Object.entries(f).every(([k, v]) => C[k] === v)), mat = MATERIALS.find(m => m[0] === document.documentElement.dataset.mat) || MATERIALS[1], open = root.querySelector('details')?.open; // stays as you left it when a choice redraws the page
     root.replaceChildren(
-      group('Volume', row('All sounds', 'On this device', range('Volume', prefs.get('volume', 70), 0, 100, 5, '%', setVolume, () => play('move'))), row('Buttons and progress', 'Quiet knocks and notes when you press and finish things', toggle('Buttons and progress', prefs.get('uiSound', true), v => { prefs.set('uiSound', v); if (v) setTimeout(chord, 60); }))),
+      group('Volume', row('All sounds', 'On this device', range('Volume', prefs.get('volume', 70), 0, 100, 5, '%', setVolume, () => play('move'))), row('Buttons and progress', 'Quiet knocks and notes when you press and finish things', toggle('Buttons and progress', prefs.get('uiSound', true), v => { prefs.set('uiSound', v); if (v) setTimeout(chord, 60); })), row('Voices', 'The Pawn, the Rook and the others mumble when they talk', toggle('Voices', prefs.get('voices', true), v => { prefs.set('voices', v); if (v) setTimeout(() => babble(5, { hz: 330 }), 60); }))),
       group('The pieces', h('p', { class: 'st-h' }, C.set === 'auto' ? `Each board sounds like what it is made of. Yours is ${mat[1].toLowerCase()}.` : 'The same sound on every board.'), chips([['auto', 'Match my board'], ...MATERIALS, ...LICHESS.slice(0, 1)], C.set, k => { setSound({ set: k }); later('move'); }, 'Sound of the pieces'),
         row('Tone', null, seg(FEEL.map(([t]) => [t, t]), feel && feel[0], t => { setSound(FEEL.find(f => f[0] === t)[1]); play('move'); }, 'Tone'))),
       group('When you win', chips(WINS, C.win, k => { setSound({ win: k }); later('win'); }, 'When you win')),

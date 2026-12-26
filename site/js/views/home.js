@@ -1,4 +1,4 @@
-// Hypechess — Analysis: your last games one click from a review, and what is costing you points (AGPL-3.0-or-later)
+// Hypechess — your games in numbers: /analysis/numbers (the analysis board is board.js) (AGPL-3.0-or-later)
 // Everything on the first screen comes straight from the results and the clocks, so it is there at once: no engine, no waiting.
 import { h, s, fint, toast, prefs, bus, sleep, tick, liveGames, go } from '../util.js';
 import { S, view, loadUser, saveLocal, importPgn, mergeGames, setUser, setTc, baseOf, reviewLink, isLi } from '../data.js';
@@ -29,7 +29,7 @@ export async function render(root) {
   const uid = (S.site === 'lc' ? 'li:' : '') + S.user, pic = h('span'), other = h('div', { class: 'an-other', hidden: true }), more = h('div', { class: 'an-more2' }), top = h('div', { class: 'an-top' });
   const swapWho = () => { other.hidden = !other.hidden; if (!other.hidden) other.replaceChildren(whoBox({ focus: true, placeholder: 'Whose games?', pick: id => go('/u/' + encodeURIComponent(id)) })); };
   const drawWho = p => pic.replaceChildren(face(p || { name: S.user }, 'lg')); drawWho(null); lookup(uid).then(p => { if (p && pic.isConnected) drawWho(p); }).catch(() => {});
-  const form = h('div', { class: 'an-who' }, top, other, more); more.append(sync, h('a', { class: 'button button-empty', href: '/analysis/import' }, 'Paste a PGN')); top.append(pic, h('b', { class: 'an-nm' }, S.user), h('button', { class: 'linkish', type: 'button', onclick: swapWho }, 'Someone else'));
+  const form = h('div', { class: 'an-who' }, top, other, more); more.append(sync, h('a', { class: 'button button-empty', href: '/analysis' }, 'Analysis board')); top.append(pic, h('b', { class: 'an-nm' }, S.user), h('button', { class: 'linkish', type: 'button', onclick: swapWho }, 'Someone else'));
   const seg = h('div', { class: 'chips' }, ...tcs.map(b => h('button', { class: 'chip', 'aria-pressed': String(S.tc === b), onclick: () => { prefs.set('tcSet', true); shown = 20; setTc(b); render(root); } }, TCN(b), h('i', null, fint(counts.get(b))))), h('button', { class: 'chip', 'aria-pressed': String(S.tc === 'all'), onclick: () => { prefs.set('tcSet', true); shown = 20; setTc('all'); render(root); } }, 'All', h('i', null, fint(S.games.length))));
   if (!ALL.length) return root.replaceChildren(h('div', { class: 'an' }, h('div', { class: 'an-head' }, form, seg), h('div', { class: 'box empty' }, h('p', null, 'No games here yet.'))));
 

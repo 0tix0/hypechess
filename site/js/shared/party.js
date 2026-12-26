@@ -7,7 +7,7 @@ export const KINDS = {
   hill: { name: 'Winner stays', line: 'One board. The winner stays, everybody else watches and waits in line.' },
   host: { name: 'Me against everybody', line: 'One board. You play them one after the other.' },
 };
-export const MIX = ['traitor', 'undercover-queen', 'secret-king', 'ghost', 'bomb', 'level-up', 'no-turns', 'powers']; // mode 'mix': a different one every game
+export const MIX = ['traitor', 'level-up', 'no-turns']; // mode 'mix': a different one every game
 export const WIN = 2, DRAW = 1, HOT = 2, MAX = 200; // two wins in a row, and the next ones count double
 const BREAK = 5000, SIT = 25e3, ALONE = 12e3, LATE = 300e3, STAY = 15e3;
 export const freshParty = (id, now, o = {}) => ({ id, name: o.name || 'Party', host: o.host || 0, mode: o.mode || 'traitor', base: o.base || 180, kind: KINDS[o.kind] ? o.kind : 'all', at: now, starts: o.starts || 0, ends: o.ends || 0, over: 0, people: {}, line: [], king: 0, games: {}, last: [], n: 0, k: 0 });

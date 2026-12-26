@@ -7,7 +7,7 @@ import { flairSrc } from './config.js';
 import { initTexts, editButton } from './textedit.js';
 import { h, $, prefs, toast, bus, go } from './util.js';
 import { myId, photo, isNew } from './who.js';
-import { S, loadUser, setTc, tcLabel, setUser, playerId, isLi, nameOf } from './data.js';
+import { S, loadUser, setUser, playerId, isLi, nameOf, samePlayer, player as gamesOf } from './data.js';
 const idOf = u => (u.site === 'lc' ? 'li:' : '') + u.user;
 import { Eng } from './engine.js';
 import { tabs } from './views/nav.js';
@@ -46,9 +46,9 @@ const ROUTES = {
   'friend': ['play', v('friend')],
   'puzzles/themes': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'themes'))],
   'play/rated': ['play', v('rated')],
-  'analysis': ['analysis', v('home'), true],
+  'analysis': ['analysis', v('board')],
+  'analysis/numbers': ['analysis', v('home'), true],
   'analysis/review': ['analysis', () => load('review').then(m => (root, id) => m.render(root, 'cc', id)), true],
-  'analysis/import': ['analysis', v('review', 'importPage')],
   'review': ['analysis', v('review')],
   'profile': [null, v('user', 'mine')],
   'settings': [null, v('settings')],
@@ -62,7 +62,7 @@ const ROUTES = {
   'admin': [null, v('admin')],
 };
 // old links keep working
-const LEGACY = { 'modes/second-chance': 'blunders/play', 'modes/time-bomb': 'modes', 'modes/prove-it': 'modes', 'train/fix': 'blunders', 'bullet/finish': 'train/winning', 'bullet/scramble': 'train/scramble', 'bullet/opening': 'train/opening', 'bullet/dodge': 'train/answers', 'bullet/retake': 'train/answers', 'bullet/check': 'train/answers', 'bullet/flow': 'train/middlegame', bullet: 'train', fix: 'blunders', '@': 'member', members: 'member', games: 'analysis', dash: 'analysis', 'analysis/games': 'analysis', 'analysis/insights': 'analysis', 'analysis/openings': 'analysis', openings: 'analysis', start: 'analysis', review: 'analysis/review',
+const LEGACY = { 'analysis/import': 'analysis', 'modes/second-chance': 'blunders/play', 'modes/time-bomb': 'modes', 'modes/prove-it': 'modes', 'modes/undercover-queen': 'modes', 'modes/secret-king': 'modes', 'modes/ghost': 'modes', 'modes/bomb': 'modes', 'modes/powers': 'modes', 'train/fix': 'blunders', 'bullet/finish': 'train/winning', 'bullet/scramble': 'train/scramble', 'bullet/opening': 'train/opening', 'bullet/dodge': 'train/answers', 'bullet/retake': 'train/answers', 'bullet/check': 'train/answers', 'bullet/flow': 'train/middlegame', bullet: 'train', fix: 'blunders', '@': 'member', members: 'member', games: 'analysis', dash: 'analysis', 'analysis/games': 'analysis', 'analysis/insights': 'analysis/numbers', 'analysis/openings': 'analysis/numbers', openings: 'analysis/numbers', start: 'analysis', review: 'analysis/review',
   drills: 'train', bots: 'play', convert: 'train', playbook: 'train', players: 'play', 'play/replay': 'play', 'play/clone': 'clone', forgot: 'recover', reset: 'recover',
   'train/daily': 'train', 'train/recap': 'train', 'train/won': 'train', 'train/mates': 'train', 'train/speedrun': 'train' };
 const NAV = [['play', 'Play', 'play'], ['train', 'Train', 'train'], ['modes', 'Modes', 'modes'], ['daily', 'Daily', 'daily'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis']];
@@ -116,12 +116,11 @@ async function openPlayer(main, name) {
     try { await loadUser({ sync: true, months: id.toLowerCase() === myId().toLowerCase() ? 0 : 3, onProgress: t => { const m = $('#bootmsg'); if (m) m.textContent = t; } }); }
     catch (e) { if (my !== seq) return; pageEnd(my); main.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Could not load ' + name), h('p', null, e.message), h('a', { class: 'button', href: '/analysis' }, 'Try another name'))); return; }
   }
-  playerKey = S.site + ':' + S.user.toLowerCase(); if (my === seq) go('/analysis', true); // unless they went somewhere else meanwhile
+  samePlayer(); if (my === seq) go('/analysis', true); // unless they went somewhere else meanwhile
 }
 
-const TITLES = { '': 'Play', play: 'Play', train: 'Hyperbullet trainer', blunders: 'Fix your blunders', friend: 'Play a friend', modes: 'Modes', daily: 'Find the traitor', party: 'Party', w: 'A game to watch', friday: 'Traitor Friday', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', analysis: 'Analysis', 'analysis/import': 'Review a PGN', settings: 'Settings', about: 'About', new: 'What’s new', profile: 'Your profile', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
+const TITLES = { '': 'Play', play: 'Play', train: 'Hyperbullet trainer', blunders: 'Fix your blunders', friend: 'Play a friend', modes: 'Modes', daily: 'Find the traitor', party: 'Party', w: 'A game to watch', friday: 'Traitor Friday', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', analysis: 'Analysis', 'analysis/numbers': 'Your games in numbers', settings: 'Settings', about: 'About', new: 'What’s new', profile: 'Your profile', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
 let seq = 0;
-let userReady = Promise.resolve();
 // a page change is one quick motion (feel.js). The bar at the top only shows when something is slow to arrive
 const PG = { bar: null, t: 0, first: true };
 function pageStart() {
@@ -138,14 +137,14 @@ const calmPage = () => { const a = document.activeElement; return /^\/(play|mode
 document.addEventListener('visibilitychange', () => { if (document.hidden) { VER.left = Date.now(); return; } if (Date.now() - VER.left > 20000) newer().then(() => { if (VER.old && !document.hidden && calmPage()) location.reload(); }); });
 setInterval(() => { if (!document.hidden) newer(); }, 90000);
 // the site's files stay on this device (sw.js); then the other pages are made ready, so opening one asks nobody
-const AHEAD = ['lobby', 'train', 'modes', 'daily', 'clone', 'home', 'user', 'puzzles', 'blunders', 'settings', 'review'], asked = new Set(), ahead = f => { if (!f || asked.has(f)) return; asked.add(f); import(`./views/${f}.js`).catch(() => asked.delete(f)); };
+const AHEAD = ['lobby', 'train', 'modes', 'daily', 'clone', 'board', 'user', 'puzzles', 'blunders', 'settings', 'review'], asked = new Set(), ahead = f => { if (!f || asked.has(f)) return; asked.add(f); import(`./views/${f}.js`).catch(() => asked.delete(f)); };
 function settle() {
   const idle = window.requestIdleCallback || (f => setTimeout(f, 60)), slow = navigator.connection && (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType || ''));
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || prefs.get('sw', false))) navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(r => { if (!slow) setTimeout(() => r.active && r.active.postMessage('fill'), 2500); }).catch(() => {});
   setTimeout(() => idle(() => Eng.init()), slow ? 6000 : 2600); // the engine is started when the page has long been standing
   if (!slow) { const L = AHEAD.slice(), next = () => { if (L.length) idle(() => { ahead(L.shift()); setTimeout(next, 120); }); }; setTimeout(next, 700); }
 }
-const viewOf = href => { const a = (href || '').split('/')[1] || ''; return { '': 'lobby', play: 'lobby', train: 'train', modes: 'modes', daily: 'daily', party: 'party', w: 'watch', friday: 'friday', clone: 'clone', analysis: 'home', profile: 'user', member: 'user', settings: 'settings', puzzles: 'puzzles', blunders: 'blunders', review: 'review', about: 'about', new: 'new', login: 'login', signup: 'login', friend: 'friend', admin: 'admin' }[a]; };
+const viewOf = href => { const a = (href || '').split('/')[1] || ''; return { '': 'lobby', play: 'lobby', train: 'train', modes: 'modes', daily: 'daily', party: 'party', w: 'watch', friday: 'friday', clone: 'clone', analysis: 'board', profile: 'user', member: 'user', settings: 'settings', puzzles: 'puzzles', blunders: 'blunders', review: 'review', about: 'about', new: 'new', login: 'login', signup: 'login', friend: 'friend', admin: 'admin' }[a]; };
 for (const e of ['pointerover', 'touchstart', 'focusin']) addEventListener(e, x => { const a = x.target.closest && x.target.closest('a[href^="/"]'); if (a) ahead(viewOf(a.getAttribute('href'))); }, { passive: true });
 
 export async function route() {
@@ -197,9 +196,7 @@ export async function route() {
     pageEnd(my); await shown;
   } catch (e) { console.error(e); pageEnd(my); main.replaceChildren(h('div', { class: 'box' }, h('h2', null, 'Something went wrong'), h('pre', null, String(e && e.message || e)), h('a', { class: 'button', href: '/' }, 'Back to Play'))); }
 }
-// the games of the player being analysed, loaded once per name
-let playerKey = ''; function player() { const k = S.site + ':' + S.user.toLowerCase(); if (k !== playerKey || (!S.games.length && !PLAYER.busy)) { playerKey = k; PLAYER.busy = true; userReady = loadUser({}).then(() => bus.emit('user')).catch(e => toast(e.message, 'bad')).finally(() => { PLAYER.busy = false; }); } return userReady; }
-const PLAYER = { busy: false };
+const player = () => gamesOf().catch(e => toast(e.message, 'bad'));
 async function cleanup() { await Promise.all([...USED].map(f => import(`./views/${f}.js`).then(m => m.cleanup?.()).catch(() => {}))); }
 
 export async function boot() {
@@ -224,7 +221,7 @@ export async function boot() {
   let wasIn = null; // re-route only when someone signs in or out, never mid-game
   bus.on('me', () => { const now = ME.user ? ME.user.name : ''; if (wasIn !== null && now !== wasIn) route(); wasIn = now; });
   // background updates refresh only pages that show data, never a game or drill in progress
-  bus.on('rerender', () => { if (/^\/analysis(\/(games|insights|openings))?\/?$/.test(location.pathname)) route(); });
+  bus.on('rerender', () => { if (/^\/analysis\/numbers\/?$/.test(location.pathname)) route(); });
   initTexts();
   loadMe(); startFeel(); startBar(); startLobby(); startSaves();
   // training arrived from another device: pages that show it are drawn again

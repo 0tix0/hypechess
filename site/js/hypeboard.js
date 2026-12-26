@@ -9,7 +9,7 @@ const FILES = 'abcdefgh', NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook
 const other = c => (c === 'white' ? 'black' : 'white'), colour = p => (p[0] === 'w' ? 'white' : 'black');
 const X = s => FILES.indexOf(s[0]), Y = s => +s[1] - 1, SQ = (x, y) => FILES[x] + (y + 1), on = (x, y) => x >= 0 && x < 8 && y >= 0 && y < 8;
 const el = (tag, cls, parent) => { const e = document.createElement(tag); e.className = cls; if (parent) parent.append(e); return e; };
-const BRUSH = { green: '#3fa66b', red: '#e0553f', blue: '#3b87d9', paleBlue: '#3b87d980', yellow: '#f0a92e', orange: 'var(--arrow, #f59a23)' };
+const BRUSH = { green: '#3fa66b', red: '#e0553f', blue: '#3b87d9', paleBlue: '#3b87d980', yellow: '#f0a92e', orange: 'var(--arrow, #f59a23)', fear: '#ff5a3ccc' };
 const EMPTY = new Map();
 
 export function read(fen) { // 'rnbq…' -> Map(square -> 'wK')
@@ -152,7 +152,7 @@ export function Board(root, config = {}) {
     if (ev.button) return; if (draw) { draw = null; ink(); } ev.preventDefault(); const a = document.activeElement; if (a && a !== document.body && /INPUT|TEXTAREA/.test(a.tagName)) a.blur();
     if (S.drawable.enabled && S.drawable.shapes && S.drawable.shapes.length) S.drawable.shapes = [];
     const had = S.selected; if (S.events.select) S.events.select(s);
-    if (had && had !== s && !(side(s) === side(had) && (mine(s) || soon(s)) && aim(had, s) === s) && tryMove(had, s)) return;
+    if (had && had !== s && (!(side(s) === side(had) && (mine(s) || soon(s)) && aim(had, s) === s) || (mine(had) && goals(had).includes(s))) && tryMove(had, s)) return;
     if (!mine(s) && !soon(s)) { S.selected = undefined; all(); return; }
     S.selected = s; drag = { e: alive.get(s), from: s, b, x: ev.clientX, y: ev.clientY, id: ev.pointerId, touch: ev.pointerType === 'touch', again: had === s, up: false }; root.classList.add('hold'); squares(); ink();
   }

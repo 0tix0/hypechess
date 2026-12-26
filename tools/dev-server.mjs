@@ -6,7 +6,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../site
 const listed = u => { const p = decodeURIComponent(u).replace(/(.)\/$/, '$1'); return fs.readFileSync(path.join(ROOT, '_redirects'), 'utf8').split('\n').some(l => { const [a, , c] = l.trim().split(/\s+/); return a && a[0] === '/' && c === '200' && (a.endsWith('/*') ? p.startsWith(a.slice(0, -1)) || p === a.slice(0, -2) : p === a); }); };
 const srv = http.createServer((req, res) => {
   if (req.url.startsWith('/api/')) {
-    const p = http.request({ host: '127.0.0.1', port: 8787, path: req.url, method: req.method, headers: req.headers }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+    const p = http.request({ host: '127.0.0.1', port: 8787, path: req.url, method: req.method, headers: { ...req.headers, host: 'localhost:8787' } }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
     req.pipe(p); p.on('error', e => { res.writeHead(502); res.end(String(e)); }); return;
   }
   let f = path.join(ROOT, decodeURIComponent(req.url.split('?')[0])); if (f.endsWith('/')) f += 'index.html';
@@ -17,7 +17,7 @@ const srv = http.createServer((req, res) => {
 });
 srv.on('upgrade', (req, sock, head) => {
   const up = net.connect(8787, '127.0.0.1', () => {
-    up.write(`${req.method} ${req.url} HTTP/1.1\r\n` + Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).join('\r\n') + '\r\n\r\n'); up.write(head);
+    up.write(`${req.method} ${req.url} HTTP/1.1\r\n` + Object.entries({ ...req.headers, host: 'localhost:8787' }).map(([k, v]) => `${k}: ${v}`).join('\r\n') + '\r\n\r\n'); up.write(head);
     sock.pipe(up).pipe(sock);
   });
   up.on('error', () => sock.destroy()); sock.on('error', () => up.destroy()); // a closed tab must not take the server down

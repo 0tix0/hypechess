@@ -6,8 +6,9 @@ import { kv, prefs, bus, liveGames } from './util.js';
 import { ME, api } from './account.js';
 import { S, setUser } from './data.js';
 import { gather, wear } from './look.js';
+import { join } from './foes.js';
 
-const ours = k => /^(me|look|streak|train|race|modes|odds|clonescore|traitorDays|traitorRun|blunders2:[a-z0-9:_-]{1,40})$/.test(k), on = () => ME.user && !ME.user.guest;
+const ours = k => /^(me|look|streak|train|race|modes|met|odds|clonescore|traitorDays|traitorRun|blunders2:[a-z0-9:_-]{1,40})$/.test(k), on = () => ME.user && !ME.user.guest;
 const read = async k => (k === 'me' ? prefs.get('me', null) : k === 'look' ? gather() : kv.get(k, null)), write = async (k, v) => { if (k === 'look') return wear(v); if (k === 'me') { prefs.set('me', v); if (v && v.user && !S.user) setUser(v.site, v.user); return; } quiet.add(k); try { await kv.set(k, v); } finally { quiet.delete(k); } };
 // what still has to be sent. It is written down, so closing the tab a second later loses nothing
 const quiet = new Set(), dirty = new Set(prefs.get('unsent', [])); let timer = 0, busy = null, last = 0;
@@ -21,7 +22,8 @@ const MERGE = {
 train: (a, b) => { const miss = { ...b.miss }, seen = { ...b.seen }; for (const [k, m] of Object.entries(a.miss || {})) miss[k] = miss[k] ? by(m, miss[k], x => x.due) : m; for (const [k, t] of Object.entries(a.seen || {})) seen[k] = Math.max(t, seen[k] || 0); for (const k in seen) if (seen[k] > Date.now() + 40 * 864e5) delete miss[k]; return { runs: [...new Map([...(b.runs || []), ...(a.runs || [])].map(r => [r.at, r])).values()].sort((p, q) => p.at - q.at).slice(-300), miss, seen }; },
   streak: (a, b) => { const x = a.lastDay === b.lastDay ? by(a, b, s => s.current) : (a.lastDay || '') > (b.lastDay || '') ? a : b, days = [...new Set([...(a.days || []), ...(b.days || [])])].sort().slice(-61); return { ...x, best: Math.max(a.best || 0, b.best || 0), days }; },
   race: (a, b) => { const st = {}, seen = { ...b.seen, ...a.seen }; for (const k of new Set([...Object.keys(a.st || {}), ...Object.keys(b.st || {})])) { const x = (a.st || {})[k], y = (b.st || {})[k]; if (!x || !y) { st[k] = x || y; continue; } const runs = [...new Map([...y.runs, ...x.runs].map(r => [r.at, r])).values()].sort((p, q) => p.at - q.at).slice(-60); st[k] = { r: (runs.at(-1) || x).r, n: Math.max(x.n, y.n), runs }; } for (const k in seen) { const x = (a.seen || {})[k], y = (b.seen || {})[k]; if (x && y) seen[k] = by(x, y, q => q.due); } return { st, seen, m: { ...b.m, ...a.m } }; },
-  modes: (a, b) => each(a, b, (x, y) => { const runs = [...new Map([...(y.runs || []), ...(x.runs || [])].map(r => [r.at, r])).values()].sort((p, q) => p.at - q.at).slice(-40), last = by(x, y, m => ((m.runs || []).at(-1) || {}).at); return { ...last, best: Math.max(x.best || 0, y.best || 0), n: Math.max(x.n || 0, y.n || 0), runs }; }),
+  modes: (a, b) => each(a, b, (x, y) => { const runs = [...new Map([...(y.runs || []), ...(x.runs || [])].map(r => [r.at, r])).values()].sort((p, q) => p.at - q.at).slice(-40), last = by(x, y, m => ((m.runs || []).at(-1) || {}).at); return { ...last, best: Math.max(x.best || 0, y.best || 0), n: Math.max(x.n || 0, y.n || 0), runs, ...(x.foes || y.foes ? { foes: join(x.foes, y.foes) } : {}) }; }),
+  met: (a, b) => each(a, b, (x, y) => by(x, y, o => (o.w || 0) + (o.l || 0) + (o.d || 0))),
   traitorDays: (a, b) => each(a, b, (x, y) => (y.late && !x.late ? x : y)), traitorRun: (a, b) => Math.max(a || 0, b || 0),
   odds: (a, b) => each(a, b, (x, y) => by(x, y, o => (o.w || 0) + (o.l || 0) + (o.d || 0))), clonescore: (a, b) => each(a, b, (x, y) => by(x, y, o => o.w + o.l + o.d)),
   blunders2: (a, b) => { const C = new Map(); for (const c of [...(b.cards || []), ...(a.cards || [])]) { const o = C.get(c.id); C.set(c.id, o ? by(c, o, x => (x.n || 0) * 1e14 + (x.due || 0)) : c); } const cards = [...C.values()].sort((x, y) => y.end - x.end).slice(0, 600), keep = new Set(cards.map(c => c.gid)), games = {}; for (const [k, g] of Object.entries({ ...b.games, ...a.games })) if (keep.has(k)) games[k] = g; return { ...b, ...a, cards, games, done: { ...b.done, ...a.done } }; },

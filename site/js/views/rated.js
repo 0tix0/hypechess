@@ -18,7 +18,8 @@ import { moveSound, play } from '../sound.js';
 import { endGame } from '../winfx.js';
 import { ME, POOL_NAME, POOL, loadMe } from '../account.js';
 import { markActivity } from '../streak.js';
-import { botName } from '../config.js';
+import { CFG, botName } from '../config.js';
+import { company, nextButton } from '../company.js';
 import { hunterPick, steerBook, huntSummary, humanPick, levelOf } from '../brain/hunter.js';
 import { Maia } from '../brain/maia.js';
 import { loadYou } from '../brain/you.js';
@@ -28,7 +29,7 @@ import { alreadyPlaying } from '../running.js';
 // the first move was already made on the Play board: it is played the moment the game is open
 let opening = null; export const startWith = uci => { opening = uci; };
 let cur = null; // the game on screen; everything belongs to it, so an old game can never touch a new one
-export function cleanup() { if (!cur) return; const c = cur; cur = null; c.dead = true; c.timers.forEach(clearTimeout); if (c.sock) c.sock.close(); if (c.clock) c.clock.stop(); uncount(c); }
+export function cleanup() { if (!cur) return; const c = cur; cur = null; c.dead = true; if (c.co) c.co.end(); c.timers.forEach(clearTimeout); if (c.sock) c.sock.close(); if (c.clock) c.clock.stop(); uncount(c); }
 function uncount(c) { if (c.counted) { c.counted = false; liveGames.n = Math.max(0, liveGames.n - 1); } }
 
 export async function render(root, id) {
@@ -88,7 +89,7 @@ export async function render(root, id) {
   }
   function onMsg(m) {
     if (m.t === 'state') {
-      const first = !G; G = m; over = m.status === 'over'; if (first && !over) loadYou(m.base).then(p => { persona = p; }).catch(() => {}); strength = strengthOf(m.botR, m.knob || 0); hold = null; botBusy = -1;
+      const first = !G; G = m; over = m.status === 'over'; if (first) { const t = tcOf(m.tc || m.base); company(ui, m.botR, { base: m.base, tc: t.label }).then(co => { if (cx.dead) return co.end(); cx.co = co; ui.players({ name: co.name, bot: true }, meInfo()); if (!over) co.hello(); }).catch(e => console.error(e)); } if (first && !over) loadYou(m.base).then(p => { persona = p; }).catch(() => {}); strength = strengthOf(m.botR, m.knob || 0); hold = null; botBusy = -1;
       const r = replay(Chess, m.moves); ch = r.ch; lastMv = r.list.at(-1) || null; SANS = r.list.map(x => x.san); freeUsed = !!m.sandbox;
       if (m.founder) setupFree(m);
       ui.orient(m.me); ui.players({ name: botName(m.botR), bot: true }, meInfo()); clock.t0me = m.base; metaFor();
@@ -150,10 +151,10 @@ export async function render(root, id) {
     if (m.clocks) setClocks(m.clocks); clock.stop(); cg.set({ movable: { color: undefined, dests: new Map() } }); cg.cancelPremove();
     uncount(cx); if (cx.sock) cx.sock.close();
     const res = m.result, [score, line] = resultText(winnerOf(res, G.me), res === 'abort' ? '' : reasonWord(m.reason));
-    ui.result(score, line); ui.controls(); ui.notice(''); metaFor(line);
+    ui.result(score, line); ui.controls(); ui.notice(''); metaFor(line); if (cx.co) cx.co.over(res);
     const post = ui.post;
-    ui.after(h('button', { class: 'button', onclick: () => newRated(G.tc || G.base, G.botR, G.me === 'w' ? 'b' : 'w') }, 'Rematch'),
-      h('a', { class: 'button button-empty', href: '/play' }, 'New opponent'),
+    const nx = res === 'win' ? nextButton(G.botR, CFG.v.play.bots, r => newRated(G.tc || G.base, r, G.me === 'w' ? 'b' : 'w')) : null;
+    ui.after(nx, h('button', { class: nx ? 'button button-empty' : 'button big', onclick: () => newRated(G.tc || G.base, G.botR, G.me === 'w' ? 'b' : 'w') }, 'Rematch'), nx ? null : h('a', { class: 'button button-empty', href: '/play' }, 'New opponent'),
       res !== 'abort' && SANS.length > 1 && !freeUsed ? h('a', { class: 'button button-empty review-btn', href: '/review/bot/' + encodeURIComponent(id) }, 'Game Review') : null);
     const r = m.rating; if (r) post.replaceChildren(ratingLine(r));
     if (res !== 'abort') endGame(cg, res, { title: ch.isCheckmate() ? 'Checkmate' : 'You win', loser: res === 'draw' ? null : col(res === 'win' ? botCol() : G.me), delta: r && !(r.provisional && Math.abs(r.delta) > 40) ? r.delta : null, note: r ? 'rating' : '', big: SANS.length > 9 }); loadMe();
@@ -165,7 +166,7 @@ export async function render(root, id) {
     const hist = ch.history({ verbose: true }); if (hist.length < 6) return;
     const g = { id: 'rated:' + id, site: 'bot', c: G.me, tc: String(G.base), san: hist.map(x => x.san), clk: hist.map(() => null), s: res === 'win' ? 1 : res === 'draw' ? 0.5 : 0, how: m.reason };
     import('../blunders.js').then(m => m.keepGame({ ...g, opp: botName(G.botR), end: Math.floor(Date.now() / 1000) })).catch(() => {});
-    await postGame(ui, g, { dead: () => cx.dead });
+    await postGame(ui, g, { dead: () => cx.dead, them: cx.co ? cx.co.name.replace(/^The /, 'the ') : 'the bot' });
   }
   // someone else's game: watch it instead
   fetch('/api/game/' + encodeURIComponent(id)).then(r => r.ok ? r.json() : r.status === 404 ? { none: true } : null).then(j => { if (cx.dead || !j) return;

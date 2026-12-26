@@ -311,5 +311,9 @@ export async function loadUser({ sync = false, onProgress = () => {}, months = 0
   bus.emit('data');
   return pre;
 }
+// the games of the player being looked at, loaded once per name
+let pKey = '', pNow = null, pBusy = false;
+export const samePlayer = () => { pKey = key(); };
+export function player() { const k = key(); if (k !== pKey || (!S.games.length && !pBusy)) { pKey = k; pBusy = true; pNow = loadUser({}).then(() => { bus.emit('user'); }).finally(() => { pBusy = false; }); pNow.catch(() => {}); } return pNow || Promise.resolve(); }
 export const lastSync = () => kv.get('synced:' + key(), null);
 export const UA = UA_NOTE;

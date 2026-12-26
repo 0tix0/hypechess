@@ -883,7 +883,7 @@ kbd { font: 600 11px 'Instrument Sans', sans-serif; color: var(--dim); border: 1
 .r-clock.running { background: #f0efe9; color: #171c19; } .r-clock.low { color: #ff8f7c; background: #43211b; } .r-clock.low.running { color: #fff; background: #d2412b; }
 [data-theme=light] .r-clock.running { background: #26332c; color: #fff; } [data-theme=light] .r-clock.low.running { background: #d2412b; }
 @media (min-width: 761px) {
-  .round, .clone-round { --bsz: calc(min(920px, 100vh - 136px, 100vw - var(--rail) - 372px) * var(--board-scale)); grid-template-columns: var(--bsz) minmax(290px, 360px); grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: 'top table' 'board table' 'board side' 'bot side'; gap: 0 16px; justify-content: center; }
+  .round, .clone-round { --bsz: calc(min(920px, 100vh - 136px - var(--sky, 0px), 100vw - var(--rail) - 372px) * var(--board-scale)); grid-template-columns: var(--bsz) minmax(290px, 360px); grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: 'top table' 'board table' 'board side' 'bot side'; gap: 0 16px; justify-content: center; }
   .r-top, .r-bot, .round.flipped .r-top, .round.flipped .r-bot { flex-direction: row; align-items: center; gap: 10px; min-height: 48px; } .r-bot, .round.flipped .r-bot { flex-direction: row; } .r-top .r-clock { order: 2; }
   .r-top .r-user, .r-bot .r-user, .round.flipped .r-top .r-user, .round.flipped .r-bot .r-user { flex: 1; min-width: 0; border: 0; background: none; padding: 0 2px; min-height: 0; flex-wrap: nowrap; }
   .r-name { font-size: 16px; max-width: 260px; } .r-mat { margin-left: 6px; } .r-mat .cap { width: 19px; height: 19px; margin-right: -8px; } .r-mat em { margin-left: 12px; }

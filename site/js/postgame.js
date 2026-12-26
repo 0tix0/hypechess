@@ -32,7 +32,7 @@ export async function postGame(ui, g, { dead = () => false, them = 'the bot' } =
 
 // up to three moves from the game, one square each. Find the better one and the square fills
 function fixPanel(ui, g, F) {
-  const cg = ui.cg, rank = Rank(F.length, { cls: 'pg-k' }), say = h('p', { class: 'pg-s', 'aria-live': 'polite' }), btn = h('button', { class: 'button', onclick: () => start() }, F.length === 1 ? 'Fix the move that cost you' : `Fix ${F.length} moves`), el = h('div', { class: 'pg-f' }, rank, say, btn);
+  const cg = ui.cg, rank = Rank(F.length, { cls: 'pg-k' }), say = h('p', { class: 'pg-s', 'aria-live': 'polite' }), btn = h('button', { class: 'button button-empty', onclick: () => start() }, F.length === 1 ? 'Fix the move that cost you' : `Fix ${F.length} moves`), el = h('div', { class: 'pg-f' }, rank, say, btn);
   let i = 0, tries = 0, t = 0; const none = { color: undefined, dests: new Map() }, say2 = (b, s, c = '') => { say.className = 'pg-s ' + c; say.replaceChildren(h('b', null, b), s ? ' ' + s : ''); };
   function start() {
     bus.emit('did', 'blunder');

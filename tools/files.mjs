@@ -9,7 +9,7 @@ const save = (p, s) => { if (text(p) !== s) fs.writeFileSync(path.join(ROOT, p),
 const code = new Map(), deps = p => { if (!code.has(p)) code.set(p, [...text(p).matchAll(/(?:^|\n|;)\s*(?:import|export)\s*(?:[^'"();]*?\sfrom\s*)?['"](\.[^'"]+)['"]/g)].map(m => path.posix.join(path.posix.dirname(p), m[1]))); return code.get(p); };
 const all = (p, seen = new Set()) => { if (seen.has(p)) return seen; seen.add(p); for (const d of deps(p)) all(d, seen); return seen; };
 const core = [...all('/js/boot.js')], own = v => [...all(`/js/views/${v}.js`)].filter(p => !core.includes(p));
-const VIEWS = { '': 'front', play: 'lobby', train: 'train', modes: 'modes', daily: 'daily', party: 'party', w: 'watch', friday: 'friday', clone: 'clone', analysis: 'home', puzzles: 'puzzles', blunders: 'blunders', profile: 'user', member: 'user', settings: 'settings', review: 'review', about: 'about', new: 'new', login: 'login', signup: 'login', admin: 'admin', friend: 'friend' };
+const VIEWS = { '': 'front', play: 'lobby', train: 'train', modes: 'modes', daily: 'daily', party: 'party', w: 'watch', friday: 'friday', clone: 'clone', analysis: 'board', puzzles: 'puzzles', blunders: 'blunders', profile: 'user', member: 'user', settings: 'settings', review: 'review', about: 'about', new: 'new', login: 'login', signup: 'login', admin: 'admin', friend: 'friend' };
 const need = Object.fromEntries([...new Set(Object.values(VIEWS))].map(v => [v, own(v).map(p => p.slice(4, -3))]));
 save('js/host.js', text('js/host.js').replace(/\/\*need\*\/[^]*?\/\*end\*\//, `/*need*/${JSON.stringify([VIEWS, need])}/*end*/`));
 save('index.html', text('index.html').replace(/<!--core-->[^]*?<!--end-->/, `<!--core-->${core.map(p => `<link rel="modulepreload" href="${p}">`).join('')}<!--end-->`));
@@ -24,16 +24,16 @@ const FREE = 'Free, no account needed.', modes = [...text('js/shared/room.js').m
   ['/daily', 'daily', 'Find the traitor: a new chess game every day', `One of your pieces works for the other side, all the others play well. Watch the moves and find it. Three guesses, a new game every day. ${FREE}`, 'daily'], ['/daily/*', 'daily', '', '', ''],
   ['/party', 'party', 'Open a chess party: one link for everybody', `For friends, a club, a class or a stream. People get their next game by themselves, and a table keeps score. ${FREE}`, 'party'], ['/party/*', 'invite-party', 'You are invited to a chess party', 'Open the link, type a name and play. You get your next game by itself, and a table keeps score. No account needed.', 'party'],
   ['/friday', 'friday', 'Traitor Friday: one hour of Traitor every week', `Every Friday at 18:00 UTC. You play again and again, against whoever is free, and the best one is the champion of the week. ${FREE}`, 'friday'],
-  ['/play', 'play', 'Play fast chess against bots that play like people', `15 seconds to 3 minutes, against bots of five levels, a friend through a link, or people. ${FREE}`, ''],
+  ['/play', 'play', 'Play fast chess against five characters', `The Pawn is new here, the Rook goes straight ahead, the King trusts nobody. 15 seconds to 3 minutes, from easy to very hard, or a friend with a link. ${FREE}`, ''],
   ['/puzzles', 'puzzles', 'Chess puzzles picked for your level', `Puzzles from real games, one after another, at your level. ${FREE}`, ''],
-  ['/analysis', 'analysis', 'Review your chess.com and Lichess games', `Open any of your games and see each mistake and the better move. ${FREE}`, ''],
+  ['/analysis', 'analysis', 'Free chess analysis board and game review', `Stockfish on every move: the evaluation, the best lines, and every mistake in your chess.com and Lichess games. As often as you like. ${FREE}`, ''],
   ['/blunders', 'blunders', 'Your blunders, one by one, until you find the right move', `Taken from your own chess.com or Lichess games. ${FREE}`, 'train'],
-  ['/about', 'about', 'About Hypechess', 'A free chess site for playing with friends: who makes it, what you can count on, how the clones and the trainer work, and where the numbers come from.', ''],
+  ['/about', 'about', 'About Hypechess', 'A free chess site where one of their pieces works for you: who makes it, what you can count on, how the clones and the trainer work, and where the numbers come from.', ''],
   ['/new', 'new', 'What’s new on Hypechess', 'New modes, new pages and everything else that changed lately, by day.', ''],
   ['/friend/*', 'invite', 'You are invited to a game of chess', 'Open the link and play. No account needed.', 'friend'],
   ...modes.flatMap(([, k, name, line]) => [[`/modes/${k}`, k, `${name}: chess with a twist`, `${line} Against a friend, the computer or anyone. ${FREE}`, k], [`/modes/${k}/*`, 'invite-' + k, `You are invited to a game of ${name}`, `${line} Open the link and play, no account needed.`, k]]),
-  ...modes.filter(m => /^(traitor|undercover-queen|secret-king|bomb|level-up)$/.test(m[1])).map(([, k, name, line]) => [`/w/${k}/*`, 'watch-' + k, `Watch this game of ${name}`, `${line} See how it ended, then play it yourself. ${FREE}`, k]),
-  ['/modes', 'modes', 'Chess modes to play with friends', `One of their knights secretly works for you. One of your pawns is really a queen. One of your pieces carries a bomb. ${modes.length} modes, against a friend, the computer or anyone. ${FREE}`, 'traitor'],
+  ...modes.filter(m => /^(traitor|level-up)$/.test(m[1])).map(([, k, name, line]) => [`/w/${k}/*`, 'watch-' + k, `Watch this game of ${name}`, `${line} See how it ended, then play it yourself. ${FREE}`, k]),
+  ['/modes', 'modes', 'Seven opponents, one of their pieces works for you', `Traitor, Level up and No turns: chess with one thing changed. Beat the Pawn, meet the Rook, and find out who is last. Or play a friend with a link. ${FREE}`, 'traitor'],
 ];
 // Google's rule for its ad code: not on pages with little text of our own. So it is on the front page, About and the research, and on nothing else
 const noAds = s => s.replace(/\s*<script async src="https:\/\/pagead2\.googlesyndication\.com[^]*?<\/script>/, '');
