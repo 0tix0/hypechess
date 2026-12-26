@@ -165,7 +165,8 @@ export async function route() {
     if (k in ROUTES) { key = k; args = parts.slice(n); break; }
     if (k in LEGACY) { go('/' + [LEGACY[k], ...parts.slice(n)].filter(Boolean).join('/'), true); return; }
   }
-  if (key == null) { // no such page
+  if (key == null) { // no page of the app: ask the server for it, unless this address was the first one opened
+    if (my > 1) { location.replace(location.href); return; }
     await cleanup(); document.title = 'Page not found · Hypechess'; $('#main').replaceChildren(h('div', { class: 'box empty' }, h('h2', null, 'Page not found'), h('a', { class: 'button', href: '/' }, 'Back to Play'))); pageEnd(my); return;
   }
   if (isHidden(key)) { go('/', true); return; } // paused features (see features.js)
@@ -216,7 +217,8 @@ export async function boot() {
     if (e.target.closest && e.target.closest('#write')) { e.preventDefault(); import('./writeus.js').then(m => m.writeUs()); return; }
     const a = e.target.closest && e.target.closest('a'); if (!a || a.target || a.hasAttribute('download') || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const href = a.getAttribute('href'); if (!href || !href.startsWith('/') || href.startsWith('//')) return;
-    if (/^\/(api|learn|privacy|terms|models|vendor|data|img|css|js|engine|board|piece|texture|flair|sound)(\/|$|\?)/.test(href) || /\.[a-z0-9]+$/i.test(href.split('?')[0])) return;
+    const at = href.split(/[/?#]/)[1]; if (at && at !== 'u' && !(at in ROUTES) && !(at in LEGACY)) return; // rules, research, the film, privacy …: ordinary pages, the browser opens them
+    if (/\.[a-z0-9]+$/i.test(href.split('?')[0])) return;
     e.preventDefault(); go(href);
   });
   let wasIn = null; // re-route only when someone signs in or out, never mid-game
