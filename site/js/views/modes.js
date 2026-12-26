@@ -58,7 +58,7 @@ async function hall(root, first) {
 async function invite(root, mode) {
   const my = seq; root.replaceChildren(h('div', { class: 'box friend-box' }, h('p', { class: 'muted' }, 'Opening a room…')));
   try { await (ME.ready || loadMe()); const { id } = await api('/mode/new', { mode, base: baseOf(mode) }); if (my === seq) go(`/modes/${mode}/${id}`, true); }
-  catch (e) { if (my === seq) root.replaceChildren(h('div', { class: 'box friend-box' }, h('h2', null, 'The room did not open'), h('p', { class: 'muted' }, e.message), h('a', { class: 'button', href: `/modes/${mode}/friend` }, 'Try again'))); }
+  catch (e) { if (my === seq) root.replaceChildren(h('div', { class: 'box friend-box' }, h('h2', null, 'The room did not open'), h('p', { class: 'muted' }, e.message), h('div', { class: 'row' }, h('a', { class: 'button', href: `/modes/${mode}/friend` }, 'Try again'), h('a', { class: 'button button-empty', href: `/modes/${mode}/play` }, 'Play the computer')))); }
 }
 async function seek(root, mode) { const my = seq; try { await (ME.ready || loadMe()); const { id } = await api('/mode/find', { mode, base: baseOf(mode) }); if (my === seq) go(`/modes/${mode}/${id}`); } catch (e) { toast(e.message, 'bad'); } }
 

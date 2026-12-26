@@ -4,10 +4,12 @@
 import { bus, prefs } from './util.js';
 
 export const ME = { user: undefined, ready: null }; // undefined = not loaded yet, null = signed out
+// no answer of our own: the server is full for today (Cloudflare's daily limit ends at midnight UTC) or it is down for a moment. What runs in the browser goes on
+const busy = n => (n === 429 ? `So many people came today that the server is full until ${new Date(new Date().setUTCHours(24, 0, 0, 0)).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}. The computer, the daily game, the clones and the trainer still work.` : n === 404 ? 'Server not available yet' : 'The server does not answer right now. Try again in a minute. The computer, the daily game, the clones and the trainer work without it.');
 export async function api(path, data, method) {
   const r = await fetch('/api' + path, { method: method || (data ? 'POST' : 'GET'), headers: data ? { 'content-type': 'application/json' } : {}, body: data ? JSON.stringify(data) : undefined, credentials: 'same-origin' });
   let j = null; try { j = await r.json(); } catch (e) {}
-  if (!r.ok) { const e = new Error((j && j.error) || (r.status === 404 ? 'Server not available yet' : 'Request failed (' + r.status + ')')); e.status = r.status; e.data = j; throw e; }
+  if (!r.ok) { const e = new Error((j && j.error) || busy(r.status)); e.status = r.status; e.data = j; throw e; }
   return j;
 }
 // pages are drawn for the person this browser belonged to a moment ago; the server's answer follows and corrects it if need be

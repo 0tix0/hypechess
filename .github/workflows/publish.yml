@@ -57,6 +57,6 @@ jobs:
         continue-on-error: true
         run: |
           # IndexNow (Bing, DuckDuckGo, Yandex, Seznam): only pages whose text changed in this push. The key is public by design: it proves the site is ours
-          git diff --name-only HEAD~1 -- site | grep -qE '^site/(research/|rules/|film|p/|index|privacy|terms|sitemap)' || exit 0
+          git diff --name-only HEAD~1 -- site | grep -qE '^site/(research/|rules/|film|ar|p/|index|privacy|terms|sitemap)' || exit 0
           sleep 45; curl -s https://hypechess.pro/sitemap.xml | grep -o '<loc>[^<]*' | cut -c6- | python3 -c "import sys,json; print(json.dumps(dict(host='hypechess.pro', key='63c0648490ad6bbb2824dbd80eeeddff', keyLocation='https://hypechess.pro/63c0648490ad6bbb2824dbd80eeeddff.txt', urlList=[l.strip() for l in sys.stdin if l.strip()])))" > /tmp/n.json
           curl -s -o /dev/null -w 'IndexNow answered %{http_code}\n' -H 'content-type: application/json; charset=utf-8' --data @/tmp/n.json https://api.indexnow.org/indexnow
