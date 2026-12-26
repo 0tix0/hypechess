@@ -19,7 +19,7 @@ export async function render(root) {
   const big = (sign, href, a, b, cls = 'button big md-f') => link(href, [signOf(sign), h('span', null, h('b', null, a), h('small', null, b))], cls);
   const scene = h('div', { class: 'cg-board-el' }), words = h('p', { class: 'dm-l' }), friend = big('link', '/modes/traitor/friend', 'Play a friend', 'Just send a link'), modes = Object.entries(MODES).filter(([, m]) => !m.race);
   root.replaceChildren(h('div', { class: 'fr' },
-    h('section', { class: 'fr-1' }, h('div', { class: 'fr-t' }, h('p', { class: 'fr-b' }, h('img', { src: '/img/logo.svg?v=4', alt: '' }), 'Hypechess'), h('h1', null, 'One of their pieces works for you.'),
+    h('section', { class: 'fr-1' }, h('div', { class: 'fr-t' }, h('p', { class: 'fr-b' }, h('img', { src: '/img/logo.svg?v=5', alt: '' }), 'Hypechess'), h('h1', null, 'One of their pieces works for you.'),
       h('p', { class: 'fr-s' }, 'Traitor is normal chess with one secret. Pick one of their knights or bishops. From move six on it obeys you, once. They did the same to you.'),
       h('div', { class: 'fr-go' }, friend, big('bot', '/modes/traitor/play', 'Play the computer', 'It starts easy', 'button button-empty big md-f')), h('p', { class: 'fr-o' }, 'Free, in your browser, no account.')),
       h('div', { class: 'fr-a' }, h('div', { class: 'board-wrap' }, scene), words)),

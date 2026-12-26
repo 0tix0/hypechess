@@ -96,7 +96,7 @@ export function Round(root, opts = {}) {
     controls(...btns) { ctlKey = null; ctl.replaceChildren(...btns.filter(Boolean)); },
     // redraw the buttons only when key changes: an open "Resign?" must survive the opponent's next move
     controlsFor(key, build) { if (key === ctlKey) return; ctlKey = key; ctl.replaceChildren(...build().filter(Boolean)); },
-    after(...btns) { follow.replaceChildren(...btns.filter(Boolean)); },
+    after(...btns) { follow.replaceChildren(...btns.filter(Boolean)); }, more: b => follow.append(b),
     // Lichess result block: "1-0" then "Checkmate • White is victorious"
     result(score, line) { if (score || line) ui.hush(false); resultEl.hidden = !score && !line; resultEl.replaceChildren(...(score ? [h('div', { class: 'r-score' }, score)] : []), h('div', { class: 'r-why' }, line || '')); movesEl.scrollTop = movesEl.scrollHeight; },
     meta(info) { metaEl.replaceChildren(gameMeta(info)); },

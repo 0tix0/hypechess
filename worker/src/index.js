@@ -16,6 +16,7 @@ export { Lobby, PvpRoom } from './pvp.js';
 import { isMode } from './mode.js';
 export { ModeRoom } from './mode.js';
 import * as ST from './stats.js';
+import * as SU from './studio.js';
 export { Stats } from './stats.js';
 export { KeyStore, RateLimiter } from './lib.js';
 
@@ -49,6 +50,7 @@ export default {
       if (p === '/api/save') return m === 'POST' ? await SV.put(req, env) : await SV.list(req, env, url);
       if (p === '/api/used' && m === 'POST') return json({ ok: true }); // pages from before 25 December 2026 still call this
       if (p === '/api/visit' && m === 'POST') return await ST.visit(req, env);
+      if (p === '/api/studio/main.js') return await SU.serve(req, env);
       if (p === '/api/admin/stats') return await ST.dashboard(req, env, url);
       if (p === '/api/admin/live') return await ST.dashboard(req, env, url, 'live');
       if (p === '/api/admin/visits') return await ST.dashboard(req, env, url, 'list');

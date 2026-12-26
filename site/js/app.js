@@ -97,7 +97,7 @@ function header() {
   // a dot on Daily until you have done today's
   const dot = () => todayLine().then(t => { const a = document.querySelector('#nav [data-k=daily]'); if (a) a.classList.toggle('fresh', t.open); }).catch(() => {}); setTimeout(dot, 400); bus.on('today', dot); document.addEventListener('visibilitychange', () => { if (!document.hidden) dot(); });
   return h('header', { id: 'top' },
-    h('div', { class: 'site-title' }, h('a', { href: '/', 'aria-label': 'Hypechess home' }, h('img', { src: '/img/logo.svg?v=4', alt: '' }), h('b', null, 'Hypechess'))),
+    h('div', { class: 'site-title' }, h('a', { href: '/', 'aria-label': 'Hypechess home' }, h('img', { src: '/img/logo.svg?v=5', alt: '' }), h('b', null, 'Hypechess'))),
     h('nav', { id: 'nav', 'aria-label': 'Main' }, ...NAV.map(([k, t, sec]) => h('a', { href: '/' + k, dataset: { k: sec } }, navIcon(k), h('span', null, t))), adminTab),
     h('div', { class: 'site-buttons' }, editButton(), challengeButton(), gear, acct));
 }

@@ -37,7 +37,7 @@ const HOLDS = new Set(['spy', 'open', 'queen', 'show', 'caught', 'boom', 'king']
 
 export function varGame(ui, net, mode, { you, names }) {
   const { cg, clock } = ui, wrap = ui.boardEl.parentNode, veil = h('div', { class: 'vg-veil', hidden: true }), info = h('div', { class: 'vg-i' }); wrap.append(veil); clock.onFlag = null;
-  const stage = Stage(cg), S = SECRET[mode]; let p = null, me = 0, watch = false, on = false, st = '', at0 = 0, last = null, base = 60, snaps = [], cards = { w: [], b: [] }, was = null, bottom = 'a', felt = false, seen = null, shown = -1e9;
+  const stage = Stage(cg), S = SECRET[mode]; let p = null, me = 0, watch = false, on = false, st = '', at0 = 0, last = null, base = 60, snaps = [], saw = [], cards = { w: [], b: [] }, was = null, bottom = 'a', felt = false, seen = null, shown = -1e9;
   const cover = (cls, ...k) => { veil.hidden = !k.length; veil.className = 'vg-veil ' + cls; veil.replaceChildren(...k.filter(Boolean)); }, mine = () => p && p.t === me, live = () => st === 'play' || st === 'hold', foe = () => names()[bottom === 'a' ? 'b' : 'a'] || 'Computer';
   ui.side.insertBefore(info, ui.post);
 
@@ -75,7 +75,7 @@ export function varGame(ui, net, mode, { you, names }) {
     const a = sq(o), b = sq(d), m = on && st === 'play' && mine() && p.win < 0 ? p.gen().find(x => (x & 63) === a && (x >> 6 & 63) === b) : null; if (m == null) return draw();
     const msg = { t: 'mv', m, n: p.n, ms: meta && meta.premove ? 0 : Math.round(now() - at0) }; clock.stop(); act(m, { show: p.ghost && p.spy[me] === a && p.b[b] > 0 }); net.send(msg, true); // sent last: in this tab the answer comes back at once
   }
-  function act(m, x = {}) { felt = !!x.felt; seen = null; const r = stage.play(p, m, draw, x); snaps.push(p.save()); ui.push(r.san, fen(p), r.last); say1(r, m); side1(); return r; }
+  function act(m, x = {}) { felt = !!x.felt; seen = null; const r = stage.play(p, m, draw, x); snaps.push(p.save()); saw[snaps.length - 2] = r.what || ''; ui.push(r.san, fen(p), r.last); say1(r, m); side1(); return r; }
   function say1(r, m) { // one line about what the rule just did
     const own = p.t !== me, n = NEWS[r.what]; if (n) { const [t, u, good = true] = n[watch ? 2 : own ? 0 : 1], sub = typeof u === 'function' ? u(NAME[r.piece] || 'piece') : u; if (HOLDS.has(r.what)) { shown = now(); stage.cinema(sq(r.last[1]), t, { good, sub }); } else stage.say(t, good); ui.notice(sub && /!$/.test(t) ? sub : t, good ? 'good' : 'bad'); } else if (r.what === 'blind') ui.notice(felt ? 'Their ghost is close: it can take your king' : `Their ghost jumped away from ${at(m & 63)}`, felt ? 'bad' : ''); else if (felt) ui.notice('Your king still feels their ghost', 'bad'); else ui.notice('');
   }
@@ -102,7 +102,7 @@ export function varGame(ui, net, mode, { you, names }) {
   }
 
   function setup(V, w, wa, go) {
-    bottom = w; watch = wa; me = V.col[w] === 'b' ? 1 : 0; ui.orient(V.col[w]); cover(''); ui.notice(''); ui.post.replaceChildren(); arrow(); last = null; felt = false; seen = null; snaps = []; cards = { w: [], b: [] }; const g = V.g; on = go && !wa; at0 = now(); clock.warned = false; cg.set({ highlight: { custom: new Map() }, events: { select: null } });
+    bottom = w; watch = wa; me = V.col[w] === 'b' ? 1 : 0; ui.orient(V.col[w]); cover(''); ui.notice(''); ui.post.replaceChildren(); arrow(); last = null; felt = false; seen = null; snaps = []; saw = []; cards = { w: [], b: [] }; const g = V.g; on = go && !wa; at0 = now(); clock.warned = false; cg.set({ highlight: { custom: new Map() }, events: { select: null } });
     if (!g) { p = new Pos(begin(mode)); st = ''; base = (V.opt && V.opt.base) || 60; ui.reset(fen(p), []); snaps = [p.save()]; clock.stop(); clock.t0me = base; clock.t = { me: base, op: base }; clock.draw(); draw(null); side1(); return; }
     p = new Pos(g.p); st = V.phase === 'over' ? 'over' : g.st; felt = !!g.felt; base = g.base / 1000; clock.t0me = base; cards = g.cards || cards; if (g.last != null) last = [at(g.last & 63), at(g.last >> 6 & 63)]; ui.reset(fen(p), []); snaps = [p.save()]; if (st === 'spy' && g.mine != null) hide(p, me, g.mine); draw(); clocks(g.clk, V.now); side1(); if (!go) return; if (st === 'spy') chooseSpy(g.until); else if (st === 'pick') choose(g.ids, g.until, g.mine);
   }
@@ -120,6 +120,7 @@ export function varGame(ui, net, mode, { you, names }) {
       on = false; felt = false; seen = null; cg.cancelPremove(); cover(''); const g = m.g; st = 'over'; if (g) { was = g.spies; if (g.clk) { const a = me ? 'b' : 'w', o = me ? 'w' : 'b'; clock.stop(); clock.t = { me: g.clk[a] / 1000, op: g.clk[o] / 1000 }; clock.draw(); } if (g.p) p = new Pos(g.p); } draw(); side1();
       if (S && was && !watch) { const s = was[me ? 'w' : 'b']; if (s != null) chip.replaceChildren(secret(`Their ${SAY[mode][2]}${S.theirs ? ' was your ' : mode === 'bomb' ? ' was on the ' : ' was the '}`, `${NAME[look(new Pos(begin(mode)).b[s])]} from ${at(s)}`)); } else chip.replaceChildren(); looked();
     },
+    film: () => ({ snaps, saw, spies: was || {}, moves: ui.list.map(m => [sq(m.last[0]), sq(m.last[1])]), hero: me ? 'b' : 'w' }),
     pause: () => Math.max(0, shown + 1250 - now()), kill() { on = false; clock.stop(); removeEventListener('keydown', keys); cg.el.removeEventListener('pointermove', peek); stage.kill(); p = null; },
   };
 }

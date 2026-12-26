@@ -1,9 +1,0 @@
-// stills of a film: node look.mjs MODE OUT b1,b2,… [w h scale samples]   (b in beats)
-import { chromium } from '/opt/npm-tools/node_modules/playwright/index.mjs'; import fs from 'node:fs';
-const [, , mode, out, bs, w = 540, h = 960, scale = 1, n = 6] = process.argv, b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage(); p.on('console', m => { if (!/GL Driver/.test(m.text())) console.log('page:', m.text().slice(0, 600)); }); p.on('pageerror', e => console.log('ERR', String(e).slice(0, 900)));
-await p.goto('http://localhost:8810/privacy'); const R = await p.evaluate(async ([mode, bs, w, h, scale, n]) => {
-  const q = '?' + Math.random(), { studio } = await import('/js/clip/gl.js'), { Film, BEAT } = await import('/js/clip/film.js' + q), { tell } = await import('/js/clip/story.js' + q), { LINES } = await import('/js/clip/lines.js' + q); const f = new FontFace('Anton', 'url(/font/anton-latin.woff2)'); document.fonts.add(await f.load());
-  const c = document.createElement('canvas'), tc = document.createElement('canvas'); tc.width = w; tc.height = h; const S = await studio(c, { w, h, scale, samples: n }), F = Film(tell(mode, ...LINES[mode])), L = [], fr = 1 / 30;
-  for (const b of bs) { const t = b * BEAT, t0 = performance.now(), txt = F.text(tc, t); S.draw(k => F.scene(Math.floor(t / fr) * fr + k * fr * .6), t, txt ? tc : null); L.push([b, Math.round(performance.now() - t0), c.toDataURL('image/jpeg', .9)]); } return L;
-}, [mode, bs.split(',').map(Number), +w, +h, +scale, +n]);
-const F = []; for (const [k, ms, d] of R) { const f = `shots/${out}-${k}.jpg`; F.push(f); fs.writeFileSync(f, Buffer.from(d.split(',')[1], 'base64')); } console.log(R.map(r => r[1]).join(' '), 'ms'); await b.close(); const { execFileSync } = await import('node:child_process'); execFileSync('python3', ['sheet.py', `shots/${out}.jpg`, ...F]);
