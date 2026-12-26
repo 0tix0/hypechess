@@ -10,7 +10,7 @@ import { NEWS } from '../news.js';
 let cur = null; export function cleanup() { if (cur) { cur.dead = true; if (cur.demo) cur.demo.end(); if (cur.see) cur.see.disconnect(); } cur = null; }
 const enter = path => { prefs.set('beenHere', true); go(path); };
 // a mode in one picture: the shadow tells the truth
-const pic = k => h('img', { src: `/img/mode/${k}.jpg?v=1`, alt: '', width: 640, height: 400, loading: 'lazy', decoding: 'async' });
+const pic = k => h('img', { src: `/img/mode/${k}.jpg?v=2`, alt: '', width: 640, height: 400, loading: 'lazy', decoding: 'async' });
 
 export async function render(root) {
   cleanup(); document.title = 'Hypechess · Chess with secrets';
