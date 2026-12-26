@@ -9,7 +9,7 @@ import { requireMod } from './admin.js';
 const DAY = 864e5, KEEP = 400; // rows are kept for 400 days
 const ROBOT = /bot\b|bot\/|crawl|spider|slurp|headless|lighthouse|pagespeed|preview|python|curl|wget|axios|node-fetch|monitor|uptime|phantom|scrap|mediapartners/i;
 const CLOUD = /amazon|aws|google cloud|google llc|microsoft|azure|digitalocean|hetzner|ovh|linode|akamai|oracle|vultr|choopa|contabo|leaseweb|alibaba|tencent|scaleway|cloudflare/i; // computers in data centres: a visit from there counts once somebody touched the page
-const ACTS = new Set(['name', 'bot', 'game', 'friend', 'clone', 'train', 'puzzle', 'blunder', 'review', 'daily', 'share', 'signup', 'login']); // and 'mode:<which>'
+const ACTS = new Set(['name', 'bot', 'game', 'friend', 'clone', 'train', 'puzzle', 'blunder', 'review', 'league', 'battle', 'daily', 'share', 'signup', 'login']); // and 'mode:<which>'
 const cut = (s, n) => String(s ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, n), int = (v, a, b) => Math.max(a, Math.min(b, Math.round(+v || 0)));
 
 // ---------- a browser's description of itself, in words ----------

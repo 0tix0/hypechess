@@ -1,0 +1,11 @@
+// Hypechess — seeing what gets taken: a short look ahead that only counts pieces and mates (AGPL-3.0-or-later). Included by roll.c
+#define WON 1000
+INL int stuff(const Pos* p, int c) { u64 u = p->c[c]; return cnt(u & p->t[P]) + 3 * cnt(u & (p->t[N] | p->t[B])) + 5 * cnt(u & p->t[R]) + 9 * cnt(u & p->t[Q]); }
+static int NODES;
+// only captures from here on
+static int quiet(const Pos* p, int a, int b, int d) { int c = p->stm, now = stuff(p, c) - stuff(p, c ^ 1); NODES++; if (now >= b || d <= 0) return now; if (now > a) a = now; u16 o[256]; int ck, n = legal(p, o, &ck), best = now; if (!n) return ck ? -WON : 0; u64 them = p->c[c ^ 1]; int w[256], k = 0;
+  for (int i = 0; i < n; i++) { int t = o[i] >> 6 & 63, pr = o[i] >> 12; if (!(them & BIT(t)) && !pr) continue; int g = (p->on[t] ? VAL[(p->on[t] - 1) % 6] : 0) + (pr == 1 ? 8 : 0); if (now + g < a) continue; int f = VAL[(p->on[o[i] & 63] - 1) % 6]; if (g < f && see(p, o[i]) < 0) continue; o[k] = o[i]; w[k++] = g * 16 - (f > 15 ? 15 : f); }
+  for (int i = 0; i < k; i++) { int m = i; for (int j = i + 1; j < k; j++) if (w[j] > w[m]) m = j; u16 x = o[m]; int y = w[m]; o[m] = o[i]; w[m] = w[i]; o[i] = x; w[i] = y; Pos q = *p; move_(&q, x); int v = -quiet(&q, -b, -a, d - 1); if (v > best) best = v; if (v > a) a = v; if (a >= b) break; } return best; }
+static int ahead(const Pos* p, int d, int a, int b, int ply) { if (d <= 0) { u16 o[256]; int ck; if (hits(p, kingsq(p, p->stm), occ_(p)) & p->c[p->stm ^ 1]) { int n = legal(p, o, &ck); if (!n) return -(WON - ply); if (ply < 8) d = 1; } if (d <= 0) return quiet(p, a, b, 6); }
+  u16 o[256]; int ck, n = legal(p, o, &ck); NODES++; if (!n) return ck ? -(WON - ply) : 0; if (NODES > 60000) return quiet(p, a, b, 4); int c = p->stm; u64 them = p->c[c ^ 1]; int w[256]; for (int i = 0; i < n; i++) { int t = o[i] >> 6 & 63, pr = o[i] >> 12; w[i] = them & BIT(t) ? 32 + VAL[(p->on[t] - 1) % 6] * 16 - (VAL[(p->on[o[i] & 63] - 1) % 6] & 15) : pr == 1 ? 150 : 0; }
+  int best = -2 * WON; for (int i = 0; i < n; i++) { int m = i; for (int j = i + 1; j < n; j++) if (w[j] > w[m]) m = j; u16 x = o[m]; int y = w[m]; o[m] = o[i]; w[m] = w[i]; o[i] = x; w[i] = y; Pos q = *p; move_(&q, x); int v = -ahead(&q, d - 1, -b, -a, ply + 1); if (v > best) best = v; if (v > a) a = v; if (a >= b) break; } return best; }

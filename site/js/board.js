@@ -19,14 +19,15 @@ export function flipBtn(cg) {
   const key = e => { if (!b.isConnected) return document.removeEventListener('keydown', key); if (e.key === 'f' && !e.ctrlKey && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) cg.toggleOrientation(); };
   setTimeout(() => document.addEventListener('keydown', key), 0); return b;
 }
-export function pickPromotion(boardEl, color, to, flipped) {
+// gone(): the game is over or the page has changed while they were still choosing
+export function pickPromotion(boardEl, color, to, flipped, gone = () => false) {
   if (prefs.get('autoQueen', true)) return Promise.resolve('q');
   return new Promise(res => {
-    const wrap = boardEl;
+    const wrap = boardEl, done = p => { clearInterval(watch); veil.remove(); box.remove(); res(p); }, watch = setInterval(() => { if (gone() || !wrap.isConnected) done('q'); }, 120); wrap.querySelectorAll('.promo, .promo-veil').forEach(e => e.remove());
     const f = to.charCodeAt(0) - 97, fromTop = (to[1] === '8') !== flipped;
     const box = h('div', { class: 'promo', style: `left:${(flipped ? 7 - f : f) * 12.5}%;${fromTop ? 'top:0' : 'bottom:0'}` },
-      ...['q', 'n', 'r', 'b'].map(p => h('button', { class: 'promo-p', 'aria-label': p, onclick: e => { e.stopPropagation(); box.remove(); res(p); } }, h('i', { class: `hbp ${color[0]}${p.toUpperCase()}` }))));
-    const veil = h('div', { class: 'promo-veil', onclick: () => { veil.remove(); box.remove(); res('q'); } });
+      ...['q', 'n', 'r', 'b'].map(p => h('button', { class: 'promo-p', 'aria-label': p, onclick: e => { e.stopPropagation(); done(p); } }, h('i', { class: `hbp ${color[0]}${p.toUpperCase()}` }))));
+    const veil = h('div', { class: 'promo-veil', onclick: () => done('q') });
     wrap.append(veil, box);
   });
 }
@@ -93,7 +94,7 @@ export class Live {
   async userMove(o, d, meta) {
     if (this.over || this.ch.turn() !== this.me) return;
     let promo = 'q';
-    if (needsPromo(this.ch, o, d) && !(meta && meta.premove)) { promo = await pickPromotion(this.cg.el, col(this.me), d, this.cg.orientation === 'black'); if (this.over || this.ch.turn() !== this.me) return; }
+    if (needsPromo(this.ch, o, d) && !(meta && meta.premove)) { promo = await pickPromotion(this.cg.el, col(this.me), d, this.cg.orientation === 'black', () => this.over); if (this.over || this.ch.turn() !== this.me) return; }
     let mv = null; try { mv = this.ch.move({ from: o, to: d, promotion: promo }); } catch (e) {}
     if (!mv) { this.sync(); return; }
     const pre = !!(meta && meta.premove);

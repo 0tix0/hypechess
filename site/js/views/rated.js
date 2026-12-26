@@ -141,7 +141,7 @@ export async function render(root, id) {
     const legal = ch.turn() === G.me && ch.moves({ square: o, verbose: true }).some(x => x.to === d);
     if (!legal && !free) return sync();
     let uci = o + d; const pre = !!(meta && meta.premove);
-    if (legal && needsPromo(ch, o, d)) { uci += pre ? 'q' : await pickPromotion(cg.el, col(G.me), d, cg.orientation === 'black'); if (cx.dead || over || ch.turn() !== G.me) return sync(); }
+    if (legal && needsPromo(ch, o, d)) { uci += pre ? 'q' : await pickPromotion(cg.el, col(G.me), d, cg.orientation === 'black', () => cx.dead || over); if (cx.dead || over || ch.turn() !== G.me) return sync(); }
     const mv = applyToken(ch, legal ? uci : uci + '!' + botCol()); // with the switch on, legal moves are still normal moves
     if (!mv) { if (free) toast('A king can\'t be taken with a free move.', 'bad'); return sync(); }
     if (!legal) freeUsed = true;

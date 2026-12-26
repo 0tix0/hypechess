@@ -190,7 +190,7 @@ async function show(root, id, src) {
     const myTurn = ch.turn() === me, legal = myTurn && ch.moves({ square: o, verbose: true }).some(x => x.to === d);
     if (!legal && !free) return sync();
     let uci = o + d;
-    if (legal && needsPromo(ch, o, d)) { uci += (m2 && m2.premove) ? 'q' : await pickPromotion(cg.el, col(me), d, cg.orientation === 'black'); if (cx.dead || over || ch.turn() !== me) return sync(); }
+    if (legal && needsPromo(ch, o, d)) { uci += (m2 && m2.premove) ? 'q' : await pickPromotion(cg.el, col(me), d, cg.orientation === 'black', () => cx.dead || over); if (cx.dead || over || ch.turn() !== me) return sync(); }
     const mv = applyToken(ch, legal ? uci : uci + '!' + other(me)); // with the switch on, legal moves are still normal moves
     if (!mv) { if (free) toast('A king can\'t be taken with a free move.', 'bad'); return sync(); }
     lastMv = mv; if (!legal) G.free = true; const pre = legal && !!(m2 && m2.premove); ui.push(mv.san, mv.fen, mv.last, mv); post(uci, !legal, 0, pre);

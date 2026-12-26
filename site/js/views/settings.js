@@ -1,5 +1,5 @@
 // Hypechess — Settings: a real board on the left, what you can change on the right (AGPL-3.0-or-later)
-import { h, prefs, toast, go, bus } from '../util.js';
+import { h, prefs, toast, go, bus, regionName } from '../util.js';
 import { ME, loadMe, api, logout, changePassword, known } from '../account.js';
 import { PIECES } from '../themes.js';
 import { pieceName, usePieces, useLook, boardName } from '../skin.js';
@@ -16,7 +16,6 @@ import { avatarEl, shrink, flagOf } from './user.js';
 
 const TABS = [['board', 'Board'], ['pieces', 'Pieces'], ['moves', 'Moves'], ['clock', 'Clock'], ['sound', 'Sound'], ['site', 'Site'], ['profile', 'Profile'], ['account', 'Account']], OLD = { password: 'account' };
 const COUNTRIES = 'AE AR AT AU BA BD BE BG BR CA CH CL CN CO CZ DE DK DZ EG ES FI FR GB GE GR HR HU ID IE IL IN IQ IR IS IT JO JP KE KR KW KZ LB LT LV LY MA MX MY NG NL NO NZ OM PE PH PK PL PS PT QA RO RS RU SA SD SE SG SI SK SY TH TN TR UA US UY UZ VN YE ZA'.split(' ');
-const regionName = (() => { try { const d = new Intl.DisplayNames(['en'], { type: 'region' }); return c => d.of(c); } catch (e) { return c => c; } })();
 let T = null, off = [];
 export function cleanup() { if (T) T.kill(); T = null; off.forEach(f => f()); off = []; sendCard(); }
 

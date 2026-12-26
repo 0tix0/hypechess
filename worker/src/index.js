@@ -17,6 +17,8 @@ import { isMode } from './mode.js';
 export { ModeRoom } from './mode.js';
 import { playable, nextFriday, fridayId } from './party.js';
 export { Party } from './party.js';
+import { leagueApi, leagueAdmin } from './league.js';
+export { LeagueRoom } from './league.js';
 import * as ST from './stats.js';
 import * as SU from './studio.js';
 import { knock, settings as pingSettings } from './ping.js';
@@ -73,7 +75,6 @@ export default {
       if (p === '/api/puzzle/result' && m === 'POST') return await PZ.puzzleResult(req, env);
       if (p === '/api/puzzle/seen') return await PZ.puzzleSeen(req, env);
       if (p === '/api/puzzle/run' && m === 'POST') return await PZ.puzzleRun(req, env);
-      if (p === '/api/daily' && m === 'POST') return await daily(req, env);
       if (p === '/api/texts') return await TX.texts(req, env);
       if (p === '/api/admin/text' && m === 'POST') return await TX.setText(req, env);
       if (p === '/api/game/new' && m === 'POST') return await newGame(req, env);
@@ -93,6 +94,7 @@ export default {
       if ((x = p.match(/^\/api\/live\/([A-Za-z0-9_-]{16})\/ws$/))) return await liveSocket(req, env, x[1]);
       if ((x = p.match(/^\/api\/live\/([A-Za-z0-9_-]{16})$/))) return await liveInfo(req, env, x[1]);
       if ((x = p.match(/^\/api\/lichess\/([A-Za-z0-9_-]{2,30})$/))) return await lichessGames(req, env, x[1], url);
+      if (p === '/api/league' || p.startsWith('/api/league/')) return await leagueApi(req, env, p.slice(11));
       if (p === '/api/leaderboard') return await leaderboard(req, env, url, ctx);
       if ((x = p.match(/^\/api\/user\/([A-Za-z0-9_-]{3,30})$/))) return await profile(req, env, x[1]);
       if ((x = p.match(/^\/api\/avatar\/([A-Za-z0-9_-]{3,30})$/))) return await PR.serveAvatar(req, env, x[1]);
@@ -109,6 +111,7 @@ export default {
       if (p === '/api/admin/undo' && m === 'POST') return await M.undo(req, env);
       if (p === '/api/admin/games') return await M.liveGames(req, env);
       if ((x = p.match(/^\/api\/admin\/game\/([A-Za-z0-9_-]{16})$/))) return await M.gameFull(req, env, x[1]);
+      if (p === '/api/admin/league') return await leagueAdmin(req, env);
       if (p === '/api/admin/flairs') return await M.flairs(req, env);
       if (p === '/api/admin/flair' && m === 'POST') return await M.flairUpload(req, env);
       if (p === '/api/admin/flair/delete' && m === 'POST') return await M.flairDelete(req, env);
@@ -149,13 +152,6 @@ async function newGame(req, env) {
   if (!r.ok) { await lobby(env, '/ended', { id }); return bad('Could not start the game', 500); }
   await env.DB.prepare('INSERT OR REPLACE INTO live_games (id, user_id, pool, tc, bot_r, rated, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, s.id, pool, tc, botR, rated ? 1 : 0, now()).run();
   return json({ id, rated, me, seed, knob });
-}
-// Find the traitor: how many found it at the first, second and third guess, and how many did not. Counts only, nobody's name
-async function daily(req, env) {
-  const b = await body(req), d = Math.round(+b.d), r = Math.round(+b.r), today = Math.floor((Date.now() - Date.UTC(2026, 11, 26)) / 864e5) + 1; if (!(d >= 1 && Math.abs(d - today) <= 1) || !(r >= 0 && r <= 3)) return bad('Bad result');
-  await limit(env, 'daily:' + ipPrefix(req), 12, 86400); const col = ['r0', 'r1', 'r2', 'r3'][r];
-  await env.DB.prepare(`INSERT INTO daily (day, ${col}) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET ${col} = ${col} + 1`).bind(d).run(); const x = await env.DB.prepare('SELECT r0, r1, r2, r3 FROM daily WHERE day = ?').bind(d).first();
-  return json({ n: [x.r1, x.r2, x.r3, x.r0] });
 }
 const lobby = (env, path, body) => env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://l' + path, { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
 const claim = (env, uid, game) => lobby(env, '/claim', { uids: [uid], game });

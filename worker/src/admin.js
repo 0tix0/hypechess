@@ -11,7 +11,7 @@ export async function requireMod(req, env) {
   if (s.role !== 'admin' && s.role !== 'mod') throw new HttpError(403, 'Moderators only');
   return s;
 }
-async function audit(env, actor, target, action, reason, before, after) {
+export async function audit(env, actor, target, action, reason, before, after) {
   await env.DB.prepare('INSERT INTO mod_actions (actor_id, target_id, action, reason, before, after, at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(actor, target, action, reason || null, before ? JSON.stringify(before) : null, after ? JSON.stringify(after) : null, now()).run();
 }

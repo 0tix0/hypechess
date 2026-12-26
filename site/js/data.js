@@ -222,46 +222,8 @@ export async function oneGame(id, gid, onText = () => {}) {
 }
 export const reviewLink = (id, gid) => `/review/cc/${encodeURIComponent(id)}/${encodeURIComponent(gid)}`;
 
-// ---------- PGN import (Lichess exports, chess.com downloads, anything) ----------
-let ChessP = null;
-async function Chess() { if (!ChessP) ChessP = import('../vendor/lib/chess-1.4.0.js').then(m => m.Chess); return ChessP; }
-export async function importPgn(text, me, onProgress = () => {}) {
-  me = me.toLowerCase();
-  const C = await Chess();
-  const parts = text.split(/\n(?=\[Event )/);
-  const out = [];
-  for (let i = 0; i < parts.length; i++) {
-    if (i % 100 === 0) { onProgress(`Reading game ${i + 1}/${parts.length}`); await sleep(0); }
-    const pgn = parts[i]; const H = headers(pgn);
-    if (!H.White || !H.Black) continue;
-    if (H.Variant && !/standard/i.test(H.Variant)) continue;
-    if (H.SetUp === '1') continue;
-    const white = H.White.toLowerCase() === me; if (!white && H.Black.toLowerCase() !== me) continue;
-    const { san, clk } = parseMoves(movetextOf(pgn));
-    const res = H.Result === '1/2-1/2' ? 0.5 : (H.Result === '1-0') === white ? 1 : 0;
-    let how = 'unknown'; const term = (H.Termination || '').toLowerCase();
-    if (/time/.test(term)) how = res === 0.5 ? 'timevsinsufficient' : 'timeout';
-    else if (/abandon/.test(term)) how = 'abandoned';
-    else {
-      try { const ch = new C(); for (const m of san) ch.move(m); how = ch.isCheckmate() ? 'checkmated' : ch.isStalemate() ? 'stalemate' : ch.isInsufficientMaterial() ? 'insufficient' : ch.isThreefoldRepetition() ? 'repetition' : res === 0.5 ? 'agreed' : 'resigned'; }
-      catch (e) { how = res === 0.5 ? 'agreed' : 'resigned'; }
-    }
-    const tc = (H.TimeControl || '-').replace(/\+0$/, '');
-    const base = +tc.split('+')[0];
-    const cls = base < 180 ? 'bullet' : base < 480 ? 'blitz' : 'rapid';
-    const d = (H.UTCDate || H.Date || '1970.01.01').replace(/\./g, '-'), t = H.UTCTime || '00:00:00';
-    const id = (H.Site && /lichess\.org\/(\w{8})/.exec(H.Site)?.[1]) || H.Link?.split('/').pop() || `imp-${d}-${t}-${i}`;
-    out.push({ id, site: 'li', url: /^https:/.test(H.Site || '') ? H.Site : (H.Link || null), tc, cls, rated: !/casual/i.test(H.Event || ''),
-      end: Date.parse(d + 'T' + t + 'Z') / 1000, c: white ? 'w' : 'b', opp: white ? H.Black : H.White,
-      r: +(white ? H.WhiteElo : H.BlackElo) || null, or: +(white ? H.BlackElo : H.WhiteElo) || null, s: res, how, san, clk, fen: null, acc: null,
-      eco: (H.Opening || '').slice(0, 60) });
-  }
-  out.sort((a, b) => a.end - b.end);
-  return out;
-}
-
 // ---------- precomputed engine data shipped with the site ----------
-export async function loadPrecomputed(site, user, onProgress = () => {}) {
+export async function loadPrecomputed(site, user, onProgress = () => {}, here = () => true) {
   try {
     const idx = await (await fetch('data/index.json', { cache: 'no-cache' })).json();
     const entry = idx.users.find(u => u.site === site && u.user.toLowerCase() === user.toLowerCase());
@@ -270,7 +232,7 @@ export async function loadPrecomputed(site, user, onProgress = () => {}) {
     if (entry.games && site !== 'cc') { onProgress('Loading saved games…'); games = await (await fetch(entry.games)).json(); }
     onProgress('Loading engine analysis…');
     const ev = await (await fetch(entry.evals)).json();
-    let n = 0;
+    let n = 0; if (!here()) return { games: null, evals: 0 };
     for (const [id, [e, m, b]] of Object.entries(ev)) { if (!S.evals.has(id)) { S.evals.set(id, { ev: e, mt: m, bm: b, src: 'sf16' }); n++; } }
     return { games, evals: n, built: idx.built };
   } catch (e) { return { games: null, evals: 0 }; }
@@ -278,14 +240,12 @@ export async function loadPrecomputed(site, user, onProgress = () => {}) {
 
 // ---------- persistence of the current user's data ----------
 export async function saveLocal() {
-  await kv.set('games:' + key(), S.games);
-  const own = {}; for (const [id, v] of S.evals) if (v.src === 'local') own[id] = v;
-  await kv.set('evals:' + key(), own);
+  const k = key(), games = S.games, own = {}; for (const [id, v] of S.evals) if (v.src === 'local') own[id] = v; // whose they are is decided now, not after the first of the two writes
+  await kv.set('games:' + k, games); await kv.set('evals:' + k, own);
 }
 export async function loadLocal() {
-  S.games = await kv.get('games:' + key(), []);
-  const own = await kv.get('evals:' + key(), {});
-  for (const [id, v] of Object.entries(own)) S.evals.set(id, v);
+  const k = key(), games = await kv.get('games:' + k, []), own = await kv.get('evals:' + k, {}); if (key() !== k) return; // somebody else was opened meanwhile
+  S.games = games; for (const [id, v] of Object.entries(own)) S.evals.set(id, v);
 }
 export function mergeGames(list) {
   const m = new Map(S.games.map(g => [g.id, g]));
@@ -295,25 +255,24 @@ export function mergeGames(list) {
 
 // Full load for the current user: local cache → precomputed → (optionally) live sync
 export async function loadUser({ sync = false, onProgress = () => {}, months = 0 } = {}) { // months: only the last ones, for a look at somebody else
-  await loadLocal();
-  const pre = await loadPrecomputed(S.site, S.user, onProgress);
-  if (pre.games && S.site !== 'cc') mergeGames(pre.games);
-  let syncError = null;
-  if (S.site !== 'li') {
-    const li = S.site === 'lc', last = await kv.get('synced:' + key(), 0);
+  // S holds one player. When another one is opened before this one is loaded, everything that still arrives here belongs to nobody on the screen and is dropped
+  const k = key(), site = S.site, user = S.user, here = () => key() === k, li = site === 'lc'; await loadLocal(); if (!here()) return null;
+  const pre = await loadPrecomputed(site, user, onProgress, here); if (!here()) return null; if (pre.games && site !== 'cc') mergeGames(pre.games);
+  if (site !== 'li') {
+    const last = await kv.get('synced:' + k, 0); if (!here()) return null;
     if (sync || !S.games.length || Date.now() - last > 3600e3) {
-      try { const recs = await (li ? liSync : ccSync)(S.user, onProgress, { months }); mergeGames(recs); await kv.set('synced:' + key(), Date.now()); }
-      catch (e) { syncError = e; if (sync || !S.games.length) { await saveLocal(); bus.emit('data'); throw e; } }
+      try { const recs = await (li ? liSync : ccSync)(user, onProgress, { months }); if (!here()) return null; mergeGames(recs); await kv.set('synced:' + k, Date.now()); }
+      catch (e) { if (!here()) return null; if (sync || !S.games.length) { await saveLocal(); if (here()) bus.emit('data'); throw e; } }
     }
-    try { S.profile = await (li ? liProfile : ccProfile)(S.user); } catch (e) { S.profile = null; }
+    let p = null; try { p = await (li ? liProfile : ccProfile)(user); } catch (e) { /* without a picture then */ } if (!here()) return null; S.profile = p;
   }
-  await saveLocal();
+  await saveLocal(); if (!here()) return null;
   bus.emit('data');
   return pre;
 }
 // the games of the player being looked at, loaded once per name
 let pKey = '', pNow = null, pBusy = false;
 export const samePlayer = () => { pKey = key(); };
-export function player() { const k = key(); if (k !== pKey || (!S.games.length && !pBusy)) { pKey = k; pBusy = true; pNow = loadUser({}).then(() => { bus.emit('user'); }).finally(() => { pBusy = false; }); pNow.catch(() => {}); } return pNow || Promise.resolve(); }
+export function player() { const k = key(); if (k !== pKey || (!S.games.length && !pBusy)) { pKey = k; pBusy = true; pNow = loadUser({}).then(() => { if (key() === k) bus.emit('user'); }).finally(() => { if (pKey === k) pBusy = false; }); pNow.catch(() => {}); } return pNow || Promise.resolve(); }
 export const lastSync = () => kv.get('synced:' + key(), null);
 export const UA = UA_NOTE;

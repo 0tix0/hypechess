@@ -5,14 +5,15 @@
 /clone/*                   /p/clone  200
 /train                     /p/train  200
 /clone                     /p/clone  200
+/league                    /p/league  200
+/league/*                  /p/league  200
+/battle                    /p/battle  200
+/battle/*                  /p/battle  200
 /cup                       /p/cup  200
 /duel                      /p/duel  200
 /duel/*                    /p/duel  200
-/daily                     /p/daily  200
-/daily/*                   /p/daily  200
 /party                     /p/party  200
 /party/*                   /p/invite-party  200
-/friday                    /p/friday  200
 /play                      /p/play  200
 /puzzles                   /p/puzzles  200
 /analysis                  /p/analysis  200
@@ -53,6 +54,7 @@
 /u/*                       /p/screen  200
 /friend                    /p/screen  200
 /w                         /p/screen  200
+/friday                    /p/screen  200
 # --- end
 /modes/undercover-queen    /modes  301
 /modes/undercover-queen/*  /modes  301

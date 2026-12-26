@@ -106,3 +106,5 @@ export function toast(msg, kind = '') {
 
 // number of live games on screen; background engine work pauses while one is running
 export const liveGames = { n: 0 };
+// EG → Egypt
+export const regionName = (() => { try { const d = new Intl.DisplayNames(['en'], { type: 'region' }); return c => d.of(c); } catch (e) { return c => c; } })();

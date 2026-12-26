@@ -25,7 +25,11 @@ export class Flash {
   // what people like these two do here: [{ uci, p, t }], and win, draw, loss for the side to move. For many positions at once
   async look(list) { await this.load(); return this.call(this.w[0], 'look', { list: list.map(start) }); }
   // the k moves people like them think of first, each played on n times: [{ uci, p, w (how often the side to move wins) }]. Fast enough for a player in time trouble
-  async choose(s, k, n, cost) { await this.load(); return this.call(this.w[0], 'choose', { s: start(s), k, n, cost }); }
+  async choose(s, k, n, cost, far) { await this.load(); return this.call(this.w[0], 'choose', { s: start(s), k, n, cost, far }); }
+  // the next move of one person (their bytes, from learn): { uci, secs, win }
+  async play(s, who) { await this.load(); return this.call(this.w[0], 'play', { s: start(s), who }); }
+  // somebody's openings, habits and pace, learned from their games in about a second: { who, games, moves }
+  async learn(list) { await this.load(); return this.call(this.w[0], 'learn', { list }); }
   // n futures from s. on(games): as they come. first: a move that is played (uci), cost: the seconds it took. Returns a function that stops it
   roll(s, n, on, { first = null, cost = -1, end = null } = {}) {
     let dead = false; const jobs = []; const me = { stop: () => { if (dead) return; dead = true; for (const [w, id] of jobs) { w.postMessage({ t: 'stop', stop: id }); this.wait.delete(id); } } };

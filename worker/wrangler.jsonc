@@ -27,7 +27,8 @@
       { "name": "PVP", "class_name": "PvpRoom" },
       { "name": "MODE", "class_name": "ModeRoom" },
       { "name": "STATS", "class_name": "Stats" },
-      { "name": "PARTY", "class_name": "Party" }
+      { "name": "PARTY", "class_name": "Party" },
+      { "name": "LEAGUE", "class_name": "LeagueRoom" }
     ]
   },
   "migrations": [
@@ -35,6 +36,7 @@
     { "tag": "v2", "new_sqlite_classes": ["Lobby", "PvpRoom"] },
     { "tag": "v3", "new_sqlite_classes": ["ModeRoom"] },
     { "tag": "v4", "new_sqlite_classes": ["Stats"] },
-    { "tag": "v5", "new_sqlite_classes": ["Party"] }
+    { "tag": "v5", "new_sqlite_classes": ["Party"] },
+    { "tag": "v6", "new_sqlite_classes": ["LeagueRoom"] }
   ]
 }

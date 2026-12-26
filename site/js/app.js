@@ -19,7 +19,7 @@ import { applySite } from './look.js';
 import { navIcon } from './icons.js';
 import { startLobby, challengeButton } from './lobbysock.js';
 import { startVisits } from './visits.js';
-import { todayLine } from './today.js';
+import { myClone, look } from './league.js';
 
 const USED = new Set(); // only pages that were opened need cleaning up (this used to download every page on the first visit)
 const load = file => { USED.add(file); return import(`./views/${file}.js`); };
@@ -34,12 +34,13 @@ const ROUTES = {
   'clone': ['clone', v('clone')],
   'duel': ['clone', v('duel')],
   'cup': ['clone', v('cup')],
+  'league': ['league', v('league')],
+  'battle': ['clone', v('battle')],
   'train': ['train', v('train')],
   'puzzles': ['puzzles', v('puzzles')],
   'puzzles/storm': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'storm'))],
   'puzzles/streak': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'streak'))],
   'modes': ['modes', v('modes')],
-  'daily': ['daily', v('daily')],
   'party': ['modes', v('party')],
   'w': ['modes', v('watch')],
   'friday': ['modes', v('friday')],
@@ -64,10 +65,10 @@ const ROUTES = {
   'admin': [null, v('admin')],
 };
 // old links keep working
-const LEGACY = { 'analysis/import': 'analysis', 'modes/second-chance': 'blunders/play', 'modes/time-bomb': 'modes', 'modes/prove-it': 'modes', 'modes/undercover-queen': 'modes', 'modes/secret-king': 'modes', 'modes/ghost': 'modes', 'modes/bomb': 'modes', 'modes/powers': 'modes', 'train/fix': 'blunders', 'bullet/finish': 'train/winning', 'bullet/scramble': 'train/scramble', 'bullet/opening': 'train/opening', 'bullet/dodge': 'train/answers', 'bullet/retake': 'train/answers', 'bullet/check': 'train/answers', 'bullet/flow': 'train/middlegame', bullet: 'train', fix: 'blunders', '@': 'member', members: 'member', games: 'analysis', dash: 'analysis', 'analysis/games': 'analysis', 'analysis/insights': 'analysis/numbers', 'analysis/openings': 'analysis/numbers', openings: 'analysis/numbers', start: 'analysis', review: 'analysis/review',
+const LEGACY = { daily: 'league', 'analysis/import': 'analysis', 'modes/second-chance': 'blunders/play', 'modes/time-bomb': 'modes', 'modes/prove-it': 'modes', 'modes/undercover-queen': 'modes', 'modes/secret-king': 'modes', 'modes/ghost': 'modes', 'modes/bomb': 'modes', 'modes/powers': 'modes', 'train/fix': 'blunders', 'bullet/finish': 'train/winning', 'bullet/scramble': 'train/scramble', 'bullet/opening': 'train/opening', 'bullet/dodge': 'train/answers', 'bullet/retake': 'train/answers', 'bullet/check': 'train/answers', 'bullet/flow': 'train/middlegame', bullet: 'train', fix: 'blunders', '@': 'member', members: 'member', games: 'analysis', dash: 'analysis', 'analysis/games': 'analysis', 'analysis/insights': 'analysis/numbers', 'analysis/openings': 'analysis/numbers', openings: 'analysis/numbers', start: 'analysis', review: 'analysis/review',
   drills: 'train', bots: 'play', convert: 'train', playbook: 'train', players: 'play', 'play/replay': 'play', 'play/clone': 'clone', forgot: 'recover', reset: 'recover',
   'train/daily': 'train', 'train/recap': 'train', 'train/won': 'train', 'train/mates': 'train', 'train/speedrun': 'train' };
-const NAV = [['play', 'Play', 'play'], ['train', 'Train', 'train'], ['modes', 'Modes', 'modes'], ['daily', 'Daily', 'daily'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis']];
+const NAV = [['play', 'Play', 'play'], ['train', 'Train', 'train'], ['modes', 'Modes', 'modes'], ['league', 'League', 'league'], ['clone', 'Clone', 'clone'], ['analysis', 'Analysis', 'analysis']];
 const UNDER = { blunders: 'train', puzzles: 'train' }; // pages that belong to a menu item
 
 function header() {
@@ -100,8 +101,8 @@ function header() {
     const msg = ME.banned || (ME.site && ME.site.announce) || (ME.site && ME.site.maintenance === 'on' ? 'Games are paused for maintenance. Analysis and training still work.' : '');
     if (msg) document.getElementById('top').after(h('div', { id: 'announce', class: ME.banned ? 'alert' : 'announce', role: 'status' }, msg));
   });
-  // a dot on Daily until you have done today's
-  const dot = () => todayLine().then(t => { const a = document.querySelector('#nav [data-k=daily]'); if (a) a.classList.toggle('fresh', t.open); }).catch(() => {}); setTimeout(dot, 400); bus.on('today', dot); document.addEventListener('visibilitychange', () => { if (!document.hidden) dot(); });
+  // a dot on League when your clone has played since you last looked
+  const dot = () => myClone().then(async m => { const a = document.querySelector('#nav [data-k=league]'); if (!a) return; if (!m || location.pathname.startsWith('/league')) return a.classList.remove('fresh'); const v = await look(m.k); a.classList.toggle('fresh', v.diary.some(x => x[1] > (m.seen || 0))); }).catch(() => {}); setTimeout(dot, 2500); bus.on('league', dot);
   return h('header', { id: 'top' },
     h('div', { class: 'site-title' }, h('a', { href: '/', 'aria-label': 'Hypechess home' }, h('img', { src: '/img/logo.svg?v=6', alt: '' }), h('b', null, 'Hypechess'))),
     h('nav', { id: 'nav', 'aria-label': 'Main' }, ...NAV.map(([k, t, sec]) => h('a', { href: '/' + k, dataset: { k: sec } }, navIcon(k), h('span', null, t))), adminTab),
@@ -121,7 +122,7 @@ async function openPlayer(main, name) {
   samePlayer(); if (my === seq) go('/analysis', true); // unless they went somewhere else meanwhile
 }
 
-const TITLES = { '': 'Play', play: 'Play', train: 'Hyperbullet trainer', blunders: 'Fix your blunders', friend: 'Play a friend', modes: 'Modes', daily: 'Find the traitor', party: 'Party', w: 'A game to watch', friday: 'Traitor Friday', clone: 'Clone', duel: 'Clone duel', cup: 'Clone cup', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', analysis: 'Analysis', 'analysis/numbers': 'Your games in numbers', settings: 'Settings', about: 'About', new: 'What’s new', profile: 'Your profile', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
+const TITLES = { '': 'Play', play: 'Play', train: 'Hyperbullet trainer', blunders: 'Fix your blunders', friend: 'Play a friend', modes: 'Modes', party: 'Party', w: 'A game to watch', friday: 'Traitor Friday', clone: 'Clone', duel: 'Clone duel', cup: 'Clone cup', league: 'Clone League', battle: 'Clone battle', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', analysis: 'Analysis', 'analysis/numbers': 'Your games in numbers', settings: 'Settings', about: 'About', new: 'What’s new', profile: 'Your profile', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
 let seq = 0;
 // a page change is one quick motion (feel.js). The bar at the top only shows when something is slow to arrive
 const PG = { bar: null, t: 0, first: true };
@@ -132,21 +133,21 @@ function pageEnd(my) { PG.first = false; if (my !== seq) return; clearTimeout(PG
 // open tabs pick up a new site version on their next page change (a real reload), or when you come back to a tab that only shows a page. Never in the middle of a game. Asked for on the side: no page waits for it
 const VER = { v: null, at: Date.now(), old: false, left: 0 };
 const getVer = () => fetch('/version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(t => t && t.trim()).catch(() => null);
-setTimeout(() => getVer().then(v => { VER.v = v; startVisits(v); }), 900);
+setTimeout(() => getVer().then(v => { VER.v = v; startVisits(v); }), 900); setTimeout(() => { if (!prefs.get('askedFun', false)) import('./askfun.js').then(m => m.startAsk()).catch(() => {}); }, 4000);
 async function newer() { if (!VER.v || VER.old || Date.now() - VER.at < 60000) return; VER.at = Date.now(); const v = await getVer(); VER.old = !!v && v !== VER.v; }
 // nothing is lost if this page loads again: no game, no drill, no open question, nothing half typed
 const calmPage = () => { const a = document.activeElement; return /^\/(play|modes|about|profile|member\/[^/]+|train\/\w+)?\/?$/.test(location.pathname) && !document.querySelector('.modal-veil, .wait-spin, .te-bar:not([hidden]), dialog[open]') && !(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { VER.left = Date.now(); return; } if (Date.now() - VER.left > 20000) newer().then(() => { if (VER.old && !document.hidden && calmPage()) location.reload(); }); });
 setInterval(() => { if (!document.hidden) newer(); }, 90000);
 // the site's files stay on this device (sw.js); then the other pages are made ready, so opening one asks nobody
-const AHEAD = ['lobby', 'train', 'modes', 'daily', 'clone', 'board', 'user', 'puzzles', 'blunders', 'settings', 'review'], asked = new Set(), ahead = f => { if (!f || asked.has(f)) return; asked.add(f); import(`./views/${f}.js`).catch(() => asked.delete(f)); };
+const AHEAD = ['lobby', 'train', 'league', 'modes', 'clone', 'board', 'user', 'puzzles', 'blunders', 'settings', 'review'], asked = new Set(), ahead = f => { if (!f || asked.has(f)) return; asked.add(f); import(`./views/${f}.js`).catch(() => asked.delete(f)); };
 function settle() {
   const idle = window.requestIdleCallback || (f => setTimeout(f, 60)), slow = navigator.connection && (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType || ''));
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || prefs.get('sw', false))) navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(r => { if (!slow) setTimeout(() => r.active && r.active.postMessage('fill'), 2500); }).catch(() => {});
   setTimeout(() => idle(() => Eng.init()), slow ? 6000 : 2600); // the engine is started when the page has long been standing
   if (!slow) { const L = AHEAD.slice(), next = () => { if (L.length) idle(() => { ahead(L.shift()); setTimeout(next, 120); }); }; setTimeout(next, 700); }
 }
-const viewOf = href => { const a = (href || '').split('/')[1] || ''; return { '': 'lobby', play: 'lobby', train: 'train', modes: 'modes', daily: 'daily', party: 'party', w: 'watch', friday: 'friday', clone: 'clone', duel: 'duel', cup: 'cup', analysis: 'board', profile: 'user', member: 'user', settings: 'settings', puzzles: 'puzzles', blunders: 'blunders', review: 'review', about: 'about', new: 'new', login: 'login', signup: 'login', friend: 'friend', admin: 'admin' }[a]; };
+const viewOf = href => { const a = (href || '').split('/')[1] || ''; return { '': 'lobby', play: 'lobby', train: 'train', modes: 'modes', party: 'party', w: 'watch', friday: 'friday', clone: 'clone', duel: 'duel', cup: 'cup', league: 'league', battle: 'battle', analysis: 'board', profile: 'user', member: 'user', settings: 'settings', puzzles: 'puzzles', blunders: 'blunders', review: 'review', about: 'about', new: 'new', login: 'login', signup: 'login', friend: 'friend', admin: 'admin' }[a]; };
 for (const e of ['pointerover', 'touchstart', 'focusin']) addEventListener(e, x => { const a = x.target.closest && x.target.closest('a[href^="/"]'); if (a) ahead(viewOf(a.getAttribute('href'))); }, { passive: true });
 
 export async function route() {

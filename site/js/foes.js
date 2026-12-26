@@ -18,10 +18,8 @@ export const FOES = {
     habit: { traitor: 'No habits. It sees what you leave alone, and it waits.', 'level-up': 'Every piece of it has a talent already.', 'no-turns': 'Its pieces are quicker than yours.' } },
 };
 export const ORDER = Object.keys(FOES);
-// one more, at the end of the row, once you have met the Pawn. It says it is the Pawn. grow: it plays better with every night
-FOES.other = { name: 'The Pawn', line: 'New here. Says what it thinks.', lv: { traitor: 1, 'level-up': 2, 'no-turns': 2 }, grow: 3.5, how: { nerve: .05, held: 200 }, rest: 1.9, voice: { hz: 210, kind: 'triangle', gain: 1.1 },
-  habit: { traitor: 'It plays a little better every night. Do not let it get late.', 'level-up': 'It plays better the longer you stay.', 'no-turns': 'Its pieces wake up faster the longer you stay.' } };
-export const everyone = S => (open(S, 'other') ? [...ORDER, 'other'] : ORDER);
+// The Pawn is not what it seems. games: how often you have sat opposite it. 0: something moved, was that its face? 1: it happens again and again · 2: it no longer hides, and gets better with every night
+export const slips = games => (games < 1 ? 0 : games < 3 ? 1 : 2), GROW = 3.5;
 // three things to do against each of them. f: what the game says about itself (facts), win: you won, s: seconds
 export const GOALS = {
   traitor: [['Beat THEM', f => f.win], ['Catch THEIR traitor', f => f.caught], ['Take a rook or the queen with yours', f => f.big]],
@@ -34,7 +32,7 @@ export const goalText = (t, who) => { const [a, b] = HE[who] || ['it', 'its']; r
 // ---------- how far you are. S: the store of one mode: { foes: { pawn: { w, l, run, m: [1, 0, 1] } } } ----------
 export const at = (S, who) => (S && S.foes && S.foes[who]) || { w: 0, l: 0, run: 0, m: [0, 0, 0] };
 // somebody is there for you once you have beaten the one before, or lost to them three times
-export const open = (S, who) => { if (who === 'other') return at(S, 'pawn').w > 0 || at(S, 'pawn').l >= 3 || at(S, 'other').w + at(S, 'other').l > 0; const i = ORDER.indexOf(who); return i <= 0 || at(S, who).w + at(S, who).l > 0 || at(S, ORDER[i - 1]).w > 0 || at(S, ORDER[i - 1]).l >= 3; };
+export const open = (S, who) => { const i = ORDER.indexOf(who); return i <= 0 || at(S, who).w + at(S, who).l > 0 || at(S, ORDER[i - 1]).w > 0 || at(S, ORDER[i - 1]).l >= 3; };
 export const next = S => ORDER.find(k => open(S, k) && !at(S, k).w) || ORDER.find(k => at(S, k).m.some(x => !x)) || 'traitor';
 // you know what they do once you have beaten them, or lost twice
 export const known = (S, who) => at(S, who).w > 0 || at(S, who).l >= 2;
@@ -42,4 +40,4 @@ export const known = (S, who) => at(S, who).w > 0 || at(S, who).l >= 2;
 export const strength = (S, who, mode) => Math.max(0, Math.min(16, FOES[who].lv[mode] + Math.max(-3, Math.min(3, at(S, who).run || 0))));
 export function record(S, who, mode, f, res) { const F = S.foes ||= {}, x = F[who] = { ...at(S, who), m: [...at(S, who).m] }, got = []; if (res === 'win') { x.w++; x.run = Math.max(1, (x.run || 0) + 1); } else if (res === 'loss') { x.l++; x.run = Math.min(-1, (x.run || 0) - 1); } GOALS[mode].forEach(([, ok], i) => { if (!x.m[i] && ok({ ...f, win: res === 'win' })) { x.m[i] = 1; got.push(i); } }); x.at = Date.now(); return got; }
 // two devices, one player: the better of both
-export const join = (a = {}, b = {}) => { const o = {}; for (const k of [...ORDER, 'other']) { const x = a[k], y = b[k]; if (!x && !y) continue; if (!x || !y) { o[k] = x || y; continue; } const z = (x.at || 0) > (y.at || 0) ? x : y; o[k] = { ...z, w: Math.max(x.w || 0, y.w || 0), l: Math.max(x.l || 0, y.l || 0), m: [0, 1, 2].map(i => ((x.m && x.m[i]) || (y.m && y.m[i]) ? 1 : 0)) }; } return o; };
+export const join = (a = {}, b = {}) => { const o = {}; for (const k of ORDER) { const x = a[k], y = b[k]; if (!x && !y) continue; if (!x || !y) { o[k] = x || y; continue; } const z = (x.at || 0) > (y.at || 0) ? x : y; o[k] = { ...z, w: Math.max(x.w || 0, y.w || 0), l: Math.max(x.l || 0, y.l || 0), m: [0, 1, 2].map(i => ((x.m && x.m[i]) || (y.m && y.m[i]) ? 1 : 0)) }; } return o; };

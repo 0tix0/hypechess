@@ -12,7 +12,7 @@ export function tile(f, cls = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 8 8'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = `<path d="${d.w}${d.d}"/>`; return h('span', { class: 'face pt ' + cls }, s, man('w' + f.man));
 }
 // the three things to do with clones
-export const cloneTabs = here => h('nav', { class: 'seg cl-tabs', 'aria-label': 'Clones' }, ...[['/clone', 'Play one'], ['/duel', 'Clone duel'], ['/cup', 'Cup']].map(([u, t]) => h('a', { href: u, 'aria-current': u === here ? 'page' : null }, t)));
+export const cloneTabs = here => h('nav', { class: 'seg cl-tabs', 'aria-label': 'Clones' }, ...[['/clone', 'Play one'], ['/battle', 'Battle'], ['/duel', 'Duel'], ['/cup', 'Cup']].map(([u, t]) => h('a', { href: u, 'aria-current': u === here ? 'page' : null }, t)));
 const CLS = ['bullet', 'blitz', 'rapid']; export const speedOf = tc => (+tc < 180 ? 'bullet' : 'blitz'), of = n => (/s$/i.test(n) ? n + '’' : n + '’s');
 const master = f => ({ id: f.id, name: f.name, short: first(f.name), sub: `${f.title} ${f.r}`, r: f.r, has: Object.keys(f.speeds), pic: c => tile(f, c), get: cls => famousPersona(f.id, cls), fam: true });
 const mine = x => ({ id: x.id, name: nameOf(x.id), short: nameOf(x.id), sub: x.r ? String(x.r) : isLi(x.id) ? 'Lichess' : 'chess.com', r: x.r || 1500, has: CLS, pic: c => photo(x.id, c), get: cls => loadPersona(x.id, cls) });

@@ -1,7 +1,7 @@
 // Hypechess — your games in numbers: /analysis/numbers (the analysis board is board.js) (AGPL-3.0-or-later)
 // Everything on the first screen comes straight from the results and the clocks, so it is there at once: no engine, no waiting.
 import { h, s, fint, toast, prefs, bus, sleep, tick, liveGames, go } from '../util.js';
-import { S, view, loadUser, saveLocal, importPgn, mergeGames, setUser, setTc, baseOf, reviewLink, isLi } from '../data.js';
+import { S, key, view, loadUser, saveLocal, setTc, baseOf, reviewLink, isLi } from '../data.js';
 import { analyse, TAG } from '../chesslib.js';
 import { analyseGame, Pool } from '../engine.js';
 import { clockText } from '../board.js';
@@ -90,10 +90,10 @@ export async function render(root) {
     const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 4), mx = top[0] ? top[0][1] : 1;
     mistakes.replaceChildren(h('h2', null, 'Your usual mistakes', h('small', null, `${(bl / n).toFixed(1)} blunders a game`)), ...top.map(([k, v]) => h('div', { class: 'an-bar2' }, h('span', null, TAG[k]), h('div', null, h('i', { style: `width:${100 * v / mx}%` })), h('b', null, String(v)))), h('div', { class: 'row' }, h('a', { class: 'button small', href: '/blunders' }, 'Fix them'), goBtn));
     async function check() {
-      const J = job = { stop: false }, pool = new Pool(), bar2 = h('div', { class: 'tbar' }, h('i')), txt = h('p', { class: 'muted small' }, 'Starting'); let d = 0;
+      const J = job = { stop: false }, k0 = key(), pool = new Pool(), bar2 = h('div', { class: 'tbar' }, h('i')), txt = h('p', { class: 'muted small' }, 'Starting'); let d = 0;
       mistakes.replaceChildren(h('h2', null, 'Your usual mistakes'), bar2, txt, h('button', { class: 'button button-empty small', onclick: () => { J.stop = true; } }, 'Stop'));
-      const next = todo.slice(), work = async () => { while (next.length && !J.stop) { while (liveGames.n > 0) await sleep(500); const g = next.shift(), e = await analyseGame(g, 25000, pool); if (J.stop) return; S.evals.set(g.id, e); d++; bar2.firstChild.style.width = 100 * d / todo.length + '%'; txt.textContent = `${d} of ${todo.length} games`; } };
-      await Promise.all(Array.from({ length: pool.n }, work)); pool.end(); await saveLocal(); bus.emit('evals'); if (job === J) job = null; if (mistakes.isConnected) drawMistakes();
+      const next = todo.slice(), work = async () => { while (next.length && !J.stop) { while (liveGames.n > 0) await sleep(500); const g = next.shift(), e = await analyseGame(g, 25000, pool); if (J.stop || key() !== k0) return; S.evals.set(g.id, e); d++; bar2.firstChild.style.width = 100 * d / todo.length + '%'; txt.textContent = `${d} of ${todo.length} games`; } };
+      await Promise.all(Array.from({ length: pool.n }, work)); pool.end(); if (key() === k0) { await saveLocal(); bus.emit('evals'); } if (job === J) job = null; if (mistakes.isConnected) drawMistakes();
     }
   }
 }
@@ -108,26 +108,4 @@ function raceChart(R) {
   sv.append(s('polyline', { points: line(2), class: 'op' }), s('polyline', { points: line(1), class: 'me' }));
   let a = Y(last[1]), b = Y(last[2]); if (Math.abs(a - b) < 12) { if (a < b) { a -= 6; b += 6; } else { a += 6; b -= 6; } }
   sv.append(s('text', { x: W - 30, y: a + 4, class: 'lm' }, 'You'), s('text', { x: W - 30, y: b + 4, class: 'lo' }, 'Them')); return sv;
-}
-
-export function pickFile() {
-  const inp = h('input', { type: 'file', accept: '.pgn,text/plain', style: { display: 'none' } });
-  document.body.append(inp);
-  inp.onchange = async () => {
-    const f = inp.files[0]; inp.remove(); if (!f) return;
-    const text = await f.text();
-    const name = prompt_like(text);
-    const recs = await importPgn(text, name, t => toast(t));
-    if (!recs.length) return toast(`No games for "${name}" in that file`, 'bad');
-    mergeGames(recs); await saveLocal(); bus.emit('data'); toast(`Imported ${recs.length} games`, 'ok'); bus.emit('rerender');
-  };
-  inp.click();
-}
-// The importing player is the current user; if no game matches, guess the most frequent player name
-function prompt_like(text) {
-  const me = S.user.toLowerCase();
-  if (text.toLowerCase().includes(`"${me}"`)) return me;
-  const c = {}; for (const m of text.matchAll(/^\[(?:White|Black) "([^"]+)"\]/gm)) c[m[1]] = (c[m[1]] || 0) + 1;
-  const top = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; if (top) { setUser(S.site, top[0]); return top[0].toLowerCase(); }
-  return me;
 }
