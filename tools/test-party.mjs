@@ -9,4 +9,6 @@ for (const kind of Object.keys(KINDS)) for (const N of [2, 3, 7, 40]) {
 }
 { // a timed one: nothing before it starts, over after the last game
   let now = 0, id = 0; const D = new Desk(freshParty('f', now, { starts: 60e3, ends: 120e3 }), { newId: () => 'q' + ++id }); D.join(1, 'a', 0); D.join(2, 'b', 0); ok(D.due(0) === 60e3, 'waits for the start'); D.tick(30e3); ok(!D.out.length, 'too early'); D.tick(60e3); ok(D.out.length === 1, 'starts on time'); D.tick(121e3); ok(!D.s.over, 'the last game may finish'); D.result('q1', 'a', 'king', 130e3); ok(D.s.over === 130e3, 'over after it'); ok(D.view(130e3).people[0][2] === 2, 'the last win counts'); }
+{ // the host ends it while a game runs: it still counts, and nobody gets a new one
+  let id = 0; const D = new Desk(freshParty('h', 0, { host: 1 }), { newId: () => 'z' + ++id }); for (const u of [1, 2, 3]) D.join(u, 'p' + u, 0); D.tick(5e3); const n = D.out.length; D.stop(6e3); D.result('z1', 'a', 'king', 20e3); ok(n === 1 && D.out.length === 1, 'no new game after the end'); ok(D.s.over === 20e3 && D.view(2e4).people[0][2] === 2, 'the last game counts'); }
 console.log(bad ? bad + ' wrong' : 'all right'); process.exit(bad ? 1 : 0);

@@ -60,6 +60,7 @@ export class Desk {
   }
 
   // ---------- time ----------
+  stop(now) { const s = this.s; if (s.over || (s.ends && s.ends <= now)) return; s.ends = now; this.dirty = true; this.tick(now); } // the host has had enough: the games that run are the last ones
   finish(now) { const s = this.s; if (s.over) return; s.over = now; this.dirty = true; }
   tick(now) {
     const s = this.s; if (s.over || now < s.starts) return; for (const [id, g] of Object.entries(s.games)) if (!g.ok && !g.asked && now >= g.at + SIT) { g.asked = true; this.out.push(['check', { id }]); }
