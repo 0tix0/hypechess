@@ -2,21 +2,27 @@
 // Only rules, no server: league.js keeps it, plays the games and answers the site. Tested on its own in tools/league-test.mjs.
 export const MIN = 60e3, BASE = 60, KINDS = { u: 'somebody’s clone', m: 'a master’s clone', h: 'a house clone' };
 // how far apart two ratings really are in this league (tools/flash/scale.c), so that a rating keeps its meaning at both ends of the table
-const AT = [400, 600, 800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2400, 2600, 2800, 3000, 3200, 3400], REAL = [0, 160, 297, 410, 617, 781, 912, 1108, 1225, 1317, 1381, 1448, 1513, 1561, 1604, 1626];
+const AT = [400, 600, 800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2400, 2600, 2800, 3000, 3200, 3400], REAL = [0, 162, 309, 414, 576, 761, 921, 1059, 1177, 1278, 1367, 1428, 1489, 1538, 1590, 1615];
 const real = r => { if (r <= AT[0]) return REAL[0] - (AT[0] - r) * .8; for (let i = 1; i < AT.length; i++) if (r < AT[i]) return REAL[i - 1] + (REAL[i] - REAL[i - 1]) * (r - AT[i - 1]) / (AT[i] - AT[i - 1]); return REAL.at(-1) + (r - AT.at(-1)) * .12; };
 export const expected = (a, b) => 1 / (1 + 10 ** ((real(b) - real(a)) / 400));
 // a Lichess rating as chess.com would count it (Lichess numbers are higher, most of all for beginners)
 export const fromLichess = r => Math.round(Math.max(200, Math.min(3400, r < 2500 ? 1.33 * r - 870 : r - 45)));
 export const keyOf = (name, li) => (li ? 'li:' : '') + String(name).toLowerCase();
-const FIELDS = ['i', 'k', 'n', 't', 'cc', 's', 'e', 'w', 'd', 'l', 'pk', 'nx', 'mk', 'st', 'y', 'a', 'ti', 'lo', 'sn']; // id, key, name, kind, country, strength, rating, won, drawn, lost, best, next game, joined, streak, rating this morning, picture, title, last opponents, when its owner last looked
+const FIELDS = ['i', 'k', 'n', 't', 'cc', 's', 'e', 'w', 'd', 'l', 'pk', 'nx', 'mk', 'st', 'y', 'a', 'ti', 'lo', 'sn', 'q']; // id, key, name, kind, country, strength, rating, won, drawn, lost, best, next game, joined, streak, rating this morning, picture, title, last opponents, when its owner last looked, the strength at which it really plays as well as its owner
 const pack = c => FIELDS.map(f => (f === 'e' || f === 'y' || f === 'pk' ? Math.round(c[f] * 10) / 10 : c[f])), unpack = a => Object.fromEntries(FIELDS.map((f, i) => [f, a[i]]));
+
+// habits make a clone play better or worse than its owner's rating. A few quick games against somebody ordinary with that rating show by how much, and the strength is set so that it comes out even
+const SLOPE = [[1000, .75], [1400, .9], [1800, .75], [2200, .7], [2600, .35], [9999, .24]];
+export function tune(E, who, r, rounds = [60, 140]) {
+  let q = r; const k = SLOPE.find(x => r < x[0])[1]; for (const n of rounds) { let s = 0; for (let i = 0; i < n; i++) { const me = { r: q, who }, he = { r }, g = E.game(i % 2 ? { white: he, black: me } : { white: me, black: he }); s += i % 2 ? 1 - g.res : g.res; } s = Math.max(.06, Math.min(.94, s / n)); q -= Math.max(-200, Math.min(200, .85 * (400 * Math.log10(s / (1 - s)) - 12) / k)); } return Math.round(Math.max(150, r - 260, Math.min(3500, r + 260, q)));
+}
 
 export class League {
   constructor(state = null, rnd = Math.random) { const s = state || {}; this.rnd = rnd; this.id = s.id || 1; this.gid = s.gid || 1; this.day = s.day || 0; this.played = s.played || 0; this.open = s.open || []; this.no = new Set(s.no || []); this.all = new Map(); this.by = new Map(); for (const a of s.all || []) this.put(unpack(a)); }
   state() { return { id: this.id, gid: this.gid, day: this.day, played: this.played, open: this.open, no: [...this.no], all: [...this.all.values()].map(pack) }; }
   put(c) { this.all.set(c.i, c); this.by.set(c.k, c); return c; }
   find(k) { return this.by.get(String(k || '').toLowerCase()) || null; }
-  add({ k, n, t, cc = '', s, a = '', ti = '' }, now) { const c = { i: this.id++, k, n, t, cc, s, e: s, w: 0, d: 0, l: 0, pk: s, nx: now + (t === 'u' ? 4e3 : this.rnd() * 40 * MIN), mk: now, st: 0, y: s, a, ti, lo: [], sn: now }; return this.put(c); }
+  add({ k, n, t, cc = '', s, a = '', ti = '', q = 0 }, now) { const c = { i: this.id++, k, n, t, cc, s, e: s, w: 0, d: 0, l: 0, pk: s, nx: now + (t === 'u' ? 4e3 : this.rnd() * 40 * MIN), mk: now, st: 0, y: s, a, ti, lo: [], sn: now, q }; return this.put(c); }
   drop(c) { this.all.delete(c.i); this.by.delete(c.k); this.open = this.open.filter(g => g.w !== c.i && g.b !== c.i); }
   playing(i) { return this.open.find(g => g.w === i || g.b === i) || null; }
   table() { if (!this.rank) this.rank = [...this.all.values()].sort((x, y) => y.e - x.e || x.i - y.i); return this.rank; }
