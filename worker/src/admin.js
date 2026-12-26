@@ -2,6 +2,7 @@
 import { json, bad, body, HttpError, now, limit, sha256 } from './lib.js';
 import { requireUser, validName } from './auth.js';
 import { getConfig, saveConfig as saveCfg } from './config.js';
+import { knock } from './ping.js';
 import { rate } from '../../site/js/shared/glicko2.js';
 
 const DAY = 864e5;
@@ -31,7 +32,7 @@ export async function overview(req, env, url) {
 export async function message(req, env, who) {
   const b = await body(req), text = String(b.text || '').trim().slice(0, 2000), contact = String(b.contact || '').trim().slice(0, 120), page = String(b.page || '').slice(0, 80);
   if (text.length < 3) return bad('Write a few words first.'); const ip = req.headers.get('cf-connecting-ip') || '?'; await limit(env, 'msg:' + (await sha256(ip)).slice(0, 16), 6, 3600); await limit(env, 'msg', 300, 86400);
-  await env.DB.prepare('INSERT INTO messages (at, text, contact, page, name) VALUES (?, ?, ?, ?, ?)').bind(now(), text, contact || null, page || null, who && !who.guest ? who.name : null).run(); return json({ ok: true });
+  await env.DB.prepare('INSERT INTO messages (at, text, contact, page, name) VALUES (?, ?, ?, ?, ?)').bind(now(), text, contact || null, page || null, who && !who.guest ? who.name : null).run(); await knock(env, 'message', `New message on Hypechess: ${text.slice(0, 500)}\nhttps://hypechess.pro/admin/messages`, 20); return json({ ok: true });
 }
 export async function messages(req, env) {
   const me = await requireMod(req, env); if (me.role !== 'admin') return bad('Only for the owner', 403);

@@ -19,6 +19,7 @@ import { playable, nextFriday, fridayId } from './party.js';
 export { Party } from './party.js';
 import * as ST from './stats.js';
 import * as SU from './studio.js';
+import { knock, settings as pingSettings } from './ping.js';
 export { Stats } from './stats.js';
 export { KeyStore, RateLimiter } from './lib.js';
 
@@ -53,6 +54,7 @@ export default {
       if (p === '/api/used' && m === 'POST') return json({ ok: true }); // pages from before 25 December 2026 still call this
       if (p === '/api/visit' && m === 'POST') return await ST.visit(req, env);
       if (p === '/api/studio/main.js') return await SU.serve(req, env);
+      if (p === '/api/admin/ping') return await pingSettings(req, env);
       if (p === '/api/admin/stats') return await ST.dashboard(req, env, url);
       if (p === '/api/admin/live') return await ST.dashboard(req, env, url, 'live');
       if (p === '/api/admin/visits') return await ST.dashboard(req, env, url, 'list');
@@ -75,10 +77,10 @@ export default {
       if (p === '/api/admin/text' && m === 'POST') return await TX.setText(req, env);
       if (p === '/api/game/new' && m === 'POST') return await newGame(req, env);
       if (p === '/api/cast/new' && m === 'POST') return await newCast(req, env);
-      if (p === '/api/mode/new' && m === 'POST') return await newMode(req, env);
-      if (p === '/api/mode/find' && m === 'POST') return await newMode(req, env, true);
+      if (p === '/api/mode/new' && m === 'POST') return await newMode(req, env, ctx);
+      if (p === '/api/mode/find' && m === 'POST') return await newMode(req, env, ctx, true);
       if (p === '/api/mode/open' && m === 'GET') { const r = await env.MODE.get(env.MODE.idFromName('lobby')).fetch('https://m/open', { method: 'POST', body: '{}' }); return json(await r.json()); }
-      if (p === '/api/party/new' && m === 'POST') return await newParty(req, env);
+      if (p === '/api/party/new' && m === 'POST') return await newParty(req, env, ctx);
       if (p === '/api/friday') return await friday(env);
       let x;
       if ((x = p.match(/^\/api\/party\/([A-Za-z0-9]{8}|friday\d{4}-\d\d-\d\d)(\/ws)?$/))) return x[2] ? await partySocket(req, env, x[1]) : await partyInfo(env, x[1]);
@@ -173,17 +175,18 @@ async function newCast(req, env) {
   return json({ id });
 }
 // a mode with somebody else: a room and a link to it, or a seat with whoever waits for the same mode (see mode.js)
-async function newMode(req, env, find = false) {
+const modeName = m => (m === 'mix' ? 'a different mode every game' : m.replace(/-/g, ' ').replace(/^./, c => c.toUpperCase()));
+async function newMode(req, env, ctx, find = false) {
   const s = await A.requireUser(req, env), b = await body(req); await limit(env, 'newmode:' + s.id, 60, 3600); if (!isMode(b.mode)) return bad('Unknown mode');
   const id = [...crypto.getRandomValues(new Uint8Array(8))].map(x => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'[x % 56]).join('');
-  if (find) { const r = await env.MODE.get(env.MODE.idFromName('lobby')).fetch('https://m/find', { method: 'POST', body: JSON.stringify({ id, mode: b.mode, base: +b.base || 60, uid: s.id }) }); return r.ok ? json(await r.json()) : bad('Could not look for an opponent', 500); }
+  if (find) { const r = await env.MODE.get(env.MODE.idFromName('lobby')).fetch('https://m/find', { method: 'POST', body: JSON.stringify({ id, mode: b.mode, base: +b.base || 60, uid: s.id }) }); if (!r.ok) return bad('Could not look for an opponent', 500); const j = await r.json(); if (!j.found && s.role !== 'admin') ctx.waitUntil(knock(env, 'seek', `Somebody is looking for a game of ${modeName(b.mode)}. Sit down: https://hypechess.pro/modes/${b.mode}/${j.id}`)); return json(j); }
   const r = await env.MODE.get(env.MODE.idFromName(id)).fetch('https://m/init', { method: 'POST', body: JSON.stringify({ id, mode: b.mode, opt: { base: +b.base || 60 } }) }); return r.ok ? json({ id }) : bad('Could not open the room', 500);
 }
 // a party: one link for as many people as want to come (see party.js)
 const partyOf = (env, id) => env.PARTY.get(env.PARTY.idFromName(id));
-async function newParty(req, env) {
+async function newParty(req, env, ctx) {
   const s = await A.requireUser(req, env), b = await body(req); await limit(env, 'newparty:' + s.id, 20, 3600); if (!playable(b.mode)) return bad('Unknown mode'); const id = [...crypto.getRandomValues(new Uint8Array(8))].map(x => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'[x % 56]).join(''), nick = nickOf(s, b.name);
-  const r = await partyOf(env, id).fetch('https://p/init', { method: 'POST', body: JSON.stringify({ id, name: `${nick}${/s$/i.test(nick) ? '’' : '’s'} party`, host: s.id, mode: b.mode, base: +b.base || 180, kind: String(b.kind) }) }); return r.ok ? json({ id }) : bad('Could not open the party', 500);
+  const r = await partyOf(env, id).fetch('https://p/init', { method: 'POST', body: JSON.stringify({ id, name: `${nick}${/s$/i.test(nick) ? '’' : '’s'} party`, host: s.id, mode: b.mode, base: +b.base || 180, kind: String(b.kind) }) }); if (r.ok && s.role !== 'admin') ctx.waitUntil(knock(env, 'party', `${nick} opened a party (${modeName(b.mode)}): https://hypechess.pro/party/${id}`)); return r.ok ? json({ id }) : bad('Could not open the party', 500);
 }
 async function partyInfo(env, id) { const r = await partyOf(env, id).fetch('https://p/info'); return r.ok ? json(await r.json()) : bad('This party is over.', 404); }
 const nickOf = (s, nick) => (s && s.guest && /^[A-Za-z0-9_-]{2,25}$/.test(nick || '') ? nick : s ? s.name : 'Guest'); // a visitor may bring a name, an account has its own
