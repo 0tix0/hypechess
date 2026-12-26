@@ -33,6 +33,11 @@
 /modes/no-turns/*          /p/invite-no-turns  200
 /modes/powers              /p/powers  200
 /modes/powers/*            /p/invite-powers  200
+/w/traitor/*               /p/watch-traitor  200
+/w/undercover-queen/*      /p/watch-undercover-queen  200
+/w/secret-king/*           /p/watch-secret-king  200
+/w/bomb/*                  /p/watch-bomb  200
+/w/level-up/*              /p/watch-level-up  200
 /modes                     /p/modes  200
 /login                     /p/screen  200
 /login/*                   /p/screen  200
@@ -57,6 +62,7 @@
 /member/*                  /p/screen  200
 /u/*                       /p/screen  200
 /friend                    /p/screen  200
+/w                         /p/screen  200
 # --- end
 /play          /  200
 /play/*        /  200

@@ -5,7 +5,8 @@ import { MODES, baseFor } from '../../site/js/shared/room.js';
 
 const KEEP = 864e5, ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(x => ABC[x % 56]).join('');
 const send = (ws, t) => { try { ws.send(typeof t === 'string' ? t : JSON.stringify(t)); } catch (e) { /* closed */ } }, FLOOD = new WeakMap();
-export const playable = m => Object.hasOwn(MODES, String(m)) && !MODES[m].race;
+export const playable = m => m === 'mix' || (Object.hasOwn(MODES, String(m)) && !MODES[m].race);
+const timeFor = (m, b) => baseFor(m === 'mix' ? 'traitor' : m, b);
 
 export class Party extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.d = null; this.busy = false; }
@@ -22,7 +23,7 @@ export class Party extends DurableObject {
   async crown() { const v = this.d.view(Date.now()), top = v.people.filter(p => p[2] > 0).slice(0, 3).map(p => [p[1], p[2], p[3]]); if (top.length) await this.env.DB.prepare('INSERT OR REPLACE INTO fridays (day, top, n, at) VALUES (?, ?, ?, ?)').bind(v.id.slice(7), JSON.stringify(top), v.people.length, Date.now()).run(); }
   async fetch(req) {
     const url = new URL(req.url), p = url.pathname, now = Date.now();
-    if (p === '/init') { const b = await req.json(); if (!(await this.load())) { this.d = new Desk(freshParty(b.id, now, { ...b, base: baseFor(b.mode, +b.base) }), { newId }); this.d.dirty = true; await this.flush(); } return Response.json({ id: this.d.s.id }); }
+    if (p === '/init') { const b = await req.json(); if (!(await this.load())) { this.d = new Desk(freshParty(b.id, now, { ...b, base: timeFor(b.mode, +b.base) }), { newId }); this.d.dirty = true; await this.flush(); } return Response.json({ id: this.d.s.id }); }
     if (!(await this.load())) return new Response('no party', { status: 404 }); const d = this.d, s = d.s;
     if (p === '/info') return Response.json({ id: s.id, name: s.name, mode: s.mode, base: s.base, kind: s.kind, starts: s.starts, ends: s.ends, over: s.over, people: Object.values(s.people).filter(x => x.on).length });
     if (p === '/over') { const b = await req.json(); d.result(b.id, b.win, b.why, now); await this.flush(); return Response.json({ ok: true }); }
@@ -37,7 +38,7 @@ export class Party extends DurableObject {
     if (typeof raw !== 'string' || raw.length > 300 || !(await this.load())) return; const now = Date.now(), f = FLOOD.get(ws) || { t: now, n: 0 }; if (now - f.t > 5000) { f.t = now; f.n = 0; } f.n++; FLOOD.set(ws, f); if (f.n > 60) return; let m; try { m = JSON.parse(raw); } catch (e) { return; } if (!m || typeof m !== 'object') return;
     const a = ws.deserializeAttachment() || {}, d = this.d, s = d.s; if (m.t === 'ping') return send(ws, { t: 'pong', at: m.at, now }); if (m.t === 'sync') return send(ws, d.view(now)); if (s.over) return;
     if (a.uid) { if (m.t === 'rest') d.rest(a.uid, !!m.on, now); else if (m.t === 'next') d.next(a.uid, now); }
-    if (a.host) { if (m.t === 'set') d.set({ mode: playable(m.mode) ? m.mode : null, base: m.base || m.mode ? baseFor(playable(m.mode) ? m.mode : s.mode, +m.base || s.base) : null, kind: Object.hasOwn(KINDS, String(m.kind)) ? m.kind : null }, now); else if (m.t === 'end') d.finish(now); else if (m.t === 'kick') { const u = Object.keys(s.people).find(x => s.people[x].k === +m.k); if (u) { d.kick(+u, now); for (const w of this.ctx.getWebSockets()) if ((w.deserializeAttachment() || {}).uid === +u) { send(w, { t: 'you', k: 0, out: true }); try { w.close(1000); } catch (e) { /* gone */ } } } } }
+    if (a.host) { if (m.t === 'set') d.set({ mode: playable(m.mode) ? m.mode : null, base: m.base || m.mode ? timeFor(playable(m.mode) ? m.mode : s.mode, +m.base || s.base) : null, kind: Object.hasOwn(KINDS, String(m.kind)) ? m.kind : null }, now); else if (m.t === 'end') d.finish(now); else if (m.t === 'kick') { const u = Object.keys(s.people).find(x => s.people[x].k === +m.k); if (u) { d.kick(+u, now); for (const w of this.ctx.getWebSockets()) if ((w.deserializeAttachment() || {}).uid === +u) { send(w, { t: 'you', k: 0, out: true }); try { w.close(1000); } catch (e) { /* gone */ } } } } }
     if (d.dirty || d.out.length) await this.flush();
   }
   async webSocketClose(ws, code) {

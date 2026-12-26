@@ -19,6 +19,7 @@ import { varGame } from '../vargame.js';
 import { freeGame } from '../freegame.js';
 import { Demo } from '../demos.js';
 import { signOf } from '../modesign.js';
+import { SHOWN, showSomeone } from '../shown.js';
 
 let live = null, sub = null, seq = 0;
 export function cleanup() { seq++; if (live) live.kill(); live = null; if (sub) sub.cleanup(); sub = null; }
@@ -98,9 +99,11 @@ async function match(root, mode, id, P = null) {
     D.begin(m, who(), true); end(m, true);
   }
   if (!id) net.begin(); else cover(h('b', null, 'Connecting…')); // from here on the referee talks
-  function buttons() { if (P) return ui.after(...P.buttons(watching())); ui.after(...(watching() ? [] : [rematch(V, seat, net, !!id), id ? '' : h('a', { class: 'button button-empty', href: `/modes/${mode}/friend` }, 'Play a friend')]), h('a', { class: 'button button-empty', href: '/modes' }, 'All modes')); }
+  // the game that just ended as a link, if both secrets and every move are known here
+  const tellBtn = () => { const f = over && SHOWN.includes(mode) && D.film ? D.film() : null; if (!f || !f.whole || f.raw.length < 6) return ''; const N = { [V.col.a]: names.a || 'Guest', [V.col.b]: names.b || 'Computer' }; return h('button', { class: 'button button-empty', type: 'button', onclick: () => showSomeone({ mode, hero: f.hero, spies: f.spies, raw: f.raw, names: N, win: V.win ? V.col[V.win] : null, why: V.why }, `${N.w} against ${N.b}, ${K.name}`) }, 'Show someone'); };
+  function buttons() { if (P) return ui.after(...P.buttons(watching()), tellBtn()); ui.after(...(watching() ? [] : [rematch(V, seat, net, !!id), id ? '' : h('a', { class: 'button button-empty', href: `/modes/${mode}/friend` }, 'Play a friend')]), tellBtn(), h('a', { class: 'button button-empty', href: '/modes' }, 'All modes')); }
   async function end(m, quiet = false) {
-    over = true; V.phase = 'over'; V.score = m.score; V.win = m.win; V.again = { a: false, b: false }; const a = who(), res = !m.win ? 'draw' : m.win === a ? 'win' : 'loss', w = m.win ? V.col[m.win] : null; D.over(m, res); people(); ui.controls();
+    over = true; V.phase = 'over'; V.score = m.score; V.win = m.win; V.why = m.why; V.again = { a: false, b: false }; const a = who(), res = !m.win ? 'draw' : m.win === a ? 'win' : 'loss', w = m.win ? V.col[m.win] : null; D.over(m, res); people(); ui.controls();
     ui.result(w === 'w' ? '1-0' : w === 'b' ? '0-1' : '½-½', watching() ? (m.win ? `${names[m.win]} wins` : 'Draw') : endText(m.why, res)); if (!quiet) endGame(ui.cg, res, { title: 'You win', loser: res === 'draw' || ['king', 'found', 'boom'].includes(m.why) ? null : col(res === 'win' ? V.col[opp()] : V.col[a]) }); if (P) P.over(id, res, watching(), quiet); buttons();
     if (!quiet && !watching() && K.turns && ME.user && ME.user.role === 'admin') import('../reel.js').then(async R => { const at = await R.keepMode(mode, D.film(), { names: { [V.col.a]: names.a, [V.col.b]: names.b }, over: m.why, win: w, title: `${K.name} against ${names[opp()] || 'the computer'}` }); if (at && over && my === seq) ui.more(R.button(at)); }).catch(() => {});
     if (id || quiet) return; markActivity('mode').catch(() => {}); const S = (await store())[mode] || S0, was = S0.lv; S.w = (S.w || 0) + (res === 'win'); S.l = (S.l || 0) + (res === 'loss'); S.d = (S.d || 0) + (res === 'draw'); const step = res === 'win' ? 1 : res === 'loss' ? -1 : 0;

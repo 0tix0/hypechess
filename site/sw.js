@@ -3,7 +3,7 @@
 // fingerprint, so an old one can never be taken for a new one. When a page opens, the server is asked one thing: which version is live.
 const BOX = 'hypechess', LIST = '/files.json', KEPT = /^\/(js|css|font|img|piece|sound|texture|board|flair)\//;
 // addresses that are the app itself; guides, privacy and terms are ordinary pages and always come from the server
-const APP = /^\/(play|train|analysis|member|players|profile|settings|playbook|about|new|login|signup|forgot|recover|reset|admin|u|bullet|blunders|friend|puzzles|clone|game|review|fix|drills|daily|party|friday|bots|games|openings|start|dash|@|convert|modes|today)?(\/|$)/;
+const APP = /^\/(play|train|analysis|member|players|profile|settings|playbook|about|new|login|signup|forgot|recover|reset|admin|u|bullet|blunders|friend|puzzles|clone|game|review|fix|drills|daily|party|friday|w|bots|games|openings|start|dash|@|convert|modes|today)?(\/|$)/;
 let L = null, renewing = null;
 const box = () => caches.open(BOX), wait = ms => new Promise(r => setTimeout(r, ms)), key = (p, M) => `${p}?h=${M.f[p]}.${M.s}`;
 const list = async () => { if (L) return L; const r = await (await box()).match(LIST); if (r) L = await r.json(); return L; };

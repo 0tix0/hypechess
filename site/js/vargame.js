@@ -1,6 +1,7 @@
 // Hypechess — a game in one of the modes with turns, on the page (AGPL-3.0-or-later)
 // The referee (shared/table.js) says what happened, stage.js shows it, and this file joins them to your hand, your clock and your choices.
-import { h, now } from './util.js';
+import { h, now, prefs } from './util.js';
+import { icon } from './round.js';
 import { col } from './board.js';
 import { Stage, fen, anywhere, sign, badge } from './stage.js';
 import { Pos, begin, hide, follow, sq, at, side, look, KINDS, N, B, R, K, J, CARDS, SECRET, WAKE } from './shared/variant.js';
@@ -37,7 +38,8 @@ const HOLDS = new Set(['spy', 'open', 'queen', 'show', 'caught', 'boom', 'king']
 
 export function varGame(ui, net, mode, { you, names }) {
   const { cg, clock } = ui, wrap = ui.boardEl.parentNode, veil = h('div', { class: 'vg-veil', hidden: true }), info = h('div', { class: 'vg-i' }); wrap.append(veil); clock.onFlag = null;
-  const stage = Stage(cg), S = SECRET[mode]; let p = null, me = 0, watch = false, on = false, st = '', at0 = 0, last = null, base = 60, snaps = [], saw = [], cards = { w: [], b: [] }, was = null, bottom = 'a', felt = false, seen = null, shown = -1e9;
+  const stage = Stage(cg), S = SECRET[mode]; let p = null, me = 0, watch = false, on = false, st = '', at0 = 0, last = null, base = 60, snaps = [], saw = [], raw = [], cards = { w: [], b: [] }, was = null, bottom = 'a', felt = false, seen = null, shown = -1e9;
+  const hid = () => !!S && prefs.get('hideSecret', false); // somebody watches your screen: your secret is not shown on it
   const cover = (cls, ...k) => { veil.hidden = !k.length; veil.className = 'vg-veil ' + cls; veil.replaceChildren(...k.filter(Boolean)); }, mine = () => p && p.t === me, live = () => st === 'play' || st === 'hold', foe = () => names()[bottom === 'a' ? 'b' : 'a'] || 'Computer';
   ui.side.insertBefore(info, ui.post);
 
@@ -45,14 +47,14 @@ export function varGame(ui, net, mode, { you, names }) {
   const dests = () => { const M = new Map(); for (const m of p.gen()) { const a = at(m & 63), L = M.get(a); if (L) L.push(at(m >> 6 & 63)); else M.set(a, [at(m >> 6 & 63)]); } return M; };
   // a king somebody could take right now glows: yours, or theirs when it is your move
   function glow() { if (p.win >= 0) return false; const a = p.kings[me], b = p.kings[1 - me]; if (felt || (a >= 0 && p.attacked(a, 1 - me))) return col(me ? 'b' : 'w'); if (mine() && b >= 0 && p.gen([], true).some(m => (m >> 6 & 63) === b)) return col(me ? 'w' : 'b'); return false; }
-  function marks() { const M = new Map(), k = p.crown && !watch ? p.spy[me] : -1; if (live() && k >= 0 && p.win < 0 && p.attacked(k, 1 - me)) M.set(at(k), 'check'); if (seen != null && p.b[seen] > 0) { const L = []; p.from(seen, p.b[seen], side(p.b[seen]), L, false); for (const m of L) M.set(at(m >> 6 & 63), 'peek'); } return M; }
+  function marks() { const M = new Map(), k = p.crown && !watch ? p.spy[me] : -1; if (live() && !hid() && k >= 0 && p.win < 0 && p.attacked(k, 1 - me)) M.set(at(k), 'check'); if (seen != null && p.b[seen] > 0) { const L = []; p.from(seen, p.b[seen], side(p.b[seen]), L, false); for (const m of L) M.set(at(m >> 6 & 63), 'peek'); } return M; }
   function draw(l = last) {
     last = l; if (!p || !ui.live) return; const go = on && st === 'play' && p.win < 0, L = go && mine() ? dests() : new Map(), spy = p.traitor ? p.spy[me] : -1;
-    cg.set({ fen: fen(p), turnColor: p.t ? 'black' : 'white', lastMove: l || undefined, check: live() ? glow() : false, ...(st === 'spy' ? {} : { highlight: { custom: marks() } }), movable: { free: false, color: on ? col(me ? 'b' : 'w') : undefined, dests: L, extra: spy >= 0 && p.n >= WAKE ? new Set([at(spy)]) : null, events: { after: mv } }, premovable: { enabled: live(), showDests: true, ahead: s => anywhere(p, sq(s)) } }); stage.dress(p, { me: watch ? -1 : me, all: st === 'over' });
+    cg.set({ fen: fen(p), turnColor: p.t ? 'black' : 'white', lastMove: l || undefined, check: live() ? glow() : false, ...(st === 'spy' ? {} : { highlight: { custom: marks() } }), movable: { free: false, color: on ? col(me ? 'b' : 'w') : undefined, dests: L, extra: spy >= 0 && p.n >= WAKE ? new Set([at(spy)]) : null, events: { after: mv } }, premovable: { enabled: live(), showDests: true, ahead: s => anywhere(p, sq(s)) } }); stage.dress(p, { me: watch || hid() ? -1 : me, all: st === 'over' });
   }
   function side1() { // what the mode wants you to know, beside the board and beside your clock
     const o = bottom === 'a' ? 'b' : 'a', L = []; if (mode === 'powers') { for (const [t, s] of [[me, bottom], [1 - me, o]]) { const c = t ? 'b' : 'w', ids = cards[c]; L.push(h('div', { class: 'vg-pw' }, h('h3', null, watch ? names()[s] : s === bottom ? 'You' : 'They'), ids.length ? h('div', { class: 'cd-l' }, ...ids.map(id => h('div', { class: 'cd sm', title: CARDS[id].text }, art(id, c), h('b', null, CARDS[id].name)))) : h('p', { class: 'muted' }, 'No power yet'))); } const n = p ? 6 - Math.floor(p.n / 2) % 6 : 0; if (p && p.n < 48) chip.replaceChildren(h('span', null, 'Next power in ', h('b', { class: 'n' }, n))); else chip.replaceChildren(); }
-    info.replaceChildren(...L); if (S && p && st !== 'over') { const s = p.spy[me], w = SAY[mode][2]; chip.replaceChildren(watch || !live() ? '' : s >= 0 ? secret(`Your ${w}: `, `${NAME[look(p.b[s])]} on ${at(s)}`, p.traitor && p.n < WAKE ? `, wakes in ${Math.ceil((WAKE - p.n) / 2)}` : '') : h('span', { class: 'muted' }, `Your ${w} is used or gone`)); }
+    info.replaceChildren(...L); if (S && p && st !== 'over') { const s = p.spy[me], w = SAY[mode][2]; const eye = h('button', { class: 'vg-eye' + (hid() ? ' off' : ''), type: 'button', title: hid() ? 'Show it' : 'Hide it, if somebody watches your screen', 'aria-label': hid() ? 'Show my secret' : 'Hide my secret', onclick: () => { prefs.set('hideSecret', !hid()); draw(); side1(); } }, icon('eye')); chip.replaceChildren(watch || !live() ? '' : hid() ? h('span', { class: 'muted' }, `Your ${w} is hidden`) : s >= 0 ? secret(`Your ${w}: `, `${NAME[look(p.b[s])]} on ${at(s)}`, p.traitor && p.n < WAKE ? `, wakes in ${Math.ceil((WAKE - p.n) / 2)}` : '') : h('span', { class: 'muted' }, `Your ${w} is used or gone`), watch || !live() ? '' : eye); }
   }
   // after the game: the best chance each secret had. Press a line to see it on the board
   const arrow = (a, b) => cg.set({ drawable: { autoShapes: a == null ? [] : [{ orig: at(a), dest: at(b), brush: 'red' }] } });
@@ -75,17 +77,17 @@ export function varGame(ui, net, mode, { you, names }) {
     const a = sq(o), b = sq(d), m = on && st === 'play' && mine() && p.win < 0 ? p.gen().find(x => (x & 63) === a && (x >> 6 & 63) === b) : null; if (m == null) return draw();
     const msg = { t: 'mv', m, n: p.n, ms: meta && meta.premove ? 0 : Math.round(now() - at0) }; clock.stop(); act(m, { show: p.ghost && p.spy[me] === a && p.b[b] > 0 }); net.send(msg, true); // sent last: in this tab the answer comes back at once
   }
-  function act(m, x = {}) { felt = !!x.felt; seen = null; const r = stage.play(p, m, draw, x); snaps.push(p.save()); saw[snaps.length - 2] = r.what || ''; ui.push(r.san, fen(p), r.last); say1(r, m); side1(); return r; }
+  function act(m, x = {}) { felt = !!x.felt; seen = null; const r = stage.play(p, m, draw, x); snaps.push(p.save()); raw.push(m); saw[snaps.length - 2] = r.what || ''; ui.push(r.san, fen(p), r.last); say1(r, m); side1(); return r; }
   function say1(r, m) { // one line about what the rule just did
     const own = p.t !== me, n = NEWS[r.what]; if (n) { const [t, u, good = true] = n[watch ? 2 : own ? 0 : 1], sub = typeof u === 'function' ? u(NAME[r.piece] || 'piece') : u; if (HOLDS.has(r.what)) { shown = now(); stage.cinema(sq(r.last[1]), t, { good, sub }); } else stage.say(t, good); ui.notice(sub && /!$/.test(t) ? sub : t, good ? 'good' : 'bad'); } else if (r.what === 'blind') ui.notice(felt ? 'Their ghost is close: it can take your king' : `Their ghost jumped away from ${at(m & 63)}`, felt ? 'bad' : ''); else if (felt) ui.notice('Your king still feels their ghost', 'bad'); else ui.notice('');
   }
   // the referee knows more than I did when I moved: it was the bomb, or I ran into a ghost. The move is played again with that
-  function again(m) { p.unmake(); snaps.pop(); ui.reset(ui.start, ui.list.slice(0, -1)); follow(p, m); act(m.m, m); }
+  function again(m) { p.unmake(); snaps.pop(); raw.pop(); ui.reset(ui.start, ui.list.slice(0, -1)); follow(p, m); act(m.m, m); }
 
   // ---------- the modes with a secret: the choice before the game ----------
   function chooseSpy(until) {
     st = 'spy'; if (watch) return cover('mid', h('b', null, 'Both are choosing their secret')); const L = [...p.b.keys()].filter(i => p.b[i] > 0 && (side(p.b[i]) !== me) === !!S.theirs && S.kinds.includes(look(p.b[i]))), bar = h('i'), [ask, how, word] = SAY[mode]; let done = p.spy[me] >= 0;
-    const show = () => cover('mid spyc', h('b', null, done ? `Your ${word}: the ${NAME[look(p.b[p.spy[me]])]} on ${at(p.spy[me])}` : ask), done ? h('span', null, h('i', { class: 'wait-spin sm' }), `${foe()} is choosing`) : h('span', null, how), h('div', { class: 'vg-bar' }, bar));
+    const show = () => cover('mid spyc', h('b', null, done ? (hid() ? 'Chosen' : `Your ${word}: the ${NAME[look(p.b[p.spy[me]])]} on ${at(p.spy[me])}`) : ask), done ? h('span', null, h('i', { class: 'wait-spin sm' }), `${foe()} is choosing`) : h('span', null, how), h('div', { class: 'vg-bar' }, bar));
     const mark = () => cg.set({ highlight: { custom: new Map(done ? [] : L.map(i => [at(i), 'pickme'])) }, events: { select: s => { const i = sq(s); if (done || st !== 'spy' || !L.includes(i)) return; done = true; hide(p, me, i); sound('confirm'); mark(); draw(); show(); side1(); net.send({ t: 'spy', at: i }, true); } } }); show(); mark(); run(bar, until, SPY_MS);
   }
   const run = (bar, until, all) => { const left = Math.max(0, until - Date.now() - net.off); if (bar.animate) bar.animate([{ transform: `scaleX(${Math.min(1, left / all)})` }, { transform: 'scaleX(0)' }], { duration: left, fill: 'forwards' }); };
@@ -102,12 +104,12 @@ export function varGame(ui, net, mode, { you, names }) {
   }
 
   function setup(V, w, wa, go) {
-    bottom = w; watch = wa; me = V.col[w] === 'b' ? 1 : 0; ui.orient(V.col[w]); cover(''); ui.notice(''); ui.post.replaceChildren(); arrow(); last = null; felt = false; seen = null; snaps = []; saw = []; cards = { w: [], b: [] }; const g = V.g; on = go && !wa; at0 = now(); clock.warned = false; cg.set({ highlight: { custom: new Map() }, events: { select: null } });
+    bottom = w; watch = wa; me = V.col[w] === 'b' ? 1 : 0; ui.orient(V.col[w]); cover(''); ui.notice(''); ui.post.replaceChildren(); arrow(); last = null; felt = false; seen = null; snaps = []; saw = []; raw = []; cards = { w: [], b: [] }; const g = V.g; on = go && !wa; at0 = now(); clock.warned = false; cg.set({ highlight: { custom: new Map() }, events: { select: null } });
     if (!g) { p = new Pos(begin(mode)); st = ''; base = (V.opt && V.opt.base) || 60; ui.reset(fen(p), []); snaps = [p.save()]; clock.stop(); clock.t0me = base; clock.t = { me: base, op: base }; clock.draw(); draw(null); side1(); return; }
     p = new Pos(g.p); st = V.phase === 'over' ? 'over' : g.st; felt = !!g.felt; base = g.base / 1000; clock.t0me = base; cards = g.cards || cards; if (g.last != null) last = [at(g.last & 63), at(g.last >> 6 & 63)]; ui.reset(fen(p), []); snaps = [p.save()]; if (st === 'spy' && g.mine != null) hide(p, me, g.mine); draw(); clocks(g.clk, V.now); side1(); if (!go) return; if (st === 'spy') chooseSpy(g.until); else if (st === 'pick') choose(g.ids, g.until, g.mine);
   }
   return {
-    ready: (V, w, wa) => setup({ ...V, g: null }, w, wa, false), begin: (V, w, wa) => setup(V, w, wa, V.phase === 'play'), resync: () => { arrow(); draw(); }, view: i => { const g = snaps[i]; if (g) stage.dress(new Pos(g), { me: watch ? -1 : me, all: st === 'over' }); arrow(); },
+    ready: (V, w, wa) => setup({ ...V, g: null }, w, wa, false), begin: (V, w, wa) => setup(V, w, wa, V.phase === 'play'), resync: () => { arrow(); draw(); }, view: i => { const g = snaps[i]; if (g) stage.dress(new Pos(g), { me: watch || hid() ? -1 : me, all: st === 'over' }); arrow(); },
     hear(m) {
       if (!p) return; if (m.t === 'mv') {
         if (m.hold) st = 'hold'; if (m.n > p.n) { follow(p, m); act(m.m, m); at0 = now(); clocks(m.clk, m.now); if (on && st === 'play') cg.playPremove(); }
@@ -120,7 +122,7 @@ export function varGame(ui, net, mode, { you, names }) {
       on = false; felt = false; seen = null; cg.cancelPremove(); cover(''); const g = m.g; st = 'over'; if (g) { was = g.spies; if (g.clk) { const a = me ? 'b' : 'w', o = me ? 'w' : 'b'; clock.stop(); clock.t = { me: g.clk[a] / 1000, op: g.clk[o] / 1000 }; clock.draw(); } if (g.p) p = new Pos(g.p); } draw(); side1();
       if (S && was && !watch) { const s = was[me ? 'w' : 'b']; if (s != null) chip.replaceChildren(secret(`Their ${SAY[mode][2]}${S.theirs ? ' was your ' : mode === 'bomb' ? ' was on the ' : ' was the '}`, `${NAME[look(new Pos(begin(mode)).b[s])]} from ${at(s)}`)); } else chip.replaceChildren(); looked();
     },
-    film: () => ({ snaps, saw, spies: was || {}, moves: ui.list.map(m => [sq(m.last[0]), sq(m.last[1])]), hero: me ? 'b' : 'w' }),
+    film: () => ({ snaps, saw, raw, whole: snaps.length > 1 && snaps[0].n === 0 && raw.length === snaps.length - 1, spies: was || {}, moves: ui.list.map(m => [sq(m.last[0]), sq(m.last[1])]), hero: me ? 'b' : 'w' }),
     pause: () => Math.max(0, shown + 1250 - now()), kill() { on = false; clock.stop(); removeEventListener('keydown', keys); cg.el.removeEventListener('pointermove', peek); stage.kill(); p = null; },
   };
 }

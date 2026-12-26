@@ -7,6 +7,7 @@ export const KINDS = {
   hill: { name: 'Winner stays', line: 'One board. The winner stays, everybody else watches and waits in line.' },
   host: { name: 'Me against everybody', line: 'One board. You play them one after the other.' },
 };
+export const MIX = ['traitor', 'undercover-queen', 'secret-king', 'ghost', 'bomb', 'level-up', 'no-turns', 'powers']; // mode 'mix': a different one every game
 export const WIN = 2, DRAW = 1, HOT = 2, MAX = 200; // two wins in a row, and the next ones count double
 const BREAK = 5000, SIT = 25e3, ALONE = 12e3, LATE = 300e3, STAY = 15e3;
 export const freshParty = (id, now, o = {}) => ({ id, name: o.name || 'Party', host: o.host || 0, mode: o.mode || 'traitor', base: o.base || 180, kind: KINDS[o.kind] ? o.kind : 'all', at: now, starts: o.starts || 0, ends: o.ends || 0, over: 0, people: {}, line: [], king: 0, games: {}, last: [], n: 0, k: 0 });
@@ -30,7 +31,7 @@ export class Desk {
   set(o, now) { const s = this.s; if (o.mode) s.mode = o.mode; if (o.base) s.base = o.base; if (KINDS[o.kind] && o.kind !== s.kind) { s.kind = o.kind; s.king = 0; s.line = []; if (o.kind !== 'all') Object.entries(s.people).filter(([, p]) => p.on && !p.rest && !p.out && !p.room).sort((a, b) => a[1].free - b[1].free).forEach(([u]) => this.queue(+u)); } this.dirty = true; this.tick(now); }
 
   // ---------- who plays whom ----------
-  open(a, b, now) { const s = this.s, id = this.newId(), P = s.people; s.games[id] = { a, b, at: now, ok: false, mode: s.mode, base: s.base }; P[a].room = P[b].room = id; s.line = s.line.filter(u => u !== a && u !== b); this.out.push(['open', { id, mode: s.mode, base: s.base, a: { uid: a, name: P[a].n }, b: { uid: b, name: P[b].n } }]); this.dirty = true; }
+  open(a, b, now) { const s = this.s, id = this.newId(), P = s.people, L = MIX.filter(m => m !== s.was), mode = s.mode === 'mix' ? L[Math.floor(this.rnd() * L.length)] : s.mode; s.was = mode; s.games[id] = { a, b, at: now, ok: false, mode, base: s.base }; P[a].room = P[b].room = id; s.line = s.line.filter(u => u !== a && u !== b); this.out.push(['open', { id, mode, base: s.base, a: { uid: a, name: P[a].n }, b: { uid: b, name: P[b].n } }]); this.dirty = true; }
   pair(now) {
     const s = this.s, P = s.people, free = Object.keys(P).map(Number).filter(u => this.can(u, now)).sort((a, b) => P[a].free - P[b].free); if (free.length < 2) return;
     if (s.kind === 'all') {
