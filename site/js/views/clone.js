@@ -15,7 +15,7 @@ import { ClonePlayer6 } from '../brain/clone6.js';
 import { gameSocket } from '../gamesock.js';
 import { backToGame } from './rated.js';
 import { saveClone, dropClone, keptClone } from '../running.js';
-import { whoBox, lookup, face, photo, myId, myName, myRating } from '../who.js';
+import { whoBox, lookup, face, photo, myId, setMyId, myName, myRating } from '../who.js';
 import { bestOf, oddsOf, saveOdds, evenWin, first, secs } from '../odds.js';
 import { Eng } from '../engine.js';
 import { moveSound } from '../sound.js';
@@ -24,6 +24,9 @@ import { roll, land, calm } from '../feel.js';
 import { note, chord } from '../sound.js';
 import { postGame } from '../postgame.js';
 import { men } from './lobby.js';
+import { last64, losses, paid, isPaid, payBack } from '../revenge.js';
+import { Facts } from '../facts.js';
+import { tile, cloneTabs } from '../clones.js';
 
 let game = null;
 const loadPersona = async (name, cls) => (await famousPersona(name, cls).catch(() => null)) || loadBuilt(name, cls); // ready-made, or built here
@@ -92,11 +95,6 @@ const short = n => n.split(' ').at(-1), lineText = L => L.map((m, i) => (i % 2 ?
 // all your games against a clone: { id: { w, l, d } }
 async function tally(id, res) { const S0 = await kv.get('clonescore', {}), k = id.toLowerCase(), s = S0[k] ||= { w: 0, l: 0, d: 0 }; if (res) { s[res === 'win' ? 'w' : res === 'loss' ? 'l' : 'd']++; await kv.set('clonescore', S0); } return s; }
 
-// a master is shown the way you are: their last 64 games as a board, light for a win, dark for a loss, with the piece they move most
-function tile(f, cls = '') {
-  const L = f.last || '', at = i => [i % 8, i >> 3], d = { w: '', d: '' }; [...L.padStart(64, 'w')].forEach((r, i) => { const [x, y] = at(i); if (r === 'w') d.w += `M${x} ${y}h1v1h-1z`; else if (r === 'd') d.d += `M${x} ${y}h1l-1 1z`; });
-  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 8 8'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = `<path d="${d.w}${d.d}"/>`; return h('span', { class: 'face pt ' + cls }, s, men('w' + f.man));
-}
 // the tricks a clone tried in this game, and which ones worked
 function trickList(T, who, ui, cg) {
   const L = T.filter(t => t.reply || t.pet), hit = L.filter(t => t.fell).length; if (!L.length) return '';
@@ -128,16 +126,25 @@ export async function render(root, preset) {
   // ---------- nobody chosen yet: a name, or someone who beat you ----------
   async function ask() {
     view++; if (detach) { detach(); detach = null; } P = null; name = ''; fam = null; side.className = 'panel cl'; ui.root.classList.remove('on', 'over'); ui.after(); ui.result('', ''); ui.post.replaceChildren(); ui.reset(START, []); cg.set({ fen: START, lastMove: undefined, check: false, drawable: { autoShapes: [] } }); ui.players({ name: 'Clone', bot: true }, meP()); showClock();
-    const lists = h('div', { class: 'cl-ls' }), my = view; if (/^\/clone\/./.test(location.pathname)) history.replaceState(history.state, '', '/clone');
-    side.replaceChildren(h('h1', null, 'Play a clone'), h('p', { class: 'cl-p' }, 'Any player on chess.com or Lichess, with their openings, their speed and their mistakes.'), whoBox({ big: true, focus: true, placeholder: 'Who do you want to play?', pick: (id, p) => { player = p; start(id); } }), lists);
-    const id = myId(), [six, old, masters, S, O] = await Promise.all([id ? kv.get('sixty:' + id.toLowerCase()) : null, kv.get('clones', []), famous().catch(() => []), kv.get('clonescore', {}), kv.get('odds', {})]); if (my !== view || vid !== liveView) return;
-    const seen = new Set([...(id ? [nameOf(id).toLowerCase()] : []), ...masters.map(f => f.id)]), row = (oid, small, t) => { return h('button', { class: 'yc-p key cl-fm', type: 'button', title: nameOf(oid), onclick: () => { if (t) picked = tc = t; player = null; start(oid); } }, photo(oid), h('span', null, h('b', null, nameOf(oid)), h('small', null, small))); };
-    const beat = []; for (const g of six ? six.L.slice().reverse() : []) { const k = (g.opp || '').toLowerCase(); if (g.s !== 0 || !k || seen.has(k)) continue; seen.add(k); beat.push(row((isLi(id) ? 'li:' : '') + g.opp, [g.or, clockName(g.tc)].filter(Boolean).join(', '), g.tc)); if (beat.length === 4) break; }
+    const my = view, id = myId(), here = () => my === view && vid === liveView, rev = h('section', { class: 'cl-rv' }), lists = h('div', { class: 'cl-ls' }); if (/^\/clone\/./.test(location.pathname)) history.replaceState(history.state, '', '/clone');
+    const anyone = focus => whoBox({ big: true, focus, placeholder: 'Who do you want to play?', pick: (x, p) => { player = p; start(x); } }), mineBox = () => whoBox({ big: true, placeholder: 'Your chess name', hint: 'Only your name, never a password.', pick: x => { setMyId(x); bus.emit('user'); ask(); } });
+    if (id) { side.replaceChildren(cloneTabs('/clone'), rev, h('section', { class: 'cl-l' }, h('h2', null, 'Or play anyone'), anyone(false)), lists); revenge(); }
+    else { const top1 = h('section', { class: 'cl-rv' }), turn = mine => top1.replaceChildren(h('h1', null, mine ? 'Who beat you last?' : 'Play anyone'), h('p', { class: 'cl-p' }, mine ? 'Type your chess name. The people who beat you are waiting as clones, with their openings, their speed and their mistakes.' : 'Type any name from chess.com or Lichess. You get a computer player with their openings, their speed and their mistakes.'), mine ? mineBox() : anyone(true), h('button', { type: 'button', class: 'linkish cl-sw', onclick: () => turn(!mine) }, mine ? 'Or play a clone of anyone else' : 'Back to who beat you last')); turn(true); side.replaceChildren(cloneTabs('/clone'), top1, lists); }
+    // the people who beat you: the last one big, and what you have paid back
+    async function revenge() {
+      rev.replaceChildren(h('h1', null, 'Who beat you last?'), h('p', { class: 'cl-p' }, h('i', { class: 'wait-spin sm' }), 'Looking at your last games')); let L; try { L = losses(await last64(id), id); } catch (e) { if (here()) rev.replaceChildren(h('h1', null, 'Who beat you last?'), h('p', { class: 'cl-p' }, e.message, ' ', h('button', { type: 'button', class: 'linkish', onclick: revenge }, 'Try again'))); return; } if (!here()) return;
+      const Pd = await paid(), open = L.filter(x => !isPaid(Pd, x)), top1 = open[0]; if (!here()) return; const play1 = x => { picked = tc = /^\d+(\+\d+)?$/.test(x.tc) ? x.tc : tc; player = null; start(x.id); };
+      if (!L.length) return rev.replaceChildren(h('h1', null, 'Play a clone'), h('p', { class: 'cl-p' }, 'Nobody has beaten you lately. Pick somebody yourself.'));
+      rev.replaceChildren(h('h1', null, top1 ? 'Who beat you last?' : 'All paid back'), top1 ? h('button', { type: 'button', class: 'cl-b1 key', onclick: () => play1(top1) }, photo(top1.id, 'lg'), h('span', null, h('b', null, top1.opp, top1.or ? h('i', null, String(top1.or)) : ''), h('small', null, `${top1.text}, ${clockName(top1.tc)}`)), h('em', null, 'Beat them back')) : h('p', { class: 'cl-p' }, 'Nobody is left who beat you in your last games.'),
+        h('div', { class: 'cl-b2' }, ...L.filter(x => x !== top1).map(x => h('button', { type: 'button', class: isPaid(Pd, x) ? 'ok' : '', onclick: () => play1(x) }, photo(x.id, 'xs'), h('b', null, x.opp), h('small', null, isPaid(Pd, x) ? 'Paid back' : x.text.replace(/^Beat you /, '').replace(/,.*/, ''))))), L.length > 1 ? h('p', { class: 'cl-b3' }, h('span', { 'aria-hidden': 'true' }, ...L.map(x => h('i', { class: isPaid(Pd, x) ? 'ok' : '' }))), `${L.length - open.length} of ${L.length} paid back`) : '');
+    }
+    const [old, masters, S, O] = await Promise.all([kv.get('clones', []), famous().catch(() => []), kv.get('clonescore', {}), kv.get('odds', {})]); if (!here()) return;
+    const seen = new Set([...(id ? [nameOf(id).toLowerCase()] : []), ...masters.map(f => f.id)]), row = (oid, small) => h('button', { class: 'yc-p key cl-fm', type: 'button', title: nameOf(oid), onclick: () => { player = null; start(oid); } }, photo(oid), h('span', null, h('b', null, nameOf(oid)), h('small', null, small)));
     const had = [...(id ? [row(id, 'Play yourself')] : []), ...old.filter(x => !seen.has(nameOf(x.id).toLowerCase())).slice(0, 3).map(x => row(x.id, x.r ? `about ${x.r}` : isLi(x.id) ? 'Lichess' : 'chess.com'))];
     // a master: their piece, name and rating; what you did against them once you have played
     const master = f => { const b = bestOf(O, f.id), s = S[f.id], n = s ? s.w + s.l + s.d : 0; return h('button', { class: 'yc-p key cl-fm', type: 'button', title: f.name, onclick: () => { player = null; start(f.id); } }, tile(f), h('span', null, h('b', null, f.name), h('small', { class: b ? 'good' : '' }, b ? (b.t >= b.base ? 'Beaten, same clock' : `Beaten with ${secs(b.t)}`) : n ? `You ${s.w}, they ${s.l}` : `${f.title} ${f.r}`))); };
     const part = (t, L, more = '') => (L.length ? h('div', { class: 'cl-l' }, h('h2', null, t, more ? h('small', null, more) : ''), h('div', { class: 'cl-ms' }, ...L)) : ''), nb = masters.filter(f => bestOf(O, f.id)).length;
-    lists.replaceChildren(part('They beat you', beat), part('Masters', masters.map(master), nb ? `${nb} of ${masters.length} beaten` : ''), part(had.length > 1 ? 'Played before' : 'Yourself', had));
+    lists.replaceChildren(part('Masters', masters.map(master), nb ? `${nb} of ${masters.length} beaten` : ''), part(had.length > 1 ? 'Played before' : 'Yourself', had));
   }
 
   // ---------- the person ----------
@@ -150,14 +157,17 @@ export async function render(root, preset) {
     headEl.replaceChildren(face(p || { name: nameOf(name) }, 'lg'), h('div', { class: 'yc-n' }, h('b', null, p && p.title ? h('i', null, p.title) : null, p ? p.name : nameOf(name)), h('span', { class: 'yc-r' }, ...best.map(([k, v]) => h('span', null, h('b', { class: 'n' }, v), ' ' + k)))), h('button', { class: 'linkish yc-x', type: 'button', onclick: ask }, 'Change'));
   }
   const oddsEl = h('div', { class: 'cl-od' });
+  // while you play: what their games say about the move just played
+  const factEl = h('p', { class: 'cl-fa', 'aria-live': 'off' }); let fact = null;
+  const facts = ch => { const t = fact && fact(ch); if (!t) return; factEl.textContent = t; if (!calm()) factEl.animate([{ opacity: .2 }, { opacity: 1 }], { duration: 260 }); };
   // during the game: one square for every trick you have answered, green when you stopped it
   const trk = h('div', { class: 'mh-t' }), drawTr = T => { const L = T.filter(t => t.fell != null); if (!L.length) return trk.replaceChildren(); if (trk.childElementCount - 1 >= L.length) return; const sq = h('i', { class: L.at(-1).fell ? 'l' : 'w' }); if (!trk.firstChild) trk.append(h('span', null, 'Tricks')); trk.append(sq); if (!calm()) sq.animate([{ transform: 'scale(2.4)', opacity: .2 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1.2)' }); };
   function person() {
     more.replaceChildren(); line.textContent = ''; oddsEl.replaceChildren();
-    if (!fam) { side.className = 'panel cl has'; side.replaceChildren(headEl, trk, h('div', { class: 'cl-m' }, grid, say), line, tcs, oddsEl, from1, sides, dock, more); return drawHead(); }
+    if (!fam) { side.className = 'panel cl has'; side.replaceChildren(headEl, factEl, trk, h('div', { class: 'cl-m' }, grid, say), line, tcs, oddsEl, from1, sides, dock, more); return drawHead(); }
     const f = fam, num = (v, t) => h('span', null, h('b', { class: 'n' }, v), t), wk = c => f.weak[c].top.filter(x => x[1] >= 8).slice(0, 3).map(([m, pc]) => h('span', null, h('b', null, (c === 'w' ? '1.' : '…') + m), ` ${pc}%`)); side.className = 'panel cl has mst';
     last = f.last || ''; resetBar(); say.replaceChildren(h('div', { class: 'cl-n' }, num(f.r, 'rating'), num(f.won + '%', 'wins'), num(f.premove + '%', 'premoves'), num(f.mid.toFixed(1) + 's', 'a move')));
-    side.replaceChildren(headEl, trk, h('div', { class: 'cl-m' }, grid, say), h('dl', { class: 'mh-o' }, h('dt', null, 'White vs you'), h('dd', null, ...wk('w')), h('dt', null, 'Black vs you'), h('dd', null, ...wk('b'))),
+    side.replaceChildren(headEl, factEl, trk, h('div', { class: 'cl-m' }, grid, say), h('dl', { class: 'mh-o' }, h('dt', null, 'White vs you'), h('dd', null, ...wk('w')), h('dt', null, 'Black vs you'), h('dd', null, ...wk('b'))),
       f.trick ? h('button', { class: 'mh-k', type: 'button', onclick: () => showTrick(f) }, h('b', null, 'Favourite trick'), h('span', null, lineText(f.trick.line)), h('small', null, `${f.trick.n} times this year, scored ${f.trick.score}%. Tap to watch it.`)) : '', tcs, oddsEl, sides, dock, h('p', { class: 'cl-from' }, `A computer player made from public games. ${first(f.name)} is not involved.`)); drawHead();
   }
   // their favourite trick, played out on the board
@@ -261,7 +271,7 @@ export async function render(root, preset) {
     const siteR = ME.user && ME.user.ratings && pool && ME.user.ratings[pool] && ME.user.ratings[pool].games > 4 ? ME.user.ratings[pool].r : null, myR = (await myRating(speedOfTc(tc))) ?? siteR ?? (fam ? 1500 : P.rating), O1 = useOdds() ? odds : null, master = fam, foe = strong();
     const B = bot = new ClonePlayer6(P, { base: T0, borrowed: P.cls !== speedOfTc(tc), pace: O1 ? Math.max(.62, Math.min(1, .55 + .45 * O1.t / T0)) : 1 }); let ended = false;
     const cloneP = { name: `${called(P)} (clone)`, bot: true };
-    ui.orient(me); ui.players({ ...cloneP, ...(fam ? { name: `${first(fam.name)} (clone)` } : {}), pic: faceOf() }, meP()); ui.reset(START, []); ui.result('', ''); ui.after(); ui.post.replaceChildren(); ui.root.classList.add('on'); ui.root.classList.remove('over'); trk.replaceChildren();
+    ui.orient(me); ui.players({ ...cloneP, ...(fam ? { name: `${first(fam.name)} (clone)` } : {}), pic: faceOf() }, meP()); ui.reset(START, []); ui.result('', ''); ui.after(); ui.post.replaceChildren(); ui.root.classList.add('on'); ui.root.classList.remove('over'); trk.replaceChildren(); factEl.textContent = ''; fact = Facts(P, fam ? first(fam.name) : '');
     ui.metaEl.hidden = false; ui.meta({ tc: clockName(tc), kind: SPEED_NAME[speedOfTc(tc)], mode: 'Casual', white: me === 'w' ? meP() : cloneP, black: me === 'w' ? cloneP : meP() });
     side.classList.add('playing'); window.scrollTo({ top: 0 });
     const resign = () => game.log.filter(l => l.by === 'me').length < 1 ? confirmBtn('x', 'Abort game', () => game.finish('abort', 'Game aborted.')) : confirmBtn('flag', 'Resign', () => game.finish('loss', 'You resigned.', 'resign'));
@@ -272,7 +282,7 @@ export async function render(root, preset) {
         return r.move; },
       delay: () => B.last ? B.last.ms : 300, cost: () => B.last && B.last.secs != null ? B.last.secs : null,
       onMove: g => { const hist = g.ch.history({ verbose: true }), m = hist.at(-1); if (m && hist.length === ui.list.length + 1) ui.push(m.san, g.ch.fen(), [m.from, m.to]); report(g, me);
-        saveClone({ name: P.name, cls: P.cls, vs: cloneP.name, tc: tcNow, me, sans: g.ch.history(), t: { ...clock.t }, log: g.log }); if (!g.over && g.ch.turn() === me) B.ponder(g.ch, { left: clock.t.op, oppLeft: clock.t.me, base: T, inc: inc || 0, oppElo: myR }); drawTr(B.tricks); if (!g.over) ui.controlsFor(g.log.some(l => l.by === 'me'), () => [resign()]); },
+        saveClone({ name: P.name, cls: P.cls, vs: cloneP.name, tc: tcNow, me, sans: g.ch.history(), t: { ...clock.t }, log: g.log }); if (!g.over && g.ch.turn() === me) B.ponder(g.ch, { left: clock.t.op, oppLeft: clock.t.me, base: T, inc: inc || 0, oppElo: myR }); drawTr(B.tricks); if (g.log.length && g.log.at(-1).by === 'op') facts(g.ch); if (!g.over) ui.controlsFor(g.log.some(l => l.by === 'me'), () => [resign()]); },
       onEnd: (res, why, g, kind) => {
         ended = true; B.end(); dropClone();
         const [score, line] = resultText(winnerOf(res, me), res === 'abort' ? '' : reasonWord(kind === 'resign' || kind === 'oppresign' ? ((kind === 'resign') === (me === 'w') ? 'White resigned' : 'Black resigned') : why));
@@ -282,7 +292,7 @@ export async function render(root, preset) {
           res !== 'abort' && histV.length > 1 ? h('button', { class: 'button button-empty review-btn', onclick: () => import('./review.js').then(m => m.openReview({ white: { name: me === 'w' ? meN : cloneP.name }, black: { name: me === 'w' ? cloneP.name : meN },
             moves: histV, clocks: g.log.map(l => l.left), tc: T, result: res === 'draw' ? '½-½' : won === (me === 'w') ? '1-0' : '0-1', reason: why, orient: me, back: '/clone' })) }, 'Game Review') : null);
         if (res === 'abort') return;
-        const whoN = master ? first(master.name) : called(P || { name }); tally(P.name, res).catch(() => {});
+        const whoN = master ? first(master.name) : called(P || { name }); tally(P.name, res).catch(() => {}); if (won && !master && myId()) settle(P.name);
         if (master && !O1 && won) oddsOf(master.id, tcNow, master.r, myR).then(o => evenWin(master.id, tcNow, o)).then(() => { if (ui.post.isConnected) ui.post.prepend(h('p', { class: 'cl-next' }, h('b', null, `You beat ${whoN} with the same clock.`))); chord(); });
         if (O1) saveOdds(foe.id, tcNow, O1, res).then(n => { odds = n; if (ui.post.isConnected) ui.post.prepend(h('p', { class: 'cl-next' }, h('b', null, won ? `You beat ${whoN} with ${secs(O1.t)} on their clock.` : res === 'draw' ? `A draw against ${secs(O1.t)}.` : `${whoN} needed only ${secs(O1.t)}.`), ` Next time: ${secs(n.t)}.`)); });
         ui.post.append(trickList(B.tricks, whoN, ui, cg));
@@ -294,6 +304,13 @@ export async function render(root, preset) {
     if (kept) { for (const s of kept.sans) { const m = mine.ch.move(s); ui.push(m.san, mine.ch.fen(), [m.from, m.to]); mine.lastMv = m; } mine.log = kept.log || []; mine.moves = mine.log.filter(l => l.by === 'me').length; }
     const last = mine.lastMv; ui.controls(resign());
     game.begin(); if (kept) { clock.t0me = T; mine.sync(last); report(mine, me); }
+  }
+
+  // you beat somebody who had beaten you: that is paid back, and here is the next one
+  async function settle(who) {
+    const id = myId(), L = losses(await last64(id).catch(() => []), id), R0 = await paid(), was = L.find(x => x.id.toLowerCase() === who.toLowerCase()), due = was && !isPaid(R0, was); await payBack(who); if (!was || vid !== liveView || !ui.root.classList.contains('over')) return; const R1 = await paid(), n = L.filter(x => isPaid(R1, x)).length, nx = L.find(x => !isPaid(R1, x));
+    if (due && ui.post.isConnected) { ui.post.prepend(h('p', { class: 'cl-next' }, h('b', null, 'Paid back.'), ` ${n} of the last ${L.length} who beat you.`)); chord(); }
+    if (nx) { const f = ui.root.querySelector('.r-follow'); f.prepend(h('button', { type: 'button', class: 'button big nx', onclick: () => { picked = tc = nx.tc; player = null; setup(); start(nx.id); } }, photo(nx.id, 'nx-f'), h('span', null, h('small', null, 'Next'), h('b', null, nx.opp)))); f.querySelector('.button:not(.nx, .button-empty)').classList.add('button-empty'); }
   }
 
   const kept = keptClone();

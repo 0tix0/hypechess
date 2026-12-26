@@ -17,6 +17,21 @@ export const binOf = s => { let i = 0; while (i < 31 && s > EDGE[i]) i++; return
 const LOGT = Array.from({ length: 32 }, (_, i) => i ? Math.log(((EDGE[i - 1]) + (EDGE[i] ?? 90)) / 2) : 0);
 // how much time is left decides how people play: by seconds and by share of the clock, whichever is tighter
 export const level = (left, base) => { const f = left / base; return left < 3 || f < .05 ? 3 : left < 10 || f < .2 ? 2 : f < .5 ? 1 : 0; };
+// the last twenty seconds are a different game: how often they move at once there, and how long the other moves take, in small steps of the clock
+export const RUSH = [.5, 1, 2, 3, 5, 8, 12, 20], rushOf = left => { let i = 0; while (i < RUSH.length && left >= RUSH[i]) i++; return i; }; // 8: no hurry yet
+// measured on 260,000 bullet games: players below 1300, below 1900, below 2500, and above. Used where somebody has few games
+const AT = [0, .1, .25, .5, .75, .9, 1], USUAL = [
+  { inst: [.8, .47, .31, .26, .23, .2, .15, .11], q: [[.11, .13, .17, .2, .26, .3, .3], [.11, .16, .26, .4, .6, .7, .8], [.12, .2, .4, .7, 1, 1.2, 1.6], [.13, .26, .5, .8, 1.2, 1.6, 2.2], [.13, .27, .5, .9, 1.3, 1.8, 2.9], [.14, .3, .6, .9, 1.4, 1.9, 3.4], [.15, .4, .7, 1, 1.5, 2.1, 3.9], [.16, .5, .8, 1.2, 1.7, 2.6, 4.8]] },
+  { inst: [.84, .55, .43, .38, .34, .28, .21, .14], q: [[.11, .13, .17, .2, .26, .3, .3], [.11, .15, .22, .38, .5, .7, .8], [.11, .18, .3, .6, .9, 1.1, 1.5], [.12, .2, .4, .7, 1, 1.4, 2], [.12, .22, .4, .7, 1, 1.5, 2.5], [.13, .28, .5, .8, 1.1, 1.6, 2.9], [.14, .36, .6, .9, 1.3, 1.9, 3.4], [.15, .4, .7, 1, 1.5, 2.3, 4.3]] },
+  { inst: [.85, .61, .5, .45, .4, .32, .22, .14], q: [[.11, .13, .17, .2, .26, .3, .3], [.11, .15, .21, .36, .5, .7, .8], [.11, .17, .28, .5, .8, 1, 1.4], [.11, .18, .32, .58, .9, 1.2, 1.9], [.12, .2, .37, .6, .9, 1.3, 2.3], [.13, .26, .42, .7, 1, 1.5, 2.7], [.14, .3, .5, .8, 1.2, 1.7, 3.2], [.15, .38, .6, 1, 1.5, 2.2, 4.4]] },
+  { inst: [.89, .68, .6, .55, .48, .37, .25, .16], q: [[.11, .12, .15, .19, .25, .3, .3], [.11, .14, .2, .34, .46, .6, .8], [.11, .16, .26, .46, .7, .9, 1.3], [.11, .17, .28, .48, .72, 1, 1.7], [.11, .18, .3, .5, .8, 1.1, 1.8], [.12, .24, .38, .6, .9, 1.2, 2.2], [.13, .28, .42, .7, 1, 1.5, 2.8], [.14, .36, .5, .8, 1.2, 1.9, 3.9]] }];
+export function hurry(games, rating = 1800) {
+  const HURRY = USUAL[rating < 1300 ? 0 : rating < 1900 ? 1 : rating < 2500 ? 2 : 3];
+  const I = RUSH.map(() => [0, 0]), S = RUSH.map(() => []); for (const g of games) { const T = times(g); for (let i = g.c === 'w' ? 2 : 3; i < g.san.length; i += 2) { const s = T.used(i), b = rushOf(T.left(i - 2)); if (s == null || b > 7) continue; I[b][1]++; if (s <= .105) I[b][0]++; else S[b].push(s); } }
+  return { inst: I.map(([k, n], b) => +((k + 25 * HURRY.inst[b]) / (n + 25)).toFixed(3)), q: S.map((L, b) => { L.sort((x, y) => x - y); const n = L.length, w = n / (n + 40); return AT.map((p, j) => +(w * (n ? L[Math.min(n - 1, Math.floor(p * n))] : 0) + (1 - w) * HURRY.q[b][j]).toFixed(2)); }) };
+}
+// a think time from such a table: u from 0 (quickest) to 1
+export const spend = (q, u) => { let j = 1; while (j < 6 && u > AT[j]) j++; const f = Math.max(0, Math.min(1, (u - AT[j - 1]) / (AT[j] - AT[j - 1]))); return q[j - 1] + (q[j] - q[j - 1]) * f; };
 export const stage = ply => ply < 14 ? 0 : ply < 40 ? 1 : 2;
 export const cap = r => Math.max(300, Math.min(3300, r)), uci = m => m.from + m.to + (m.promotion || '');
 const usable = g => !g.init && g.san && g.san.length >= 8 && g.clk && !String(g.tc).includes('/');
@@ -75,7 +90,7 @@ export async function buildPersona(name, games, tell = () => {}, { cls = 'bullet
   const sp = { all: [], mid: [], low: [] }; for (const g of mine.slice(-600)) { const T = times(g); for (let i = g.c === 'w' ? 2 : 3; i < g.san.length; i += 2) { const s = T.used(i); if (s == null) continue; sp.all.push(s); if (i >= 20 && T.left(i - 2) / T.base > .2) sp.mid.push(s); if (T.left(i - 2) / T.base <= .2) sp.low.push(s); } } const med = a => { a.sort((x, y) => x - y); return a.length ? +a[a.length >> 1].toFixed(2) : null; };
   const lost = mine.filter(g => g.s === 0 && ['resigned', 'checkmated', 'timeout'].includes(g.how)), pct = (a, n) => n ? +(100 * a / n).toFixed(1) : null;
   const whole = x => { const tree = B5.weigh(raw, x.book.h); if (Object.keys(tree).length > 25000) for (const [k, v] of Object.entries(tree)) if (Object.values(v).reduce((a, e) => a + e[1], 0) < 2) delete tree[k];
-    return { v: PERSONA6, name, cls, tc, tcs: count(mine), built: Date.now(), games: mine.length, rating, site, resign: lost.length < 15 ? .3 : +(lost.filter(g => g.how === 'resigned').length / lost.length).toFixed(2), ...x, book: { tree, ...x.book },
+    return { v: PERSONA6, name, cls, tc, tcs: count(mine), built: Date.now(), games: mine.length, rating, site, rush: hurry(mine.slice(-2500), rating), resign: lost.length < 15 ? .3 : +(lost.filter(g => g.how === 'resigned').length / lost.length).toFixed(2), ...x, book: { tree, ...x.book },
       stats: { games: mine.length, won: mine.filter(g => g.s === 1).length, lost: mine.filter(g => g.s === 0).length, firsts, by, sky: sky.map(x => Math.round(99 * x / smax)), men, mid: med(sp.mid), low: med(sp.low), premove: sp.all.length ? +(sp.all.filter(s => s <= .105).length / sp.all.length).toFixed(3) : 0 } }; };
   // playable at once: their openings, their level, how often they move instantly. The engine's own idea of a player like this fills in the rest
   if (early) { const n = Array(12).fill(0), k = Array(12).fill(0); for (const g of mine.slice(-600)) { const T = times(g); for (let i = g.c === 'w' ? 2 : 3; i < g.san.length; i += 2) { const s = T.used(i); if (s == null) continue; const c = level(T.left(i - 2), T.base) * 3 + stage(i); n[c]++; if (s <= .105) k[c]++; } }

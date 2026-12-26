@@ -4,16 +4,20 @@
 import { h, kv, go, prefs, bus } from '../util.js';
 import { api } from '../account.js';
 import { botName } from '../config.js';
-import { whoIs } from '../company.js';
 import { oneGame, nameOf, isLi } from '../data.js';
 import { myId } from '../who.js';
 import { openBoard, cleanup as endBoard } from './board.js';
 
+// one of a player's games from chess.com or Lichess, as the boards want it. id: whose game it is
+export function shape(g, id) {
+  const pre = isLi(id) ? 'li:' : '', me = { name: nameOf(id), rating: g.r, id }, op = { name: g.opp, rating: g.or, id: pre + g.opp };
+  return { key: 'cc:' + g.id, white: g.c === 'w' ? me : op, black: g.c === 'w' ? op : me, moves: g.san, clocks: g.clk, tc: g.tc, result: g.s === 0.5 ? '½-½' : (g.s === 1) === (g.c === 'w') ? '1-0' : '0-1', reason: g.how, orient: g.c, back: '/analysis', url: g.url };
+}
 // a finished game from any source → one shape
-async function loadGame(src, id, player, onText) {
+export async function loadGame(src, id, player, onText) {
   if (src === 'bot') {
     const j = await api('/game/' + encodeURIComponent(id)); const g = j.game; if (!g) throw new Error('Game not found');
-    const me = { name: g.name, href: '/member/' + encodeURIComponent(g.name) }, bot = { name: botName(g.bot_r), who: whoIs(g.bot_r) };
+    const me = { name: g.name, href: '/member/' + encodeURIComponent(g.name) }, bot = { name: botName(g.bot_r) };
     return { key: 'bot:' + id, white: g.colour === 'w' ? me : bot, black: g.colour === 'w' ? bot : me, moves: (g.moves || '').split(' ').filter(Boolean).filter(u => !u.endsWith('!')),
       clocks: (g.clocks || '').split(' ').filter(Boolean).map(c => +c / 100), tc: g.tc, result: g.result === 'draw' ? '½-½' : (g.result === 'win') === (g.colour === 'w') ? '1-0' : '0-1', reason: g.reason, orient: g.colour, back: '/game/' + id };
   }
@@ -28,8 +32,7 @@ async function loadGame(src, id, player, onText) {
     const last = prefs.get('user', ''), ids = player ? [player] : [...new Set([last ? (prefs.get('site', 'cc') === 'lc' ? 'li:' : '') + last : '', myId()].filter(Boolean))]; let g = null, who = '', pre = '', why = null;
     for (const p of ids) { try { g = await oneGame(p, id, onText); } catch (e) { why = e; } if (g) { who = nameOf(p); pre = isLi(p) ? 'li:' : ''; break; } }
     if (!g) throw why || new Error(player ? `This game is not among ${nameOf(player)}'s games of the last year.` : 'Open it again from Analysis.');
-    const me = { name: who, rating: g.r, id: pre + who }, op = { name: g.opp, rating: g.or, id: pre + g.opp };
-    return { key: 'cc:' + id, white: g.c === 'w' ? me : op, black: g.c === 'w' ? op : me, moves: g.san, clocks: g.clk, tc: g.tc, result: g.s === 0.5 ? '½-½' : (g.s === 1) === (g.c === 'w') ? '1-0' : '0-1', reason: g.how, orient: g.c, back: '/analysis', url: g.url };
+    return shape(g, pre + who);
   }
   if (src === 'pgn' || src === 'tmp') {
     const g = await kv.get(src + ':' + id, null); if (!g) throw new Error('That game is no longer saved in this browser.');

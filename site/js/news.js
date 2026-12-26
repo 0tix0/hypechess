@@ -1,8 +1,11 @@
 // Hypechess — what changed lately, newest first: [day, a few words, where, one more sentence for the page What's new]. Shown to new visitors; add a line when something is worth telling (AGPL-3.0-or-later)
 export const NEWS = [
+  ['2026-12-26', 'Clone duel: two famous players, and you say who wins', '/duel', 'Both are computer players made from real games. Take over for your side whenever you like.'],
+  ['2026-12-26', 'The clone cup: eight clones, three rounds', '/cup', 'Lead your clone to the cup. All games of a round run at the same time.'],
+  ['2026-12-26', 'Who beat you last? Beat them back', '/clone', 'Your last losses, each one click from a game against that person’s clone.'],
+  ['2026-12-26', 'The masters are as fast as they really are when the clock runs low', '/clone', 'Measured in their own games: with two or three seconds left they play about six of ten moves at once.'],
   ['2026-12-26', 'Seven opponents with a face, a voice and a habit', '/modes', 'The Pawn is new here. The King trusts nobody, least of all his own pieces. Beat one and you meet the next, in Traitor, Level up and No turns.'],
   ['2026-12-26', 'Traitor has days and nights now', '/rules/traitor', 'A new traitor every morning. Prisoners tell you who is loyal, and you can accuse your own pieces. If you are wrong, you lose them.'],
-  ['2026-12-26', 'The bots on the Play page are the same faces', '/play', 'They say what they think of your moves.'],
   ['2026-12-26', 'The film: one of them is a traitor', '/film', 'Fourteen seconds, with sound.'],
   ['2026-12-26', 'Open a party: one link for as many people as you like', '/party', 'Everybody gets their next game by themselves, and a table keeps score. Or the winner stays, or you play them all one after the other.'],
   ['2026-12-26', 'Send a finished game to somebody, and they watch how it ended', '/modes', 'Press “Show someone” after a game of Traitor or Level up.'],

@@ -5,6 +5,9 @@
 /clone/*                   /p/clone  200
 /train                     /p/train  200
 /clone                     /p/clone  200
+/cup                       /p/cup  200
+/duel                      /p/duel  200
+/duel/*                    /p/duel  200
 /daily                     /p/daily  200
 /daily/*                   /p/daily  200
 /party                     /p/party  200

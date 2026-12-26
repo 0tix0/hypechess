@@ -32,6 +32,8 @@ const ROUTES = {
   'play/live': ['play', v('live')],
   'play/watch': ['play', v('live', 'watch')],
   'clone': ['clone', v('clone')],
+  'duel': ['clone', v('duel')],
+  'cup': ['clone', v('cup')],
   'train': ['train', v('train')],
   'puzzles': ['puzzles', v('puzzles')],
   'puzzles/storm': ['puzzles', () => load('puzzles').then(m => root => m.render(root, 'storm'))],
@@ -119,7 +121,7 @@ async function openPlayer(main, name) {
   samePlayer(); if (my === seq) go('/analysis', true); // unless they went somewhere else meanwhile
 }
 
-const TITLES = { '': 'Play', play: 'Play', train: 'Hyperbullet trainer', blunders: 'Fix your blunders', friend: 'Play a friend', modes: 'Modes', daily: 'Find the traitor', party: 'Party', w: 'A game to watch', friday: 'Traitor Friday', clone: 'Clone', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', analysis: 'Analysis', 'analysis/numbers': 'Your games in numbers', settings: 'Settings', about: 'About', new: 'What’s new', profile: 'Your profile', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
+const TITLES = { '': 'Play', play: 'Play', train: 'Hyperbullet trainer', blunders: 'Fix your blunders', friend: 'Play a friend', modes: 'Modes', daily: 'Find the traitor', party: 'Party', w: 'A game to watch', friday: 'Traitor Friday', clone: 'Clone', duel: 'Clone duel', cup: 'Clone cup', puzzles: 'Puzzles', 'puzzles/storm': 'Puzzle Storm', 'puzzles/streak': 'Puzzle Streak', analysis: 'Analysis', 'analysis/numbers': 'Your games in numbers', settings: 'Settings', about: 'About', new: 'What’s new', profile: 'Your profile', login: 'Log in', signup: 'Sign up', admin: 'Admin', 'play/live': 'Live game', 'play/watch': 'Watching' };
 let seq = 0;
 // a page change is one quick motion (feel.js). The bar at the top only shows when something is slow to arrive
 const PG = { bar: null, t: 0, first: true };
@@ -144,7 +146,7 @@ function settle() {
   setTimeout(() => idle(() => Eng.init()), slow ? 6000 : 2600); // the engine is started when the page has long been standing
   if (!slow) { const L = AHEAD.slice(), next = () => { if (L.length) idle(() => { ahead(L.shift()); setTimeout(next, 120); }); }; setTimeout(next, 700); }
 }
-const viewOf = href => { const a = (href || '').split('/')[1] || ''; return { '': 'lobby', play: 'lobby', train: 'train', modes: 'modes', daily: 'daily', party: 'party', w: 'watch', friday: 'friday', clone: 'clone', analysis: 'board', profile: 'user', member: 'user', settings: 'settings', puzzles: 'puzzles', blunders: 'blunders', review: 'review', about: 'about', new: 'new', login: 'login', signup: 'login', friend: 'friend', admin: 'admin' }[a]; };
+const viewOf = href => { const a = (href || '').split('/')[1] || ''; return { '': 'lobby', play: 'lobby', train: 'train', modes: 'modes', daily: 'daily', party: 'party', w: 'watch', friday: 'friday', clone: 'clone', duel: 'duel', cup: 'cup', analysis: 'board', profile: 'user', member: 'user', settings: 'settings', puzzles: 'puzzles', blunders: 'blunders', review: 'review', about: 'about', new: 'new', login: 'login', signup: 'login', friend: 'friend', admin: 'admin' }[a]; };
 for (const e of ['pointerover', 'touchstart', 'focusin']) addEventListener(e, x => { const a = x.target.closest && x.target.closest('a[href^="/"]'); if (a) ahead(viewOf(a.getAttribute('href'))); }, { passive: true });
 
 export async function route() {
