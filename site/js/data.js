@@ -1,34 +1,21 @@
-// hypechess — game data: chess.com API, PGN import, precomputed engine data (AGPL-3.0-or-later)
+// hypechess — game data from chess.com and Lichess (AGPL-3.0-or-later)
 import { kv, prefs, bus, sleep } from './util.js';
 
-const UA_NOTE = 'Hypechess (github.com/0tix0/hypechess)';
 const DRAWS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']);
 
 // ---------- state ----------
 export const S = {
-  site: prefs.get('site', 'cc'),         // 'cc' (chess.com) | 'lc' (Lichess) | 'li' (imported file)
+  site: prefs.get('site', 'cc'),         // 'cc' (chess.com) | 'lc' (Lichess)
   user: prefs.get('user', ''),
-  tc: prefs.get('tc', 'all'),             // time control filter: '30' | '60' | '15' | 'bullet' | 'all'
-  games: [],                             // all records for current user (all time controls)
-  evals: new Map(),                      // id -> {ev:[], mt:[], bm:[]}
-  profile: null,
+  games: [],                             // all games of this player, oldest first
 };
 export const key = () => `${S.site}:${S.user.toLowerCase()}`;
 
 export function setUser(site, user) {
   S.site = site; S.user = user.trim(); prefs.set('site', S.site); prefs.set('user', S.user);
-  if (S.user) { const r = prefs.get('recent', []).filter(u => !(u.site === site && u.user.toLowerCase() === S.user.toLowerCase())); r.unshift({ site, user: S.user }); prefs.set('recent', r.slice(0, 6)); }
-  S.games = []; S.evals = new Map(); S.profile = null;
+  S.games = [];
 }
-export function setTc(tc) { S.tc = tc; prefs.set('tc', tc); bus.emit('filter'); }
-
-// Records filtered by the global time-control filter
-export function view(list = S.games) {
-  const t = S.tc;
-  return list.filter(g => t === 'all' ? true : (t === 'bullet' || t === 'blitz' || t === 'rapid') ? g.cls === t : baseOf(g.tc) === t);
-}
-export const baseOf = tc => String(tc).split('+')[0];
-export const tcLabel = { '30': '30 sec', '60': '1 min', '15': '15 sec', 'bullet': 'All bullet', '180': '3 min', '300': '5 min', 'blitz': 'All blitz', 'rapid': 'All rapid', 'all': 'All games' };
+export const baseOf = tc => parseInt(tc, 10) || 0;
 
 // ---------- PGN movetext parsing (fast, no validation) ----------
 const CLK = /\[%clk\s+(\d+):(\d+):(\d+(?:\.\d+)?)\]/;
@@ -88,11 +75,6 @@ async function ccFetch(url) {
   }
   throw new Error('chess.com is rate-limiting; try again in a minute');
 }
-export async function ccProfile(user) {
-  const u = encodeURIComponent(user.toLowerCase());
-  const [p, st] = await Promise.all([ccFetch(`https://api.chess.com/pub/player/${u}`), ccFetch(`https://api.chess.com/pub/player/${u}/stats`)]);
-  return { name: p.username || user, avatar: p.avatar, country: (p.country || '').split('/').pop(), joined: p.joined, url: p.url, stats: st };
-}
 // Sync all monthly archives; closed months are cached forever, the last two are refetched.
 // Downloads 2 months at a time (on a 429 or a "Blocked" note, that request waits and retries).
 // onProgress(text, fraction 0..1, gamesSoFar)
@@ -132,10 +114,17 @@ async function ccSyncRun(user, onProgress, months = 0) {
   return all;
 }
 
+// a pasted game as one of theirs (the side whose name it is, else White). null: nothing in it
+export function recordOf(pgn, name = '') {
+  const H = headers(pgn), { san, clk } = parseMoves(Object.keys(H).length ? movetextOf(pgn.trim()) : pgn), black = (H.Black || '').toLowerCase() === name.toLowerCase() && !!name; if (san.length < 2) return null;
+  const s = H.Result === '1/2-1/2' ? .5 : H.Result === (black ? '0-1' : '1-0') ? 1 : 0, T = H.Termination || '', how = /time/i.test(T) ? 'timeout' : /resign/i.test(T) ? 'resigned' : /mate/i.test(T) ? 'checkmated' : '';
+  let id = 0; for (const c of san.join(' ')) id = (Math.imul(id, 31) + c.charCodeAt(0)) >>> 0;
+  return { id: 'pgn-' + id.toString(36), site: 'pgn', url: H.Link || H.Site || '', tc: H.TimeControl || '60', cls: '', rated: false, end: Date.now() / 1000, c: black ? 'b' : 'w', me: H[black ? 'Black' : 'White'] || 'White', mine: black || (!!name && (H.White || '').toLowerCase() === name.toLowerCase()), opp: H[black ? 'White' : 'Black'] || 'Black', r: +H[black ? 'BlackElo' : 'WhiteElo'] || null, or: +H[black ? 'WhiteElo' : 'BlackElo'] || null, s, how, res: H.Result || '*', san, clk, fen: null, init: H.FEN || null, acc: null, eco: '' };
+}
+
 // ---------- Lichess ----------
 // Lichess sends a player's games as one stream (about 20 a second, newest first), so we read the newest ones of
 // the last year and keep them here: next time only games played since then are asked for.
-export const SITE_NAME = { cc: 'chess.com', lc: 'Lichess', li: 'imported' };
 const LI_MAX = 1500, YEAR = 365 * 86400e3;
 const LI_HOW = { mate: 'checkmated', resign: 'resigned', outoftime: 'timeout', timeout: 'abandoned', stalemate: 'stalemate', draw: 'agreed', insufficientMaterialClaim: 'insufficient' };
 function liRecord(g, me) {
@@ -162,10 +151,6 @@ async function liUser(user) {
   const u = await (await liFetch('/api/user/' + encodeURIComponent(user))).json();
   if (u.disabled) throw new Error(`${u.username || user} closed their Lichess account.`);
   return u;
-}
-export async function liProfile(user) {
-  const u = await liUser(user), stat = p => p && p.games ? { last: { rating: p.rating } } : undefined, f = u.perfs || {};
-  return { name: u.username, joined: u.createdAt / 1000, url: u.url, stats: { chess_bullet: stat(f.bullet), chess_blitz: stat(f.blitz), chess_rapid: stat(f.rapid) } };
 }
 export function liSync(user, onProgress = () => {}) {
   const k = 'lc:' + user.toLowerCase(); let run = SYNCS.get(k);
@@ -201,12 +186,6 @@ export function playerId(text, site = 'cc') {
   if ((m = /chess\.com\/(?:[a-z]{2}\/)?member\/([\w-]+)/i.exec(t))) return m[1];
   const n = t.replace(/^@/, ''); return n && site === 'lc' ? 'li:' + n : n;
 }
-// just the newest games (a few seconds), for training on them
-export async function recentGames(id, onCount = () => {}) {
-  if (!isLi(id)) { let l = []; for (const months of [2, 6]) { l = await ccSync(id, (t, f, n) => onCount(n), { months }); if (l.length >= 40) break; } return l; }
-  const me = nameOf(id).toLowerCase(), old = await kv.get('lim:' + me, []); if (old.length) return liSync(me, (t, f, n) => onCount(n));
-  await liUser(me); return liRead(me, { max: 120, since: Date.now() - YEAR, onLine: onCount });
-}
 export const isLi = id => /^li:/i.test(id || '');
 export const nameOf = id => String(id || '').replace(/^li:/i, '');
 export const syncPlayer = (id, onProgress, opts) => isLi(id) ? liSync(nameOf(id), onProgress) : ccSync(id, onProgress, opts);
@@ -220,32 +199,19 @@ export async function oneGame(id, gid, onText = () => {}) {
   for (const months of [2, 12]) { onText(`Getting ${user}'s games…`); g = hit(await ccSync(user, () => {}, { months })); if (g) return g; }
   return null;
 }
-export const reviewLink = (id, gid) => `/review/cc/${encodeURIComponent(id)}/${encodeURIComponent(gid)}`;
+export const gameLink = (id, gid) => `/analysis/${encodeURIComponent(id)}/${encodeURIComponent(gid)}`;
 
-// ---------- precomputed engine data shipped with the site ----------
-export async function loadPrecomputed(site, user, onProgress = () => {}, here = () => true) {
-  try {
-    const idx = await (await fetch('data/index.json', { cache: 'no-cache' })).json();
-    const entry = idx.users.find(u => u.site === site && u.user.toLowerCase() === user.toLowerCase());
-    if (!entry) return { games: null, evals: 0 };
-    let games = null;
-    if (entry.games && site !== 'cc') { onProgress('Loading saved games…'); games = await (await fetch(entry.games)).json(); }
-    onProgress('Loading engine analysis…');
-    const ev = await (await fetch(entry.evals)).json();
-    let n = 0; if (!here()) return { games: null, evals: 0 };
-    for (const [id, [e, m, b]] of Object.entries(ev)) { if (!S.evals.has(id)) { S.evals.set(id, { ev: e, mt: m, bm: b, src: 'sf16' }); n++; } }
-    return { games, evals: n, built: idx.built };
-  } catch (e) { return { games: null, evals: 0 }; }
-}
+// ---------- data that ships with the site for a few players: their games, and what Stockfish said about every move (pipeline/) ----------
+let index = null;
+const shipped = async (site, user) => { index ||= fetch('/data/index.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : { users: [] })).catch(() => { index = null; return { users: [] }; }); return (await index).users.find(u => (u.site === 'li' ? 'lc' : u.site) === site && u.user.toLowerCase() === user.toLowerCase()) || null; };
+const json = path => fetch('/' + path).then(r => (r.ok ? r.json() : null)).catch(() => null);
+export async function evalsOf(id) { const e = await shipped(isLi(id) ? 'lc' : 'cc', nameOf(id)), j = e && e.evals ? await json(e.evals) : null; return j ? new Map(Object.entries(j).map(([k, [ev, mt, bm]]) => [k, { ev, mt, bm }])) : null; }
 
 // ---------- persistence of the current user's data ----------
-export async function saveLocal() {
-  const k = key(), games = S.games, own = {}; for (const [id, v] of S.evals) if (v.src === 'local') own[id] = v; // whose they are is decided now, not after the first of the two writes
-  await kv.set('games:' + k, games); await kv.set('evals:' + k, own);
-}
+export const saveLocal = () => kv.set('games:' + key(), S.games);
 export async function loadLocal() {
-  const k = key(), games = await kv.get('games:' + k, []), own = await kv.get('evals:' + k, {}); if (key() !== k) return; // somebody else was opened meanwhile
-  S.games = games; for (const [id, v] of Object.entries(own)) S.evals.set(id, v);
+  const k = key(), games = await kv.get('games:' + k, []); if (key() !== k) return; // somebody else was opened meanwhile
+  S.games = games;
 }
 export function mergeGames(list) {
   const m = new Map(S.games.map(g => [g.id, g]));
@@ -253,26 +219,15 @@ export function mergeGames(list) {
   S.games = [...m.values()].sort((a, b) => a.end - b.end);
 }
 
-// Full load for the current user: local cache → precomputed → (optionally) live sync
+// everything for the current player: what this browser has, else what ships with the site, then what is new on chess.com or Lichess
 export async function loadUser({ sync = false, onProgress = () => {}, months = 0 } = {}) { // months: only the last ones, for a look at somebody else
-  // S holds one player. When another one is opened before this one is loaded, everything that still arrives here belongs to nobody on the screen and is dropped
-  const k = key(), site = S.site, user = S.user, here = () => key() === k, li = site === 'lc'; await loadLocal(); if (!here()) return null;
-  const pre = await loadPrecomputed(site, user, onProgress, here); if (!here()) return null; if (pre.games && site !== 'cc') mergeGames(pre.games);
-  if (site !== 'li') {
-    const last = await kv.get('synced:' + k, 0); if (!here()) return null;
-    if (sync || !S.games.length || Date.now() - last > 3600e3) {
-      try { const recs = await (li ? liSync : ccSync)(user, onProgress, { months }); if (!here()) return null; mergeGames(recs); await kv.set('synced:' + k, Date.now()); }
-      catch (e) { if (!here()) return null; if (sync || !S.games.length) { await saveLocal(); if (here()) bus.emit('data'); throw e; } }
-    }
-    let p = null; try { p = await (li ? liProfile : ccProfile)(user); } catch (e) { /* without a picture then */ } if (!here()) return null; S.profile = p;
+  // S holds one player. When another one is opened before this one is loaded, what still arrives here belongs to nobody on the screen and is dropped
+  const k = key(), { site, user } = S, here = () => key() === k, li = site === 'lc', full = !months; await loadLocal(); if (!here()) return;
+  if (!S.games.length && full) { const e = await shipped(site, user); if (e && e.games) { onProgress('Loading saved games'); const L = await json(e.games); if (!here()) return; if (L) { mergeGames(L); await saveLocal(); } } }
+  const last = await kv.get('synced:' + k, 0); if (!here()) return;
+  if ((sync && Date.now() - last > 20e3) || !S.games.length || Date.now() - last > 3600e3) {
+    try { const recs = await (li ? liSync : ccSync)(user, onProgress, { months: months || (S.games.length > 50 ? Math.ceil((Date.now() / 1000 - S.games.at(-1).end) / 2.6e6) + 1 : 0) }); if (!here()) return; mergeGames(recs); if (full) await kv.set('synced:' + k, Date.now()); }
+    catch (e) { if (here() && (sync || !S.games.length)) throw e; return; }
   }
-  await saveLocal(); if (!here()) return null;
-  bus.emit('data');
-  return pre;
+  await saveLocal(); if (here()) bus.emit('data');
 }
-// the games of the player being looked at, loaded once per name
-let pKey = '', pNow = null, pBusy = false;
-export const samePlayer = () => { pKey = key(); };
-export function player() { const k = key(); if (k !== pKey || (!S.games.length && !pBusy)) { pKey = k; pBusy = true; pNow = loadUser({}).then(() => { if (key() === k) bus.emit('user'); }).finally(() => { if (pKey === k) pBusy = false; }); pNow.catch(() => {}); } return pNow || Promise.resolve(); }
-export const lastSync = () => kv.get('synced:' + key(), null);
-export const UA = UA_NOTE;

@@ -1,84 +1,69 @@
 title: Privacy policy
-description: What Hypechess collects, why, who it is shared with, how advertising cookies work, and how to see or delete your data.
+description: What hypechess keeps about you, why, and how to see or delete it.
 
-*Last updated: 25 December 2026*
+*Last updated: 1 January 2027*
 
-hypechess ("we", "the site") is a free chess website run by an individual developer known as Tix. This policy explains what information the site collects, how it is used, and the choices you have. If you have a question, contact us on Discord at **@benthecreatord**.
+hypechess is a free chess site made by one person, known as Tix. This page says what the site keeps, why, and what you can do about it. Questions: [contact@hypechess.pro](mailto:contact@hypechess.pro) or **@benthecreatord** on Discord.
 
-## What we collect
+## Without an account
 
-**When you play as a guest**
+- You can use everything without an account, and the site sets no cookie for that. Your settings, the games it read from chess.com or Lichess, your training and the clones you made are kept in your browser. They are not sent to us. Clearing your browser data removes them.
+- When you type a chess.com or Lichess name, your browser asks that site for the player's public games. Some Lichess requests go through our server, which passes them on and keeps nothing.
 
-- You don't need an account. The site gives your browser a guest name (like Guest-1234) and a sign-in cookie, so you can play other people and keep your games and puzzle rating.
-- A guest that has not been used for a month is deleted. If you create an account while you are a guest, your games move to it.
+## With an account
 
-**When you create an account**
+- Your **name** on this site.
+- Your **password**, never in readable form. It is hashed in your browser before it is sent, then hashed again on the server with a secret key. Nobody can read it, not even us.
+- Your **email address**, only if you add one. It is used for one thing: a link when you forgot your password.
+- Your **Lichess account id**, if you sign in with Lichess. We never see your Lichess password.
+- Your **chess name and your training**, so that they follow you to your other devices.
+- For safety: a shortened IP address and the type of browser, kept with your sign-ins and failed sign-ins. This is how bans and limits work.
+- The time you were last here.
 
-- Your **username**.
-- Your **password**, which is never stored in readable form. It is hashed in your browser before it is sent, then hashed again on our server with a secret key. Nobody, including us, can see it.
-- Your **email address**, only if you choose to add one (used for password reset).
-- If you sign in with **Lichess**, your Lichess account id. We never see your Lichess password.
+Nothing of this is public. Older versions of the site had rated games, profiles and guest names. What they stored is not shown anywhere any more, and it goes when you delete your account. Guest names are deleted after a month without a visit.
 
-**When you use the site**
+## When you write to us
 
-- Your **games, moves, move times, results and ratings** for games played on Hypechess.
-- Your **profile**: picture, bio and linked chess.com username, if you add them. These are public.
-- **Security information**: a shortened form of your IP address and your browser type, stored with your sign-in sessions and sign-in attempts. We use it to keep accounts safe, stop abuse and enforce bans.
-- **When you were last active**, shown on your public profile.
+Your message, the page you wrote it on, your name here if you are signed in, and an address to answer to if you gave one. Only the owner reads it. Ask, and it is deleted.
 
-**When you write to us**
+## Visit counts
 
-- Your message, the page you wrote it on, and an address to answer to if you gave one. Only the owner of the site reads it, and you can ask for it to be deleted.
-
-**Visit counts**
-
-- Every visit is counted, so we know how many people come, from where, and what they like. For each visit we keep: the country and city Cloudflare gives for the connection, the kind of device, browser and language, the page that linked here, which kinds of pages were opened and for how long, and what was played or trained.
+- Every visit is counted: the country and city Cloudflare gives for the connection, the kind of device, browser and language, the page that linked here, which kinds of pages were opened and for how long, and whether something was played or trained.
 - There is **no name, no account and no IP address** in these counts, and no cookie. Your browser itself remembers when it was last here, to tell a first visit from a return.
 - They are deleted after 400 days and never shared or sold. If your browser sends the *Global Privacy Control* signal, only your country is counted.
 - If a page breaks, the error message and the place in our code are sent, so it can be fixed.
-- We also use **Cloudflare Web Analytics**, which works without cookies and records the page, the linking site, the country and the kind of device, in totals only.
-
-**Stored only in your own browser**
-
-Settings, cached games you imported from chess.com or Lichess, your casual game history, your streak and the playing profile used by clones and training bots are kept in your browser's storage (IndexedDB and local storage). They are not sent to us. Clearing your browser data removes them.
+- Cloudflare Web Analytics also counts pages, without cookies and in totals only.
 
 ## Cookies
 
-- **Sign-in cookie** (essential): keeps you signed in for up to 30 days. It cannot be used to track you on other sites.
-- **Lichess sign-in cookie** (essential): exists for a few minutes while you sign in with Lichess.
-- **Advertising cookies**: see below.
+- **Sign-in**: keeps you signed in for up to 30 days.
+- **Known browser**: remembers for a year that this browser has signed in to your account before, so that somebody guessing your password cannot lock you out.
+- **Sign-in with Lichess**: exists for a few minutes while you do that.
 
-## Advertising
+There are no advertising or tracking cookies, and no ads.
 
-hypechess may show ads through **Google AdSense**. Third-party vendors, including Google, use cookies to serve ads based on your prior visits to this and other websites. Google's use of advertising cookies enables it and its partners to serve ads to you based on your visits to this site and/or other sites on the Internet.
+## Clones
 
-You can opt out of personalised advertising by visiting [Google Ads Settings](https://adssettings.google.com). You can learn how Google uses information from sites that use its services at [policies.google.com/technologies/partner-sites](https://policies.google.com/technologies/partner-sites). Visitors in the European Economic Area, the UK and Switzerland are asked for consent before personalised ads are shown.
+A clone is made in your browser from a player's public games. For some well-known players the site comes with a ready-made one. It holds openings, kinds of moves and use of time, nothing private. If you do not want to be cloned here, [write to us](/about) and your name is taken out.
 
-## Services we use
+## Companies that help run the site
 
-- **Cloudflare** hosts the website, the server and the database.
-- **Google AdSense** provides advertising (see above). Fonts, code and the chess engine come from our own address, not from other companies.
-- **Lichess** handles sign-in if you choose "Continue with Lichess".
-- **chess.com**'s public API is contacted directly from your browser when you enter a chess.com username to analyse or clone. Only public game data is downloaded.
-- **Resend** sends password-reset emails, if you request one.
+- **Cloudflare** runs the website, the server and the database.
+- **Resend** sends the email when you forgot your password.
 
-We do not sell your personal information.
+Nobody else gets anything, and nothing is sold.
 
-## Public information
+## What you can do
 
-Your username, profile picture, bio, ratings, recent games, join date and last-active time are visible to everyone on your profile page and on leaderboards.
-
-## Your choices and rights
-
-- **See your data:** download everything we hold about your account from *Account settings → Your data*.
-- **Change your data:** edit your profile, email and password in your account settings.
-- **Delete your account:** *Account settings → Your data → Delete account*. This removes your username, email, password, picture, bio, linked accounts and sessions. Your past games stay in the rating history under an anonymous name so other players' ratings remain correct.
-- Depending on where you live, you may have further rights (for example under the GDPR) to access, correct, restrict or object to processing. Contact us and we will help.
+- **See it:** Settings, Your data, Download.
+- **Change it:** password, email and devices are in Settings.
+- **Delete it:** Settings, Delete the account. Your name, email, password, training, sign-ins, messages and everything else about you is deleted at once. Games you once played here against other people stay without your name.
+- Depending on where you live you may have further rights, for example under the GDPR. Write to us and we will help.
 
 ## Children
 
-hypechess is not directed at children under 13, and we do not knowingly collect personal information from them. If you believe a child under 13 has created an account, contact us and we will delete it.
+The site is not meant for children under 13, and we do not knowingly keep anything about them. If a child under 13 has made an account, write to us and it is deleted.
 
 ## Changes
 
-We will update this page when the site changes how it uses information, and change the date at the top.
+If the site starts to use information in another way, this page changes, and so does the date at the top.

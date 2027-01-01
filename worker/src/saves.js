@@ -1,8 +1,8 @@
-// Hypechess — training progress kept with the account, so it is there on every device (AGPL-3.0-or-later)
+// hypechess — training progress kept with the account, so it is there on every device (AGPL-3.0-or-later)
 // The browser merges; the server only keeps the newest copy of each part and refuses a write that was made without seeing it.
 import { json, bad, body, limit, now, sha256 } from './lib.js';
 import { requireUser } from './auth.js';
-const KEY = /^(me|look|streak|day|train|race|modes|met|odds|clonescore|drills|league|revenge|duel|cups|(blunders2|weak2):[a-z0-9:_-]{1,40})$/, MAX = 700e3, KEYS = 24;
+const KEY = /^(me|train:[a-z0-9:_-]{1,40})$/, MAX = 700e3, KEYS = 24;
 export async function list(req, env, url) {
   const s = await requireUser(req, env); if (s.guest) return json({ rows: [] });
   const since = Math.max(0, +url.searchParams.get('since') || 0);

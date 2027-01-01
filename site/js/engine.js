@@ -1,6 +1,5 @@
 // hypechess — Stockfish in a Web Worker (AGPL-3.0-or-later). Stockfish 17.1 lite (WASM), asm.js fallback.
-import { replay } from './chesslib.js';
-import { bus, tick, sleep, liveGames } from './util.js';
+import { bus } from './util.js';
 
 function wasmOK() { try { return typeof WebAssembly === 'object' && new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])) instanceof WebAssembly.Module; } catch (e) { return false; } }
 
@@ -50,7 +49,7 @@ export const Eng = {
   stop() { this.q.forEach(j => j.res({ best: null, pvs: {}, top: null })); this.q = []; if (this.cur) this.post('stop'); },
 };
 
-// several engines side by side, for work that can be split (Game Review, finding blunders). Same answers as Eng.go; end() frees them
+// several engines side by side, for work that can be split (reading a whole game, finding tactics). Same answers as Eng.go; end() frees them
 export const cores = () => { const n = navigator.hardwareConcurrency || 4; return Math.max(1, Math.min(matchMedia('(pointer: coarse)').matches ? 2 : 4, Math.floor(n / 2))); };
 export class Pool {
   constructor(n = cores()) { this.n = n; this.ws = []; this.q = []; }
@@ -68,37 +67,16 @@ export class Pool {
   end() { this.over = true; this.ws.forEach(x => { x.w.terminate(); if (x.job) x.job.res({ best: null, pvs: {}, top: null }); }); this.q.splice(0).forEach(j => j.res({ best: null, pvs: {}, top: null })); this.ws = []; }
 }
 
-// Analyse one game record → {ev, mt, bm} in white's point of view (same format as the server pipeline)
-export async function analyseGame(g, nodes = 25000, eng = Eng) {
-  const { fens } = replay(g);
-  const ev = [], mt = [], bm = [];
-  for (const fen of fens) {
-    const r = await eng.go(fen, { nodes });
-    const white = fen.split(' ')[1] === 'w', sg = white ? 1 : -1;
-    if (!r.top) { // game over: mate or stalemate
-      ev.push(0); mt.push(0); bm.push(''); continue;
-    }
-    const t = r.top;
-    if (t.mate != null) { ev.push(sg * (t.mate > 0 ? 100000 - t.mate : -100000 - t.mate)); mt.push(sg * t.mate); }
-    else { ev.push(sg * t.cp); mt.push(0); }
-    bm.push(r.best || '');
+// one position for as long as it is looked at: on({ depth, lines: [{ cp, mate, pv }] }) is called with every new depth. A new position replaces the old one
+export class Stream {
+  constructor() { this.w = null; this.want = null; this.now = null; }
+  run(fen, k, on) { this.want = { fen, k, on, L: [], depth: 0 }; if (!this.w) { this.w = new Worker('/engine/sf.js'); this.w.onmessage = e => this.hear(String(e.data)); this.w.onerror = () => { this.now = null; }; this.w.postMessage('uci'); this.w.postMessage('setoption name Hash value 64'); } if (this.now) this.w.postMessage('stop'); else this.next(); }
+  next() { const j = this.now = this.want; this.want = null; if (!j) return; this.w.postMessage('setoption name MultiPV value ' + j.k); this.w.postMessage('position fen ' + j.fen); this.w.postMessage('go depth 30 movetime 45000'); }
+  hear(l) {
+    const j = this.now; if (!j) return; if (l.startsWith('bestmove')) { this.now = null; if (this.want) this.next(); return; } if (this.want || / (lower|upper)bound /.test(l)) return;
+    const m = / depth (\d+) .*?multipv (\d+) .*?score (cp|mate) (-?\d+).* pv (.+)$/.exec(l); if (!m) return;
+    j.L[m[2] - 1] = { cp: m[3] === 'cp' ? +m[4] : null, mate: m[3] === 'mate' ? +m[4] : null, pv: m[5].split(' ') }; j.depth = +m[1]; clearTimeout(j.t); j.t = setTimeout(() => { if (this.now === j && !this.want) j.on({ depth: j.depth, lines: j.L.filter(Boolean) }); }, 30);
   }
-  // checkmate at the end: the side to move is mated
-  const last = fens[fens.length - 1];
-  if (g.how === 'checkmated') {
-    const whiteToMove = last.split(' ')[1] === 'w';
-    ev[ev.length - 1] = whiteToMove ? -100000 : 100000;
-  }
-  return { ev, mt, bm, src: 'local' };
-}
-export async function analyseMany(games, nodes, onProgress, shouldStop) {
-  let done = 0;
-  for (const g of games) {
-    if (shouldStop && shouldStop()) break;
-    while (liveGames.n > 0) await sleep(500); // never compete with a live game for the engine
-    const e = await analyseGame(g, nodes);
-    done++; onProgress && onProgress(done, games.length, g, e);
-    await tick();
-  }
-  return done;
+  stop() { this.want = null; if (this.now) { clearTimeout(this.now.t); this.now.on = () => {}; this.w.postMessage('stop'); } }
+  end() { if (this.w) this.w.terminate(); this.w = this.now = this.want = null; }
 }

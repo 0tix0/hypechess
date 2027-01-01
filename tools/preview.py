@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Hypechess: see your own copy of the site while you change it (AGPL-3.0-or-later).
+"""hypechess: see your own copy of the site while you change it (AGPL-3.0-or-later).
 
 Opens http://localhost:8800 with the files of this folder. Save a file and the page follows by itself.
-Accounts, games and everything stored come from the real server, so you can sign in and play here too.
+Accounts and everything stored come from the real server, so you can sign in here too.
 Needs only Python. In VS Code: Ctrl+Shift+B, "See the site". Stop it with Ctrl+C or by closing the terminal.
 """
 import http.client, http.server, json, mimetypes, os, posixpath, socket, ssl, sys, threading, time, urllib.parse, webbrowser
@@ -56,14 +56,12 @@ class Page(http.server.BaseHTTPRequestHandler):
         if self.command != 'HEAD':
             self.wfile.write(data)
 
-    # ---- the real server answers for accounts, games and everything stored ----
+    # ---- the real server answers for accounts and everything stored ----
     def ask_server(self):
         n = int(self.headers.get('Content-Length') or 0)
         body = self.rfile.read(n) if n else None
         if self.path.startswith('/api/visit'):  # your own preview is not a visit
             return self.reply(200, 'application/json', b'{"ok":true}')
-        if (self.headers.get('Upgrade') or '').lower() == 'websocket':
-            return self.tunnel()
         head = {k: v for k, v in self.headers.items() if k.lower() not in ('host', 'origin', 'referer', 'connection', 'accept-encoding', 'content-length')}
         head.update({'Host': LIVE, 'Origin': 'https://' + LIVE})
         try:
@@ -76,36 +74,6 @@ class Page(http.server.BaseHTTPRequestHandler):
         except (OSError, http.client.HTTPException):
             self.reply(502, 'application/json', json.dumps({'error': 'The server does not answer. Is the internet on?'}).encode())
 
-    def tunnel(self):  # live games
-        try:
-            up = ssl.create_default_context().wrap_socket(socket.create_connection((LIVE, 443), 15), server_hostname=LIVE)
-        except OSError:
-            return self.reply(502, 'text/plain', b'')
-        head = [f'GET {self.path} HTTP/1.1', f'Host: {LIVE}', f'Origin: https://{LIVE}'] + [f'{k}: {v}' for k, v in self.headers.items() if k.lower() not in ('host', 'origin')]
-        up.sendall(('\r\n'.join(head) + '\r\n\r\n').encode())
-        up.settimeout(None)
-
-        def pipe(a, b):
-            try:
-                while True:
-                    d = a.recv(65536)
-                    if not d:
-                        break
-                    b.sendall(d)
-            except OSError:
-                pass
-            for s in (a, b):
-                try:
-                    s.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
-        t = threading.Thread(target=pipe, args=(up, self.connection), daemon=True)
-        t.start()
-        pipe(self.connection, up)
-        t.join(2)
-        self.close_connection = True
-
-    # ---- your files ----
     def do_GET(self):
         url = urllib.parse.urlsplit(self.path)
         path = posixpath.normpath(urllib.parse.unquote(url.path))

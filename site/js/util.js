@@ -29,10 +29,6 @@ export function s(tag, attrs, ...kids) {
   return e;
 }
 
-export const pct = (a, b, d = 1) => (b ? +(100 * a / b).toFixed(d) : null);
-export const avg = xs => { const v = xs.filter(x => x != null && !Number.isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-export const median = xs => { const v = xs.filter(x => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
-export const fx = (v, d = 1) => (v == null || Number.isNaN(v) ? '—' : (+v).toFixed(d));
 export const fint = v => (v == null ? '—' : Math.round(v).toLocaleString('en-US'));
 // in-site navigation without reloading: /play, /member/name … (old #/ links are converted by the router)
 export function go(path, replace = false) {
@@ -45,7 +41,6 @@ export const tick = () => new Promise(r => setTimeout(r, 0));
 export const rnd = a => a[Math.floor(Math.random() * a.length)];
 export const shuffle = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
 export const now = () => performance.now();
-export const dateStr = t => { const d = new Date(t * 1000); return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }) + ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); };
 export const isHttps = u => typeof u === 'string' && /^https:\/\//.test(u);
 export function link(url, text) { const a = h('a', { target: '_blank', rel: 'noopener' }, text); if (isHttps(url)) a.href = url; return a; }
 

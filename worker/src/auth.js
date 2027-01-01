@@ -1,13 +1,11 @@
 // hypechess — accounts: email/password ("server relief"), Sign in with Lichess (OAuth2 PKCE), sessions (AGPL-3.0-or-later)
 import { json, bad, body, HttpError, cookies, cookie, ipPrefix, randomB64, sha256, hmac, b64u, hashPassword, checkPassword, keys, limit, limitCheck, limitAdd, now, safeEqual } from './lib.js';
-import { G2 } from '../../site/js/shared/glicko2.js';
 import { getConfig } from './config.js';
-import { publicView, activeScheduled } from '../../site/js/shared/config.js';
+import { activeScheduled } from '../../site/js/shared/config.js';
 
 const SESSION = '__Host-hc_s', OAUTH = '__Host-hc_o', DAY = 864e5;
 const NAME_RE = /^[A-Za-z][A-Za-z0-9_-]{2,19}$/;
 const RESERVED = new Set(['admin', 'administrator', 'mod', 'moderator', 'hypechess', 'system', 'support', 'help', 'root', 'anonymous', 'deleted', 'bot', 'lichess', 'chesscom', 'stockfish', 'null', 'undefined', 'api', 'about', 'settings', 'profile']);
-export const POOLS = { hyper: [15, 30], bullet: [60, 120] };
 
 export function validName(n, env, cfg) {
   if (!NAME_RE.test(n) || /__|--|_-|-_/.test(n)) return 'Username: 3–20 letters, numbers, _ or -, starting with a letter.';
@@ -22,7 +20,7 @@ async function nameFree(db, n) { return !(await db.prepare('SELECT 1 FROM users 
 // ---- sessions ----
 export async function session(req, env) {
   const t = cookies(req)[SESSION]; if (!t || t.length > 100) return null;
-  const row = await env.DB.prepare(`SELECT u.id, u.name, u.role, u.flair, u.marked, u.closed, u.banned_until, u.ban_reason, u.last_seen, u.lichess_id, u.email, u.chesscom, u.avatar_v, u.bio, u.country, u.guest, u.card, s.expires_at, s.created_at AS s_created
+  const row = await env.DB.prepare(`SELECT u.id, u.name, u.role, u.closed, u.banned_until, u.ban_reason, u.last_seen, u.lichess_id, u.email, u.chesscom, u.guest, s.expires_at, s.created_at AS s_created
     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ?`).bind(await sha256(t)).first();
   if (!row || row.expires_at < now() || row.closed) return null;
   row.token = t; return row;
@@ -52,35 +50,28 @@ export async function ipBanned(req, env) {
 }
 async function createUser(env, { name, email = null, pw = null, saltC = null, lichessId = null }) {
   const owner = name.toLowerCase() === String(env.OWNER_NAME || '').toLowerCase();
-  const r = await env.DB.prepare(`INSERT INTO users (name, name_lc, email, email_lc, pw, salt_c, lichess_id, role, flair, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
-    .bind(name, name.toLowerCase(), email, email ? email.toLowerCase() : null, pw, saltC, lichessId, owner ? 'admin' : 'user', owner ? 'founder' : null, now()).first();
+  const r = await env.DB.prepare(`INSERT INTO users (name, name_lc, email, email_lc, pw, salt_c, lichess_id, role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+    .bind(name, name.toLowerCase(), email, email ? email.toLowerCase() : null, pw, saltC, lichessId, owner ? 'admin' : 'user', now()).first();
   return r.id;
 }
 
 // ---- guests ----
-// Everyone who opens the site gets a guest session, so every feature works without signing up. A guest is a normal
-// player with a made-up name; signing up later turns the same player into an account and keeps their games.
-const BOT_UA = /bot|crawl|spider|slurp|preview|lighthouse|facebookexternalhit|embed/i;
-export async function guest(req, env) {
-  const cur = await session(req, env); if (cur) return json({ ok: true, name: cur.name });
-  if (BOT_UA.test(req.headers.get('user-agent') || 'bot')) return bad('No guest session for robots.', 403);
-  await ipBanned(req, env); await limit(env, 'guest:' + ipPrefix(req), 250, 86400); // a whole school can sit behind one address
-  let id = 0, name = '';
-  for (let i = 0; i < 6 && !id; i++) {
-    name = 'Guest-' + String(crypto.getRandomValues(new Uint32Array(1))[0] % (i < 3 ? 9000 : 900000) + (i < 3 ? 1000 : 100000));
-    const r = await env.DB.prepare('INSERT OR IGNORE INTO users (name, name_lc, role, guest, last_seen, created_at) VALUES (?, ?, ?, 1, ?, ?) RETURNING id').bind(name, name.toLowerCase(), 'user', now(), now()).first(); id = r ? r.id : 0;
-  }
-  if (!id) return bad('Try again in a moment.', 503);
-  if (Math.random() < 0.1) await dropOldGuests(env).catch(e => console.error('guests', e));
-  return json({ ok: true, name }, 200, { 'set-cookie': await startSession(req, env, id) });
-}
-// guests not seen for a month are removed with everything they did (games against people stay, like a closed account)
+// Older versions gave every visitor a guest account. Nobody gets one any more; the ones left sign up as before, or go after a month without a visit.
 async function dropOldGuests(env) {
-  const old = (await env.DB.prepare(`SELECT id FROM users WHERE guest = 1 AND last_seen < ? AND id NOT IN (SELECT white_id FROM pvp_games UNION SELECT black_id FROM pvp_games) LIMIT 40`).bind(now() - 31 * DAY).all()).results.map(r => r.id);
-  if (!old.length) return; const q = old.map(() => '?').join(',');
-  await env.DB.batch([...['sessions', 'auth_events', ...OWNED].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id IN (${q})`).bind(...old)), env.DB.prepare(`DELETE FROM users WHERE id IN (${q})`).bind(...old)]);
+  const old = (await env.DB.prepare('SELECT id, name FROM users WHERE guest = 1 AND last_seen < ? LIMIT 20').bind(now() - 31 * DAY).all()).results;
+  if (old.length) await env.DB.batch(old.flatMap(u => erase(env, u)));
 }
-const OWNED = ['avatars', 'games', 'live_games', 'ratings', 'activity', 'puzzle_ratings', 'puzzle_log', 'puzzle_best', 'reset_tokens', 'saves', 'recovery'];
+// everything there is about one person. Used when somebody closes their account and by "Delete for good" in the dashboard, so the two can not drift apart.
+// A game against somebody else stays for them, without this player's name and without the chat.
+const OWNED = ['sessions', 'auth_events', 'reset_tokens', 'recovery', 'saves', 'avatars', 'ratings', 'games', 'live_games', 'activity', 'puzzle_ratings', 'puzzle_log', 'puzzle_best'];
+export const erase = (env, u) => [
+  ...OWNED.map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(u.id)),
+  env.DB.prepare('DELETE FROM notes WHERE target_id = ?').bind(u.id), env.DB.prepare('DELETE FROM reports WHERE target_id = ?').bind(u.id),
+  env.DB.prepare('UPDATE pvp_games SET chat = NULL, white_id = CASE white_id WHEN ?1 THEN 0 ELSE white_id END, black_id = CASE black_id WHEN ?1 THEN 0 ELSE black_id END WHERE white_id = ?1 OR black_id = ?1').bind(u.id),
+  env.DB.prepare('DELETE FROM messages WHERE name = ?').bind(u.name),
+  env.DB.prepare(`UPDATE mod_actions SET target_id = NULL, before = NULL, after = NULL, reason = NULL, action = CASE instr(action, ':') WHEN 0 THEN action ELSE substr(action, 1, instr(action, ':') - 1) END WHERE target_id = ?`).bind(u.id), // the log keeps what was done, not to whom
+  env.DB.prepare('DELETE FROM users WHERE id = ?').bind(u.id),
+];
 
 // ---- password accounts ----
 export async function salt(req, env, url) {
@@ -95,7 +86,8 @@ export async function signup(req, env) {
   await ipBanned(req, env);
   const cfg = await getConfig(env);
   if (!cfg.accounts.signups) return bad('New sign-ups are closed right now.', 403);
-  await limit(env, 'signup:' + ip, cfg.safety.signupsPerIp, 86400);
+  // only accounts that were really made count. Asking itself has a much wider limit, so nobody can go through all the names
+  await limit(env, 'signuptry:' + ip, 60, 3600); await limitCheck(env, 'signup:' + ip, cfg.safety.signupsPerIp, 86400);
   const b = await body(req);
   const name = String(b.name || '').trim(), email = b.email ? String(b.email).trim().slice(0, 120) : null;
   const isOwner = name.toLowerCase() === String(env.OWNER_NAME || '').toLowerCase();
@@ -107,10 +99,11 @@ export async function signup(req, env) {
   if (!(await nameFree(env.DB, name))) return bad('That username is taken.');
   if (email && await env.DB.prepare('SELECT 1 FROM users WHERE email_lc = ?').bind(email.toLowerCase()).first()) return bad('That email is already used.');
   const pw = await hashPassword(b.hash, (await keys(env)).pepper);
-  // a guest who signs up keeps their games, puzzles and rating: the same player gets a name and a password
+  // a guest who signs up keeps their training: the same player gets a name and a password
   const g = await session(req, env); let id = 0;
   if (g && g.guest && !isOwner) { await env.DB.prepare('UPDATE users SET name = ?, name_lc = ?, email = ?, email_lc = ?, pw = ?, salt_c = ?, guest = 0, created_at = ? WHERE id = ? AND guest = 1').bind(name, name.toLowerCase(), email, email ? email.toLowerCase() : null, pw, b.salt, now(), g.id).run(); id = g.id; }
   else id = await createUser(env, { name, email, pw, saltC: b.salt });
+  await limitAdd(env, 'signup:' + ip, cfg.safety.signupsPerIp, 86400).catch(() => {});
   const h = new Headers({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   h.append('set-cookie', await startSession(req, env, id)); h.append('set-cookie', await deviceCookie(await keys(env), name.toLowerCase()));
   return new Response(JSON.stringify({ ok: true, name }), { status: 200, headers: h });
@@ -192,19 +185,20 @@ export async function lichessCallback(req, env, url) {
     body: new URLSearchParams({ grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: env.ORIGIN + '/api/auth/lichess/callback', client_id: 'hypechess' }) });
   if (!tok.ok) return back('login?e=lichess');
   const { access_token } = await tok.json();
-  const acc = await (await fetch('https://lichess.org/api/account', { headers: { authorization: 'Bearer ' + access_token } })).json();
+  const acc = await fetch('https://lichess.org/api/account', { headers: { authorization: 'Bearer ' + access_token } }).then(r => r.json()).catch(() => null);
   await fetch('https://lichess.org/api/token', { method: 'DELETE', headers: { authorization: 'Bearer ' + access_token } }).catch(() => {}); // we never need it again
   if (!acc || !acc.id) return back('login?e=lichess');
   const cur = await session(req, env);
   let u = await env.DB.prepare('SELECT id, closed FROM users WHERE lichess_id = ?').bind(acc.id).first();
   if (u && u.closed) return back('login?e=closed');
-  if (!u && cur) { await env.DB.prepare('UPDATE users SET lichess_id = ? WHERE id = ?').bind(acc.id, cur.id).run(); return back('profile?linked=1'); }
+  if (u && cur && !cur.guest && u.id !== cur.id) return back('settings?e=taken'); // this Lichess account already opens another one here
+  if (!u && cur && !cur.guest) { await env.DB.prepare('UPDATE users SET lichess_id = ? WHERE id = ?').bind(acc.id, cur.id).run(); return back('settings?linked=1'); }
   if (!u) {
     let name = acc.username;
     const cfg = await getConfig(env);
     if (!cfg.accounts.signups) return back('login?e=closedsignups');
     if (validName(name, env, cfg) || !(await nameFree(env.DB, name))) { for (let i = 2; i < 99; i++) { const c = (acc.username.slice(0, 16) + '_' + i); if (!validName(c, env, cfg) && await nameFree(env.DB, c)) { name = c; break; } } }
-    await limit(env, 'signup:' + ipPrefix(req), cfg.safety.signupsPerIp, 86400);
+    try { await limit(env, 'signup:' + ipPrefix(req), cfg.safety.signupsPerIp, 86400); } catch (e) { return back('login?e=limit'); } // a page, not a line of JSON
     u = { id: await createUser(env, { name, lichessId: acc.id }) };
   }
   return back('profile', { 'set-cookie': await startSession(req, env, u.id) });
@@ -212,17 +206,15 @@ export async function lichessCallback(req, env, url) {
 
 // ---- me, export, delete ----
 export async function me(req, env) {
-  const meta = await env.DB.prepare(`SELECT k, v FROM meta WHERE k IN ('announce', 'maintenance')`).all();
+  const meta = await env.DB.prepare(`SELECT k, v FROM meta WHERE k = 'announce'`).all();
   const site = Object.fromEntries(meta.results.map(r => [r.k, r.v]));
   const cfg = await getConfig(env); if (!site.announce) { const sch = activeScheduled(cfg); if (sch) site.announce = sch; }
+  if (Math.random() < .1) await dropOldGuests(env).catch(e => console.error('guests', e));
   const s = await session(req, env); if (!s) return json({ user: null, site });
   if (isBanned(s)) return json({ user: null, banned: banText(s), site });
   const fresh = await touch(env, s);
   if (!s.last_seen || now() - s.last_seen > 600e3) await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(now(), s.id).run();
-  const R = await env.DB.prepare('SELECT pool, r, rd, vol, games, last_at, peak FROM ratings WHERE user_id = ?').bind(s.id).all();
-  const ratings = {}; for (const r of R.results) ratings[r.pool] = r;
-  for (const p of Object.keys(POOLS)) ratings[p] ||= { pool: p, r: cfg.accounts.startRating, rd: G2.rd, vol: G2.vol, games: 0 };
-  return json({ user: { name: s.name, guest: !!s.guest, role: s.role, flair: s.flair, lichess: !!s.lichess_id, email: !!s.email, chesscom: s.chesscom, marked: !!s.marked, avatar: s.avatar_v || null, bio: s.bio || '', country: s.country || null, card: s.card || '', ratings }, site }, 200, fresh);
+  return json({ user: { name: s.name, guest: !!s.guest, role: s.role, lichess: !!s.lichess_id, email: !!s.email, chesscom: s.chesscom }, site }, 200, fresh);
 }
 // where you are signed in, and signing one of them out
 export async function devices(req, env) {
@@ -236,7 +228,7 @@ export async function dropDevice(req, env) {
 }
 export async function exportData(req, env) {
   const s = await requireUser(req, env);
-  const u = await env.DB.prepare('SELECT name, email, chesscom, role, flair, created_at FROM users WHERE id = ?').bind(s.id).first();
+  const u = await env.DB.prepare('SELECT name, email, chesscom, role, created_at FROM users WHERE id = ?').bind(s.id).first();
   const r = await env.DB.prepare('SELECT * FROM ratings WHERE user_id = ?').bind(s.id).all();
   const g = await env.DB.prepare('SELECT id, pool, tc, colour, bot_r, moves, clocks, result, reason, rated, r_before, r_after, created_at FROM games WHERE user_id = ? ORDER BY created_at').bind(s.id).all();
   return json({ user: u, ratings: r.results, games: g.results, training: (await env.DB.prepare('SELECT k, v, at FROM saves WHERE user_id = ?').bind(s.id).all()).results }, 200, { 'content-disposition': 'attachment; filename="hypechess-export.json"' });
@@ -244,14 +236,7 @@ export async function exportData(req, env) {
 export async function deleteAccount(req, env) {
   const s = await requireUser(req, env); const b = await body(req);
   if (String(b.confirm || '').toLowerCase() !== s.name.toLowerCase()) return bad('Type your username to confirm.');
-  const anon = 'deleted-' + randomB64(4).toLowerCase().replace(/[^a-z0-9]/g, 'x');
-  await env.DB.batch([
-    env.DB.prepare(`UPDATE users SET name = ?, name_lc = ?, email = NULL, email_lc = NULL, pw = NULL, salt_c = NULL, lichess_id = NULL, chesscom = NULL, flair = NULL, bio = NULL, country = NULL, avatar_v = NULL, card = NULL, closed = 1 WHERE id = ?`).bind(anon, anon, s.id),
-    ...OWNED.map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)),
-    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(s.id),
-    env.DB.prepare('DELETE FROM auth_events WHERE user_id = ?').bind(s.id),
-    env.DB.prepare('UPDATE mod_actions SET before = NULL WHERE target_id = ?').bind(s.id), // these copies held the old name and email
-  ]);
+  await env.DB.batch(erase(env, s));
   return json({ ok: true }, 200, { 'set-cookie': cookie(SESSION, '', 0) });
 }
 export async function setChesscom(req, env) {
@@ -266,7 +251,7 @@ async function sendMail(env, to, subject, text, html, key) {
   if (!env.RESEND_API_KEY) throw new HttpError(503, 'Password reset emails are not set up yet. Ask on Discord @benthecreatord.');
   const r = await fetch('https://api.resend.com/emails', { method: 'POST',
     headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json', 'idempotency-key': key },
-    body: JSON.stringify({ from: env.MAIL_FROM || 'Hypechess <onboarding@resend.dev>', to: [to], subject, text, html }) });
+    body: JSON.stringify({ from: env.MAIL_FROM || 'hypechess <onboarding@resend.dev>', to: [to], subject, text, html }) });
   if (!r.ok) { console.error('resend', r.status, await r.text()); throw new HttpError(502, 'Could not send the email. Try again in a minute.'); }
 }
 export async function forgot(req, env) {
@@ -287,9 +272,9 @@ export async function forgot(req, env) {
     env.DB.prepare('INSERT INTO reset_tokens (hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(t), u.id, now() + 30 * 60e3),
   ]);
   const link = `${env.ORIGIN}/reset/${t}`;
-  await sendMail(env, u.email, 'Reset your Hypechess password',
-    `Hi ${u.name},\n\nReset your Hypechess password here (valid for 30 minutes):\n${link}\n\nIf you did not ask for this, ignore this email.\n\nhypechess`,
-    `<p>Hi ${u.name},</p><p><a href="${link}">Reset your Hypechess password</a> (valid for 30 minutes).</p><p>If you did not ask for this, ignore this email.</p><p>Hypechess</p>`,
+  await sendMail(env, u.email, 'Reset your hypechess password',
+    `Hi ${u.name},\n\nReset your hypechess password here (valid for 30 minutes):\n${link}\n\nIf you did not ask for this, ignore this email.\n\nhypechess`,
+    `<p>Hi ${u.name},</p><p><a href="${link}">Reset your hypechess password</a> (valid for 30 minutes).</p><p>If you did not ask for this, ignore this email.</p><p>hypechess</p>`,
     'reset-' + u.id + '-' + Math.floor(now() / 60e3));
   await env.DB.prepare('INSERT INTO auth_events (user_id, kind, ip, at) VALUES (?, ?, ?, ?)').bind(u.id, 'reset_sent', ipPrefix(req), now()).run();
   return ok;
@@ -337,7 +322,7 @@ export async function recover(req, env) {
     env.DB.prepare('INSERT INTO auth_events (user_id, kind, ip, at) VALUES (?, ?, ?, ?)').bind(u.id, 'recovered', ipPrefix(req), now()) ]);
   return json({ ok: true }, 200, { 'set-cookie': await startSession(req, env, u.id) });
 }
-// players can add or change their email from Profile (needed for resets)
+// players can add or change their email in Settings (needed for resets)
 export async function setEmail(req, env) {
   const s = await requireUser(req, env); const b = await body(req);
   if (s.guest) return bad('Create an account first.', 403);

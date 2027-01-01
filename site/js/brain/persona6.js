@@ -8,9 +8,9 @@
 import { Chess } from '../chesslib.js';
 import { kv } from '../util.js';
 import * as B5 from './book5.js';
-import { speedOf } from './persona.js';
+import { speedOf } from './speeds.js';
 import { context, OSP } from './hype.js';
-import { read, ahead } from '../hypeboard.js';
+import { read, ahead } from '../chessboard.js';
 export const PERSONA6 = 8, MIN_GAMES = 20, MAX_GAMES = 10000, YEAR = 365 * 86400;
 export const EDGE = [.105, .205, .305, .405, .505, .605, .705, .805, .905, 1.005, 1.205, 1.405, 1.605, 1.805, 2.005, 2.505, 3.005, 3.505, 4.005, 5.005, 6.005, 7.005, 8.005, 10.005, 12.005, 15.005, 20.005, 25.005, 30.005, 40.005, 60.005];
 export const binOf = s => { let i = 0; while (i < 31 && s > EDGE[i]) i++; return i; };
@@ -67,8 +67,9 @@ function choose(list, D, w0, prec, steps = 7) { // list: [{ n, off, F (n×D), y,
     for (let k = 0; k < D; k++) { g[k] -= prec[k] * (w[k] - w0[k]); Hh[k][k] += prec[k]; for (let l = 0; l < k; l++) Hh[l][k] = Hh[k][l]; } const d = solve(Hh.map(r => [...r]), [...g]); let big = 0; for (let k = 0; k < D; k++) { const s = Math.max(-1.5, Math.min(1.5, d[k])); w[k] += s; big = Math.max(big, Math.abs(s)); } if (big < 1e-3) break; }
   return w;
 }
-// the chance of each move: engine, style and care, before the opening book has its say.  W: { z, s, care }
-export function moveOdds(r, W, lv, q = null) { const K = W.z.length, n = r.logits.length, z = new Float64Array(n); for (let i = 0; i < n; i++) { let s = r.logits[i] * W.s; for (let k = 0; k < K; k++) s += r.phi[i * K + k] * W.z[k]; z[i] = s - (q ? W.care[lv] * q[i] : 0); } return softmax(z); }
+// the chance of each move: engine, style and care, before the opening book has its say.  W: { z, s, care, sl }   sl: how much more or less
+// closely they follow the engine's idea at each clock level (people get wilder as the clock runs down, and not all by as much)
+export function moveOdds(r, W, lv, q = null) { const K = W.z.length, n = r.logits.length, z = new Float64Array(n), strict = W.s + (W.sl ? W.sl[lv] : 0); for (let i = 0; i < n; i++) { let s = r.logits[i] * strict; for (let k = 0; k < K; k++) s += r.phi[i * K + k] * W.z[k]; z[i] = s - (q ? W.care[lv] * q[i] : 0); } return softmax(z); }
 // time odds bent to the player: tilt = [instant, fast or slow, spread] for a clock level and stage
 export function timeOdds(T, i, tilt) { const z = new Float64Array(32); for (let b = 0; b < 32; b++) z[b] = T[i * 32 + b] + (b ? tilt[1] * LOGT[b] + tilt[2] * LOGT[b] ** 2 : tilt[0]); return softmax(z); }
 const TF = (() => { const F = new Float32Array(96); for (let b = 0; b < 32; b++) { F[b * 3] = b ? 0 : 1; F[b * 3 + 1] = LOGT[b]; F[b * 3 + 2] = LOGT[b] ** 2; } return F; })();
@@ -76,7 +77,7 @@ const TF = (() => { const F = new Float32Array(96); for (let b = 0; b < 32; b++)
 function without(nodes, newest, P, p, h) { const n = nodes.get(p.key); if (!n) return p.item.moves.map(() => null); const age = Math.max(0, newest - p.g.end) / 86400, w = p.g.tc === P.tc ? 1 : p.g.cls === P.cls ? .6 : .15, vs = B5.vsOf(p.g); let self = p.item.moves[p.y];
   return p.item.moves.map(u => { const e = n.get(u); if (!e) return null; let a = 0, c = e.length / 3; const by = [0, 0, 0, 0]; for (let j = 0; j < e.length; j += 3) { const x = e[j + 1] * .5 ** (e[j] / h); a += x; by[e[j + 2]] += x; } if (u === self) { const x = w * .5 ** (age / h); a -= x; by[vs] -= x; c--; } return c > 0 ? [Math.max(1e-4, a), c, Math.max(0, B5.near(vs, by))] : null; }); }
 
-export async function buildPersona(name, games, tell = () => {}, { cls = 'bullet', M, eye, heads, positions = 1500, early = null } = {}) {
+export async function buildPersona(name, games, tell = () => {}, { cls = 'bullet', M, eye, heads, positions = 4000, early = null } = {}) {
   const { mine, hist } = gamesFor(games, cls); if (mine.length < MIN_GAMES) throw new Error(`Only ${mine.length} ${cls} games found; at least ${MIN_GAMES} are needed.`);
   tell('Reading their games', .02); const loading = M.load(); loading.catch(() => {}); const r = rng(mine.length * 7919 + (mine.at(-1).end | 0)), site = /^li:/i.test(name) ? 1 : 0;
   const count = L => { const o = {}; for (const g of L) o[g.tc] = (o[g.tc] || 0) + 1; return o; }, tc = Object.entries(count(mine.slice(-300))).sort((a, b) => b[1] - a[1])[0][0], who = { cls, tc }, tail = mine.slice(-30), rating = Math.round(tail.reduce((s, g) => s + (g.r || 1500), 0) / tail.length);
@@ -109,10 +110,10 @@ export async function buildPersona(name, games, tell = () => {}, { cls = 'bullet
   const PQ = Q.filter((p, i) => p.pre && i % 2 === 0), PR = await M.run(PQ.map(p => p.pre), (d, n) => tell('Learning their premoves', .58 + .14 * d / n));
   // what their moves cost, and what the others would have cost
   const EQ = Q.filter((p, i) => p.ply > 12 && i % 3 !== 1).slice(-420); let done = 0; await Promise.all(EQ.map(async p => { const c = await eye.cost(p.fen, p.item.moves); p.q = c.q; p.best = c.best; if (++done % 12 === 0) tell('Checking their mistakes', .72 + .2 * done / EQ.length); }));
-  const K = heads.K, D = K + 5, known = p => { const n = raw.nodes.get(p.key); let c = -1; if (n) for (const e of n.values()) c += e.length / 3; return c; };
-  const w0 = [...heads.zmean.map(x => x * 0), 1, ...careFor(rating, cls)], prec = [...heads.zsd.map(s => 1 / Math.max(.05, s) ** 2), 60, .12, .12, .12, .12];
-  const row = p => { const n = p.item.moves.length, F = new Float32Array(n * D); for (let i = 0; i < n; i++) { for (let k = 0; k < K; k++) F[i * D + k] = p.r.phi[i * K + k]; F[i * D + K] = p.r.logits[i]; if (p.q) F[i * D + K + 1 + p.lv] = -p.q[i]; } return { n, F, y: p.y }; };
-  const unpack = w => ({ z: w.slice(0, K).map(x => +x.toFixed(4)), s: +Math.max(.6, Math.min(1.5, w[K])).toFixed(3), care: w.slice(K + 1).map(x => +Math.max(0, x).toFixed(2)) });
+  const K = heads.K, D = K + 9, known = p => { const n = raw.nodes.get(p.key); let c = -1; if (n) for (const e of n.values()) c += e.length / 3; return c; };
+  const w0 = [...heads.zmean.map(x => x * 0), 1, ...careFor(rating, cls), 0, 0, 0, 0], prec = [...heads.zsd.map(s => 1 / Math.max(.05, s) ** 2), 60, .12, .12, .12, .12, 64, 64, 64, 64];
+  const row = p => { const n = p.item.moves.length, F = new Float32Array(n * D); for (let i = 0; i < n; i++) { for (let k = 0; k < K; k++) F[i * D + k] = p.r.phi[i * K + k]; F[i * D + K] = F[i * D + K + 5 + p.lv] = p.r.logits[i]; if (p.q) F[i * D + K + 1 + p.lv] = -p.q[i]; } return { n, F, y: p.y }; };
+  const unpack = w => ({ z: w.slice(0, K).map(x => +x.toFixed(4)), s: +Math.max(.6, Math.min(1.5, w[K])).toFixed(3), care: w.slice(K + 1, K + 5).map(x => +Math.max(0, x).toFixed(2)), sl: w.slice(K + 5).map(x => +Math.max(-.35, Math.min(.35, x)).toFixed(3)) });
   const learn = L => { const out = L.filter(p => known(p) < 3); // moves outside their book, those with a Stockfish check counting fully for care
     return unpack(choose(out.map(row), D, w0, prec)); };
   const grid = { h: [20, 45, 90, 200, 500], m: [0, 1, 3, 8, 20], alpha: [.1, .3, 1, 3], a: [0, .3, .6, 1, 1.5], b: [0, .5, 1, 2] };
