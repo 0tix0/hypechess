@@ -1,5 +1,5 @@
 name: Database backup
-# Every Monday: export the whole Hypechess database (accounts, games, puzzles) from Cloudflare D1, encrypt it with
+# Every Monday: export the whole hypechess database from Cloudflare D1, encrypt it with
 # BACKUP_PASSPHRASE, and keep it 90 days as a download on this workflow run. The repo is public, so the backup is
 # never committed and never stored unencrypted.
 #

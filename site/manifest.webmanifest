@@ -1,14 +1,14 @@
 {
-  "name": "Hypechess",
-  "short_name": "Hypechess",
+  "name": "hypechess",
+  "short_name": "hypechess",
+  "description": "Bullet chess trainer",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#22201d",
   "theme_color": "#22201d",
   "icons": [
-    { "src": "/img/icon-192.png?v=6", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/img/icon-512.png?v=6", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/img/icon-mask-512.png?v=6", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/img/icon-192.png?v=7", "sizes": "192x192", "type": "image/png" },
+    { "src": "/img/icon-512.png?v=7", "sizes": "512x512", "type": "image/png" }
   ]
 }

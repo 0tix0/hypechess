@@ -1,9 +1,9 @@
-// Hypechess — who visits, for the owner's dashboard (AGPL-3.0-or-later)
+// hypechess — who visits, for the owner's dashboard (AGPL-3.0-or-later)
 // One row per visit: where it came from, what was opened, how long it lasted. There is no name, no account and no network address in it.
 // The place (country, city) is what Cloudflare tells about a connection; the visit's number is made up by the browser and gone with the tab.
 // All of it sits in one Durable Object with its own small database. It works only when a page calls and keeps no timers, so it costs next to nothing.
 import { DurableObject } from 'cloudflare:workers';
-import { json, bad, HttpError } from './lib.js';
+import { json, bad, body, HttpError } from './lib.js';
 import { requireMod } from './admin.js';
 
 const DAY = 864e5, KEEP = 400; // rows are kept for 400 days
@@ -27,7 +27,7 @@ export function sourceOf(from, ref) {
 }
 
 const FILTER = { country: 'country', city: 'city', source: 'src', ref: 'ref', device: 'dev', browser: 'br', system: 'os', language: 'lang', first: 'first' };
-const played = k => /^(bot|game|friend|clone|mode:)/.test(k), trained = k => /^(train|puzzle|blunder|review|daily)$/.test(k);
+const played = k => /^(bot|game|friend|clone|mode:)/.test(k), trained = k => /^(train|puzzle|blunder|review|daily)$/.test(k); // the names of features that are gone stay, for the visits from before January 2027
 
 export class Stats extends DurableObject {
   constructor(ctx, env) {
@@ -53,7 +53,7 @@ export class Stats extends DurableObject {
     // when it gets busy the pages report less often, so the free allowance lasts all day
     if (now - this.min.at > 60e3) { const n = this.min.n; this.every = n > 100 ? 300 : n > 45 ? 120 : 60; this.min = { at: now, n: 0 }; } this.min.n++;
     if (b.e) { this.fault(b, cf, now); return { ok: true }; }
-    const page = cut(b.p, 60) || '/play', act = b.a && (ACTS.has(b.a) || /^mode:[a-z-]{3,20}$/.test(b.a)) ? b.a : '', old = this.sql.exec('SELECT at, last, bye, secs, pages, path, acts, ms, own, robot, member FROM visits WHERE id = ?', id).toArray()[0];
+    const page = cut(b.p, 60) || '/', act = b.a && (ACTS.has(b.a) || /^mode:[a-z-]{3,20}$/.test(b.a)) ? b.a : '', old = this.sql.exec('SELECT at, last, bye, secs, pages, path, acts, ms, own, robot, member FROM visits WHERE id = ?', id).toArray()[0];
     if (!old) {
       const w = browserOf(cf.ua, b.w), hide = !!b.g; // a browser that asks not to be tracked gives its country only
       this.sql.exec('INSERT INTO visits (id, at, last, prev, n, country, region, city, lat, lon, zone, dev, os, br, w, lang, src, ref, first, path, acts, member, own, robot) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', id, now, now, int(b.q, 0, now), int(b.n, 1, 99999), cf.country || '', hide ? '' : cf.region || '', hide ? '' : cf.city || '', hide ? null : cf.lat ?? null, hide ? null : cf.lon ?? null, hide ? '' : cf.zone || '', w.dev, w.os, w.br, int(b.w, 0, 9999), cut(b.l, 12).slice(0, 2).toLowerCase(), sourceOf(b.f, b.r), b.r ? cut(b.r, 160) : '', page, JSON.stringify([[page, 0]]), act ? JSON.stringify([[act, 1]]) : '[]', b.m ? 1 : 0, b.o ? 1 : 0, CLOUD.test(cf.org || '') && !b.h ? 1 : 0);
@@ -107,7 +107,7 @@ export async function visit(req, env) {
 }
 export async function dashboard(req, env, url, what) {
   const s = await requireMod(req, env); if (s.role !== 'admin') throw new HttpError(403, 'Only for the owner'); const P = url.searchParams, own = P.get('own') === '1';
-  if (what === 'live') return json(await ask(env, '/live', { own })); if (what === 'fault') return json(await ask(env, '/fault', await req.json()));
+  if (what === 'live') return json(await ask(env, '/live', { own })); if (what === 'fault') return json(await ask(env, '/fault', await body(req)));
   const to = Math.min(Date.now() + DAY, +P.get('to') || Date.now()), from = Math.max(to - 400 * DAY, +P.get('from') || to - 7 * DAY); let f = {}; try { f = JSON.parse(P.get('f') || '{}') || {}; } catch (e) { /* no filter */ }
   return json(await ask(env, what === 'list' ? '/list' : '/view', { from, to, tz: int(P.get('tz'), -840, 840), f, own, before: +P.get('before') || 0, n: int(P.get('n') || 50, 1, 100) }));
 }

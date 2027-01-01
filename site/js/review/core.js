@@ -1,4 +1,4 @@
-// Hypechess — Game Review: engine pass, move classification and the coach's words (AGPL-3.0-or-later)
+// hypechess — a whole game read by Stockfish: a score for every position and a label for every move (AGPL-3.0-or-later)
 //
 // Two engine passes. First every position (two best lines), shared between a few engines so a bullet game takes
 // seconds. Then a much deeper look at the moves whose label matters. Labels use chess.com's published bands on
@@ -6,27 +6,15 @@
 // win outright after the move, not a trade, a recapture, or a piece that was lost anyway.
 // Accuracy is fitted to the accuracy chess.com gave 142 sides of real games (see accuracy.js).
 import { Chess } from '../chesslib.js';
-import { Eng, Pool } from '../engine.js';
+import { Pool } from '../engine.js';
 import { bookPlies, openingName } from '../openingbook.js';
 import { accuracyOf, slopeFor } from '../accuracy.js';
 import { bestGrab, risk, squares, see, idx, V, other } from '../tactics.js';
 import { kv } from '../util.js';
 
-export const KINDS = {
-  brilliant: { name: 'Brilliant', sym: '!!', c: '#26c2a3' },
-  great: { name: 'Great', sym: '!', c: '#5b8bd6' },
-  best: { name: 'Best', sym: '★', c: '#7fb04f' },
-  excellent: { name: 'Excellent', sym: '✓', c: '#8fbf5a' },
-  good: { name: 'Good', sym: '✓', c: '#93a586' },
-  book: { name: 'Book', sym: '≡', c: '#b08a5c' },
-  forced: { name: 'Forced', sym: '→', c: '#8c8a87' },
-  inaccuracy: { name: 'Inaccuracy', sym: '?!', c: '#eec043' },
-  mistake: { name: 'Mistake', sym: '?', c: '#e8902d' },
-  miss: { name: 'Miss', sym: '✕', c: '#f06b5d' },
-  blunder: { name: 'Blunder', sym: '??', c: '#d63b2f' },
-};
-export const ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
-
+// the mark beside a move. Moves without one are fine
+export const KINDS = { brilliant: ['Brilliant', '!!'], great: ['Great', '!'], best: ['Best', ''], excellent: ['Excellent', ''], good: ['Good', ''], book: ['Book', ''], forced: ['Forced', ''], inaccuracy: ['Inaccuracy', '?!'], mistake: ['Mistake', '?'], miss: ['Missed chance', '?'], blunder: ['Blunder', '??'] };
+export const BAD = ['mistake', 'blunder', 'miss'];
 // expected points for the side to move, from a score in centipawns or a mate count
 // k: how steeply an advantage turns into points. Stronger players convert more, as in chess.com's rating-based model
 export const ep = (s, k = 0.00368208) => s == null ? 0.5 : s.mate != null ? (s.mate > 0 ? 1 : s.mate < 0 ? 0 : 0.5) : 1 / (1 + Math.exp(-k * Math.max(-1500, Math.min(1500, s.cp))));
@@ -47,8 +35,6 @@ function finalOf(fen) {
   return null;
 }
 const linesOf = r => ({ lines: [1, 2].map(k => r.pvs[k]).filter(Boolean).map(p => ({ move: p.move, pv: p.pv.slice(0, 12), cp: p.cp, mate: p.mate })) });
-// one position with the page's own engine (used while exploring)
-export async function evalPos(fen, budget) { return finalOf(fen) || linesOf(await Eng.go(fen, budget, 2)); }
 const top = e => e.final ? (e.final.lost ? { mate: -0, cp: null, lostMate: true } : e.final) : e.lines[0] || { cp: 0 };
 // expected points for the side to move in a position record (a mated side scores 0)
 const epOf = (e, k) => (e.final && e.final.lost ? 0 : ep(top(e), k));
@@ -68,8 +54,6 @@ function sacrifice(fen, uci, prevUci) {
   if (sq === uci.slice(2, 4)) { const from = idx(uci.slice(0, 2)), B = squares(fen); if (see(B, from, other(me)) >= 2) { const saved = before.moves({ verbose: true }).some(m => m.from + m.to !== uci.slice(0, 4) && risk(fen, m.from + m.to + (m.promotion || '')).lose <= 0); if (!saved) return false; } } // selling a lost piece
   return true;
 }
-const BAD = ['mistake', 'blunder', 'miss'];
-
 // classify every move. evals[i] is the position before move i (evals.length = moves + 1); book = number of book moves
 export function classifyGame(fens, ucis, evals, { white = null, black = null, book = 0 } = {}) {
   const out = [], K = { w: slopeFor(white), b: slopeFor(black) };
@@ -98,26 +82,11 @@ export function classifyGame(fens, ucis, evals, { white = null, black = null, bo
 
 // accuracy per side (0–100)
 export function accuracies(moves) { const of = c => accuracyOf(moves.filter(m => m.stm === c).map(m => m.loss)); return { w: of('w'), b: of('b') }; }
-// a rough "played like" rating from accuracy (chess.com shows a game rating; ours is an estimate)
-export const perfFromAcc = a => a == null ? null : Math.round(Math.max(100, Math.min(3000, 250 + 3000 * Math.pow(Math.max(0, (a - 25) / 75), 1.9))) / 50) * 50;
-
-// the coach line for one move
-export function coach(r, nextR) {
-  const K = KINDS[r.kind], m = r.san;
-  switch (r.kind) {
-    case 'book': return `${m} is a book move.`;
-    case 'forced': return `${m} is the only legal move.`;
-    case 'brilliant': return `${m} gives up material, and it works.`;
-    case 'great': return `${m} was the only good move here.`;
-    case 'best': return `${m} is the best move.`;
-    case 'excellent': return `${m} is excellent.`;
-    case 'good': return `${m} is a good move. ${r.bestSan} was best.`;
-    case 'inaccuracy': return `${m} is an inaccuracy. ${r.bestSan} was best.`;
-    case 'mistake': return `${m} is a mistake. ${r.bestSan} was best.`;
-    case 'miss': return r.bestSan ? `${m} misses a chance. ${r.bestSan} was the punishing move.` : `${m} misses a chance.`;
-    case 'blunder': return `${m} is a blunder. ${r.bestSan} was best.`;
-  }
-  return K ? `${m}: ${K.name}` : m;
+// one line about a move
+export function say(r) {
+  const better = r.bestSan && r.bestSan !== r.san ? ` ${r.bestSan} was better.` : '';
+  return { book: `${r.san} is a known opening move.`, forced: `${r.san} was the only legal move.`, brilliant: `${r.san} gives up material, and it works.`, great: `${r.san} was the only good move.`, best: `${r.san} is the best move.`, excellent: `${r.san} is a good move.`, good: `${r.san} is a good move.`,
+    inaccuracy: `${r.san} is slightly inaccurate.${better}`, mistake: `${r.san} is a mistake.${better}`, miss: `${r.san} misses a chance.${better}`, blunder: `${r.san} is a blunder.${better}` }[r.kind] || r.san;
 }
 
 // the whole review, cached per game. onProgress(share, evals so far); quick results come back from onFirst before the deep pass
@@ -141,34 +110,4 @@ export async function review(game, { onProgress = () => {}, onFirst = null, stop
   } finally { pool.end(); }
   if (game.key) kv.set(ck, { n: fens.length, evals }).catch(() => {});
   return finish(evals);
-}
-
-// ---------- PGN ----------
-const CLK = /\[%clk\s+(\d+):(\d+):(\d+(?:\.\d+)?)\]/;
-export function parsePgn(text) {
-  text = String(text || '').replace(/\r/g, '').trim();
-  const games = text.split(/\n\s*\n(?=\[)/).filter(x => x.trim());
-  const g = games[0] || ''; const H = {};
-  for (const m of g.matchAll(/^\s*\[(\w+)\s+"([^"]*)"\]\s*$/gm)) H[m[1]] = m[2];
-  let body = g.replace(/^\s*\[.*\]\s*$/gm, '');
-  // comments keep clocks; variations (possibly nested) and NAGs go
-  const clocks = []; const tokens = [];
-  let depth = 0, i = 0;
-  while (i < body.length) {
-    const c = body[i];
-    if (c === '{') { const j = body.indexOf('}', i); const cm = body.slice(i + 1, j < 0 ? body.length : j); if (!depth) { const k = CLK.exec(cm); if (k && tokens.length) clocks[tokens.length - 1] = (+k[1]) * 3600 + (+k[2]) * 60 + (+k[3]); } i = j < 0 ? body.length : j + 1; continue; }
-    if (c === ';') { const j = body.indexOf('\n', i); i = j < 0 ? body.length : j + 1; continue; }
-    if (c === '(') { depth++; i++; continue; } if (c === ')') { depth = Math.max(0, depth - 1); i++; continue; }
-    if (/\s/.test(c)) { i++; continue; }
-    let j = i; while (j < body.length && !/[\s{}();]/.test(body[j])) j++;
-    const t = body.slice(i, j); i = j;
-    if (depth) continue;
-    if (/^\$\d+$/.test(t) || /^\d+\.+$/.test(t) || /^(1-0|0-1|1\/2-1\/2|\*)$/.test(t)) continue;
-    const t2 = t.replace(/^\d+\.+/, '').replace(/[?!]+$/, ''); if (t2) tokens.push(t2);
-  }
-  const start = H.SetUp === '1' && H.FEN ? H.FEN : null;
-  const ch = new Chess(start || undefined), moves = [];
-  for (const t of tokens) { let mv = null; try { mv = ch.move(t); } catch (e) {} if (!mv) break; moves.push(mv.san); }
-  if (!moves.length && !start) throw new Error('No moves found in that PGN.');
-  return { headers: H, moves, clocks, startFen: start, count: games.length };
 }

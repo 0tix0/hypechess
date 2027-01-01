@@ -1,48 +1,43 @@
 title: Terms of use
-description: The rules for using Hypechess: accounts, fair play, acceptable behaviour, content you post, and the limits of our responsibility.
+description: The rules for using hypechess. They are short.
 
-*Last updated: 18 December 2026*
+*Last updated: 1 January 2027*
 
-By creating an account or using Hypechess you agree to these terms. They are short on purpose.
+By using hypechess you agree to these terms.
+
+## Play fair elsewhere
+
+Use the trainer, the clones and the analysis between your games, never during one. Help from a computer during a live game breaks the rules of chess.com, Lichess and every other place to play.
 
 ## Accounts
 
-- You may have one account . Keep your password private; you are responsible for activity on your account.
-- Usernames and profile content must not impersonate others or be offensive, hateful or sexual.
-- You must be at least 13 years old to create an account.
+- You must be at least 13 years old to make an account.
+- Keep your password to yourself. You are responsible for what happens with your account.
+- Names must not pretend to be somebody else or be offensive, hateful or sexual.
+- Do not attack, overload or try to break into the site or the accounts of others.
 
-## Fair play
+An account that breaks these rules can be renamed, banned, closed or deleted. If you think that was wrong, write to us.
 
-- Do not use chess engines, other software or another person's help during rated games.
-- Do not manipulate games, ratings or the bots' moves, and do not use multiple accounts to gain rating.
-- We use automatic checks and moderator review to find unfair play. Accounts that break these rules may be marked, have games voided or ratings reset, or be closed.
+## Clones
 
-## Behaviour and content
+A clone is a computer player made from the **public** games of a player. It imitates a way of playing. It is not that person, does not speak for them, and they have nothing to do with it. Do not pretend otherwise, and do not use a clone to embarrass anybody. Whoever does not want to be cloned here can [write to us](/about), and the name is taken out.
 
-- Be respectful. Harassment, hate speech and spam are not allowed.
-- Pictures and text you add to your profile must be yours to share. Moderators may remove content that breaks these rules.
-- Do not attack, overload or try to break into the site or other players' accounts.
+## No guarantee
 
-## Clones of other players
+The site is free and comes as it is. We try to keep it running and your data safe, but cannot promise that it always works or is free of mistakes. As far as the law allows, we are not liable for losses from using it.
 
-The clone feature builds a bot from any player's **public** games. A clone imitates a playing style; it is not the person and does not speak for them. If you would like your public games excluded from the daily clone, contact us.
+## Other companies
 
-## Moderation
-
-Moderators may warn, mark, suspend or close accounts that break these terms. Decisions are logged. If you think a decision was wrong, contact us.
-
-## The service
-
-hypechess is provided free and "as is". We work to keep it running and your data safe, but we cannot guarantee it will always be available or error-free, and ratings or games may occasionally need correction. To the extent the law allows, we are not liable for losses arising from use of the site.
+hypechess is not connected with chess.com or Lichess, and neither of them has approved it. Their names belong to them and are used only to say where games come from.
 
 ## Open source
 
-hypechess's code is published under the GNU Affero General Public License v3.0 or later at [github.com/0tix0/hypechess](https://github.com/0tix0/hypechess). Third-party components keep their own licences.
+The code is published under the GNU Affero General Public License 3.0 or later at [github.com/0tix0/hypechess](https://github.com/0tix0/hypechess). Pieces, sounds, fonts and the engine keep their own licences, listed on the [About page](/about).
 
 ## Contact
 
-Questions about these terms: Discord **@benthecreatord**.
+[contact@hypechess.pro](mailto:contact@hypechess.pro) or **@benthecreatord** on Discord.
 
 ## Changes
 
-We may update these terms; the date at the top shows the latest version. Continuing to use the site means you accept the updated terms.
+These terms can change. The date at the top shows the newest version.

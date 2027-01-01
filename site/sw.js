@@ -1,9 +1,9 @@
-// Hypechess — keeps the site's own files on your device: pages open at once, and the site still opens without a connection (AGPL-3.0-or-later)
+// hypechess — keeps the site's own files on your device: pages open at once, and the site still opens without a connection (AGPL-3.0-or-later)
 // files.json (written by tools/files.mjs on every publish) names each file with a fingerprint of its content. A file is kept under that
 // fingerprint, so an old one can never be taken for a new one. When a page opens, the server is asked one thing: which version is live.
-const BOX = 'hypechess', LIST = '/files.json', KEPT = /^\/(js|css|font|img|piece|sound|texture|board|flair)\//;
-// addresses that are the app itself; guides, privacy and terms are ordinary pages and always come from the server
-const APP = /^\/(play|train|analysis|member|players|profile|settings|playbook|about|new|login|signup|forgot|recover|reset|admin|u|bullet|blunders|friend|puzzles|clone|duel|cup|league|battle|game|review|fix|drills|daily|party|friday|w|bots|games|openings|start|dash|@|convert|modes|today)?(\/|$)/;
+const BOX = 'hypechess', LIST = '/files.json', KEPT = /^\/(js|css|font|img|piece|sound)\//;
+// addresses that are the app itself; privacy and terms are ordinary pages and always come from the server
+const APP = /^\/(train|clone|analysis|profile|settings|login|signup|recover|reset|about|admin)?(\/|$)/;
 let L = null, renewing = null;
 const box = () => caches.open(BOX), wait = ms => new Promise(r => setTimeout(r, ms)), key = (p, M) => `${p}?h=${M.f[p]}.${M.s}`;
 const list = async () => { if (L) return L; const r = await (await box()).match(LIST); if (r) L = await r.json(); return L; };
@@ -34,12 +34,10 @@ async function fill() {
 async function quit() { await caches.delete(BOX); await registration.unregister(); } // "off" in files.json switches all of this off again
 
 addEventListener('install', e => e.waitUntil(renew().catch(() => {}).then(() => skipWaiting())));
-addEventListener('activate', e => e.waitUntil(clients.claim()));
+addEventListener('activate', e => e.waitUntil(Promise.all([clients.claim(), caches.delete('hypechess-made')]))); // the second: boards drawn by older versions
 addEventListener('message', e => { if (e.data === 'fill') e.waitUntil(fill().catch(() => {})); });
 addEventListener('fetch', e => {
   const q = e.request, u = new URL(q.url), p = u.pathname; if (q.method !== 'GET' || u.origin !== location.origin) return;
   if (q.mode === 'navigate') { if (APP.test(p)) e.respondWith(page(q).catch(() => fetch(q))); return; }
-  if (p === '/made/hold.css') { e.respondWith(wait(400).then(() => new Response('', { headers: { 'content-type': 'text/css' } }))); return; }
-  if (p.startsWith('/made/')) { e.respondWith(caches.open('hypechess-made').then(c => c.match(p)).then(r => r || new Response('', { status: 404 }))); return; } // your own board, drawn earlier (js/skin.js)
   if (KEPT.test(p)) e.respondWith(list().then(M => (M && M.f[p] ? take(p, M) : fetch(q))).catch(() => fetch(q)));
 });

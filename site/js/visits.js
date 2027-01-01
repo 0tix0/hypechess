@@ -1,4 +1,4 @@
-// Hypechess — counts visits for the owner's dashboard (AGPL-3.0-or-later)
+// hypechess — counts visits for the owner's dashboard (AGPL-3.0-or-later)
 // What is sent: which kind of page is open, for how long, the window's width, the browser's language, the page that linked here and whether this
 // browser was here before. No name, no account, no cookie, no names of players. The other end is worker/src/stats.js, which says what is kept.
 import { bus, prefs } from './util.js';
@@ -14,11 +14,8 @@ function send(m, bye = false) {
   fetch('/api/visit', { method: 'POST', body: text, keepalive: true }).then(r => r.json()).then(r => { if (r && r.every) every = r.every; }).catch(() => {});
 }
 // a page by its kind: never an id or a player's name
-export function pageName(path) {
-  const [a = '', b = '', c = ''] = path.replace(/^\/+|\/+$/g, '').split('/'), word = /^[a-z-]{2,20}$/.test(b); if (!a) return '/play';
-  if (a === 'modes') return '/modes' + (word ? '/' + b : '') + (c ? ' with a friend' : ''); if (a === 'clone') return b ? '/clone, a player' : '/clone'; if (a === 'member') return '/member'; if (a === 'game' || a === 'review') return '/review';
-  if (a === 'play' && b) return '/play/' + ({ game: 'rated game', live: 'game with a person', rated: 'game with a bot', watch: 'watching', friend: 'friend' }[b] || 'other'); return '/' + a.slice(0, 20) + (['train', 'puzzles', 'settings'].includes(a) && word ? '/' + b : '');
-}
+const PAGES = ['train', 'clone', 'analysis', 'profile', 'settings', 'login', 'signup', 'recover', 'reset', 'about', 'admin', 'privacy', 'terms'];
+export function pageName(path) { const [a = '', b = ''] = path.replace(/^\/+|\/+$/g, '').split('/'); return !a ? '/' : !PAGES.includes(a) ? 'other' : '/' + a + (b && (a === 'clone' || a === 'profile') ? ', a player' : b && a === 'analysis' ? ', a game' : ''); }
 function begin() {
   const n = quiet ? { n: 0, at: 0 } : prefs.get('visits', { n: 0, at: 0 }), q = new URLSearchParams(location.search), now = Date.now(); began = now; if (!quiet) prefs.set('visits', { n: n.n + 1, at: now });
   V = { id: [...crypto.getRandomValues(new Uint8Array(12))].map(x => (x % 36).toString(36)).join(''), last: now };

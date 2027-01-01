@@ -1,7 +1,7 @@
 // Ready-made clones for the site, from a year of public chess.com games of each player.
 // node --import ./hook.mjs build.mjs <account> "<name>" <title> [bullet,blitz]     (lib.mjs: the engine and a native Stockfish; games: get.mjs)
 import { M, SF, H, J } from './lib.mjs'; import fs from 'fs';
-const P6 = await import(J + 'brain/persona6.js'), B5 = await import(J + 'brain/book5.js'), { speedCounts, speedOf } = await import(J + 'brain/persona.js'), { Chess } = await import(J + 'chesslib.js'), { openingName, loadOpenings } = await import(J + 'openingbook.js').catch(() => ({}));
+const P6 = await import(J + 'brain/persona6.js'), B5 = await import(J + 'brain/book5.js'), { speedCounts, speedOf } = await import(J + 'brain/speeds.js'), { Chess } = await import(J + 'chesslib.js'), { openingName, loadOpenings } = await import(J + 'openingbook.js').catch(() => ({}));
 const [user, name, title, want = 'bullet,blitz'] = process.argv.slice(2), file = user.toLowerCase(), OUT = process.env.OUT || '/home/claude/hypechess/site/data/clones/', G = JSON.parse(fs.readFileSync(`${process.env.GAMES || '/home/claude/masters'}/${file}.json`));
 const sf = [new SF(), new SF()]; let k = 0; const eye = { cost: (f, u, n = 20000) => sf[k++ % 2].cost(f, u, n), end() {} }, counts = speedCounts(G), speeds = {};
 // unsound moves they repeat on purpose: { "<position>|<move>": [times, score %, times against weaker players] }
@@ -12,7 +12,7 @@ async function pets(L) {
   const out = []; for (const [id, e] of T) { const [key, u] = id.split('|'), c = pos.get(key), q = c.q[c.us.indexOf(u)]; if (q >= .045) out.push([id, { n: e.n, score: Math.round(100 * e.s / e.n), weak: e.weak, q: +q.toFixed(3), line: e.line }]); } return out.sort((a, b) => b[1].n * b[1].q * (1 + b[1].weak / b[1].n) - a[1].n * a[1].q * (1 + a[1].weak / a[1].n));
 }
 const fast = G.filter(g => ['bullet', 'blitz'].includes(speedOf(g))), PT = await pets(fast), P0 = Object.fromEntries(PT.filter(([, e]) => e.q >= .1 || (e.ply >= 5 && e.weak / e.n >= .5)).slice(0, 40).map(([id, e]) => [id, [e.n, e.score, e.weak]]));
-for (const cls of want.split(',')) { if (counts[cls].n < 60) continue; const t = Date.now(), P = await P6.buildPersona(user, G, () => {}, { cls, M, eye, heads: H, positions: 2400 }); P.label = name; P.pets = P0;
+for (const cls of want.split(',')) { if (counts[cls].n < 60) continue; const t = Date.now(), P = await P6.buildPersona(user, G, () => {}, { cls, M, eye, heads: H }); P.label = name; P.pets = P0;
   // small enough to load at once: positions met twice or more (three times for players with thousands of games), and the habits that repeat
   const keep = P.games > 2500 ? 3 : 2; for (const [key, v] of Object.entries(P.book.tree)) if (Object.values(v).reduce((a, e) => a + e[1], 0) < keep) delete P.book.tree[key]; P.book.seen = P.book.seen.slice(-3000);
   for (const t of ['tri', 'bi']) for (const [key, v] of Object.entries(P.book.habits[t])) { const n = Object.values(v).reduce((a, b) => a + b, 0); if (n < (t === 'tri' ? 4 : 6)) { delete P.book.habits[t][key]; continue; } for (const [m, c] of Object.entries(v)) if (c < 2 && n > 6) delete v[m]; }

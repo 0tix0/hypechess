@@ -1,4 +1,4 @@
-// hypechess API: accounts, rated games (server referee), leaderboards, moderation.
+// hypechess API: accounts, saved training, visits and the owner's dashboard.
 // Deployed by Cloudflare Workers Builds from this folder on every push to main.
 {
   "name": "hypechess-api",
@@ -13,24 +13,17 @@
     "ORIGINS": "https://hypechess.pro,https://www.hypechess.pro,https://hypechess.pages.dev",
     "OWNER_NAME": ""
   },
-  // the puzzle files, so the server can check a solve without fetching its own site
-  "assets": { "directory": "../site/data/pz", "binding": "PZ", "run_worker_first": true },
   "d1_databases": [
     { "binding": "DB", "database_name": "hypechess", "database_id": "6f8ebd24-0e2f-4910-b0f1-ec01b4aa787c" }
   ],
   "durable_objects": {
     "bindings": [
-      { "name": "GAME", "class_name": "GameRoom" },
       { "name": "LIMIT", "class_name": "RateLimiter" },
       { "name": "KEYS", "class_name": "KeyStore" },
-      { "name": "LOBBY", "class_name": "Lobby" },
-      { "name": "PVP", "class_name": "PvpRoom" },
-      { "name": "MODE", "class_name": "ModeRoom" },
-      { "name": "STATS", "class_name": "Stats" },
-      { "name": "PARTY", "class_name": "Party" },
-      { "name": "LEAGUE", "class_name": "LeagueRoom" }
+      { "name": "STATS", "class_name": "Stats" }
     ]
   },
+  // the rooms of games, modes, parties and the league are gone (src/retired.js). Their classes stay until what they stored is deleted on purpose
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["GameRoom", "RateLimiter", "KeyStore"] },
     { "tag": "v2", "new_sqlite_classes": ["Lobby", "PvpRoom"] },

@@ -70,8 +70,13 @@ export class RateLimiter extends DurableObject {
     const t = Date.now(); let hits = (await this.ctx.storage.get('h')) || [];
     hits = hits.filter(x => x > t - window * 1000);
     if (mode !== 'add' && hits.length >= limit) return Response.json({ ok: false, retry: Math.ceil((hits[0] + window * 1000 - t) / 1000) });
-    if (mode !== 'check') { hits.push(t); await this.ctx.storage.put('h', hits.slice(-1000)); }
+    if (mode !== 'check') { hits.push(t); await this.ctx.storage.put({ h: hits.slice(-1000), w: window }); if ((await this.ctx.storage.getAlarm()) == null) await this.ctx.storage.setAlarm(t + window * 1000 + 1000); }
     return Response.json({ ok: true });
+  }
+  // once the last one is old enough, nothing is left of it
+  async alarm() {
+    const h = (await this.ctx.storage.get('h')) || [], w = (await this.ctx.storage.get('w')) || 86400, end = (h.at(-1) || 0) + w * 1000;
+    if (end <= Date.now()) await this.ctx.storage.deleteAll(); else await this.ctx.storage.setAlarm(end + 1000);
   }
 }
 async function limitCall(env, key, max, windowSec, mode) {

@@ -1,30 +1,22 @@
-// Hypechess — your habits: what each kind of mistake costs you, in rating points (AGPL-3.0-or-later)
+// hypechess — your habits: what each kind of mistake costs you, in rating points (AGPL-3.0-or-later)
 // data/habits.json, measured on 680,000 rated games of 30 seconds to 10 minutes from chess.com (tools/habits has the programs):
 //   v  how often the side to move wins, by material (what it can take right now included) and both clocks
 //   h  what every habit costs players of each rating, in points per hundred games
 // Nothing here needs an engine, so all your games are read, not a sample. One game's result never changes, so each is read once and kept.
 import { kv, tick, prefs } from './util.js';
-import { fresh, step, seeAt, uciOf } from './pace.js';
+import { fresh, step, seeAt } from './pace.js';
 
 const V = 4, ELO = 6.95; // a point more in every hundred games is worth about seven rating points between equal players
-export const HABITS = {
-  into: { name: 'Pieces into captures', say: 'You put pieces where they get taken.', per: 'a game', drill: 1 },
-  hang: { name: 'Pieces left hanging', say: 'You leave pieces hanging.', per: 'a game', drill: 1 },
-  mated: { name: 'Mates you allow', say: 'You walk into mate in one.', per: 'a game', drill: 1 },
-  free: { name: 'Free pieces you miss', say: 'You miss free pieces.', per: 'a game', drill: 1 },
-  open: { name: 'Slow openings', say: 'Your first eight moves take too long.' },
-  long: { name: 'Long thinks', say: 'You stop and think for too long.', drill: 1 },
-  won: { name: 'Slow when winning', say: 'You are too slow when you are winning.' },
-  quit: { name: 'Resigning too early', say: 'You resign games you could still win.' },
-};
-export const ORDER = Object.keys(HABITS); const IX = Object.fromEntries(ORDER.map((k, i) => [k, i]));
+// into: a piece put where it can be taken. hang: a piece left where it can be taken. mated: mate in one allowed. free: a free piece not taken.
+// open: slow first eight moves. long: long thinks. won: slow when winning. quit: resigned while there was still a chance
+export const ORDER = ['into', 'hang', 'mated', 'free', 'open', 'long', 'won', 'quit']; const IX = Object.fromEntries(ORDER.map((k, i) => [k, i]));
 
 // every speed has its own table: a game belongs to the one it lasts about as long as
-export const SPEEDS = [30, 60, 180, 300, 600], SPEED = { 30: '30 seconds', 60: '1 minute', 180: '3 minutes', 300: '5 minutes', 600: '10 minutes' }, ONE = { 30: '30-second', 60: '1-minute', 180: '3-minute', 300: '5-minute', 600: '10-minute' };
+export const SPEEDS = [30, 60, 180, 300, 600];
 export const speedOf = tc => { const [b, i] = String(tc).split('+').map(Number), t = b + 40 * (i || 0); return !(b > 0) || t > 1800 ? 0 : t < 46 ? 30 : t < 120 ? 60 : t < 240 ? 180 : t < 450 ? 300 : 600; };
 export const countSpeeds = games => { const n = {}; for (const g of games) if (g.clk && g.san && g.san.length >= 12 && !g.init) { const k = speedOf(g.tc); if (k) n[k] = (n[k] || 0) + 1; } return n; };
 // training is for bullet: 30 seconds or 1 minute, the one you chose, else the one you play more. Whoever plays no bullet gets what they do play
-export const FAST = [30, 60], speedFor = games => { const p = prefs.get('trainAt', prefs.get('raceBase', null)), n = countSpeeds(games), fast = FAST.reduce((a, k) => a + (n[k] || 0), 0) >= 20, L = Object.keys(n).filter(k => !fast || FAST.includes(+k)).sort((a, b) => n[b] - n[a]); return fast && FAST.includes(p) ? p : +(L[0] || 30); };
+export const FAST = [30, 60], speedFor = games => { const p = prefs.get('trainAt', null), n = countSpeeds(games), fast = FAST.reduce((a, k) => a + (n[k] || 0), 0) >= 20, L = Object.keys(n).filter(k => !fast || FAST.includes(+k)).sort((a, b) => n[b] - n[a]); return fast && FAST.includes(p) ? p : +(L[0] || 30); };
 
 let T = null; export const loadHabits = () => (T ||= fetch('/data/habits.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(j => { for (const b of SPEEDS) { const s = j[b].v, a = new Float32Array(s.length / 2); for (let i = 0; i < a.length; i++) a[i] = +s.slice(2 * i, 2 * i + 2) / 100; j[b].V = a; } return j; }).catch(() => { T = null; throw new Error('Could not load the table. Check your connection.'); }));
 // how often the side to move wins from here: m pawns up (free pieces counted), t and o seconds left
@@ -74,16 +66,10 @@ export async function readAll(id, games, sp, { onStatus = () => {}, stop = () =>
 // what the habits cost over these games, against players rated `goal` → [{ k, pts, n, gn, … }], the dearest first
 export function price(A, { from = 0, to = 500, goal }) {
   const L = A.list.slice(from, to); if (!L.length) return null; const S = Array(8).fill(0), N = Array(8).fill(0); for (const { x } of L) for (let i = 0; i < 8; i++) { S[i] += x.c[i]; N[i] += x.n[i]; } const T1 = A.H[A.sp].h, r = Math.round(L.slice(0, 15).reduce((a, { g }) => a + (g.r || 0), 0) / Math.min(15, L.length));
-  const K = ORDER.map((k, i) => { const c = 100 * S[i] / L.length, g = at(A.H.r, T1[k].c, goal), sd = 100 * A.H[A.sp].sd[k] / Math.sqrt(L.length); return { k, cost: c, goal: g, pts: Math.round((c - g) * ELO), sure: Math.round(sd * ELO), n: N[i] / L.length, gn: at(A.H.r, T1[k].n, goal), mine: at(A.H.r, T1[k].n, r), times: N[i] }; });
+  const K = ORDER.map((k, i) => { const c = 100 * S[i] / L.length, g = at(A.H.r, T1[k].c, goal), sd = 100 * A.H[A.sp].sd[k] / Math.sqrt(L.length); return { k, cost: c, goal: g, peer: at(A.H.r, T1[k].c, r), pts: Math.round((c - g) * ELO), sure: Math.round(sd * ELO), n: N[i] / L.length, gn: at(A.H.r, T1[k].n, goal), mine: at(A.H.r, T1[k].n, r), times: N[i] }; });
   return { n: L.length, r, goal, list: K.sort((a, b) => b.pts - a.pts) };
 }
-// the same habit over time: how often per game, in steps of `size` games, oldest first
-export function road(A, k, size = 50, max = 16) { const L = A.list, out = [], i = IX[k]; for (let a = 0; a + size <= L.length && out.length < max; a += size) { const q = L.slice(a, a + size); out.unshift({ n: q.reduce((s, { x }) => s + x.n[i], 0) / size, c: 100 * q.reduce((s, { x }) => s + x.c[i], 0) / size, from: q.at(-1).g.end, to: q[0].g.end }); } return out; }
-export const goalOf = (now, sp = 30) => { const g = prefs.get('goal', {})[sp < 180 ? 'bullet' : sp < 600 ? 'blitz' : 'rapid']; return g && g > now + 40 ? Math.min(2800, g) : Math.min(2800, Math.round((now + 250) / 100) * 100); };
-
 // ---------- games you lost although you were winning: the last moment you still were ----------
 export const threwAway = (A, { min = .62, want = 24, days = 120 } = {}) => { const since = Date.now() / 1000 - days * 86400; return A.list.filter(({ g, x }) => x.top && x.top[0] >= min && g.end > since && g.san.length > x.top[1]).slice(0, want).map(({ g, x }) => ({ g, p: x.top[0], ply: x.top[1], t: g.clk[x.top[1] - 2] ?? parseInt(g.tc, 10), o: g.clk[x.top[1] - 1] ?? parseInt(g.tc, 10) })); };
 // the moments of one habit, newest first
 export const moments = (A, k, want = 400) => { const i = IX[k], out = []; for (const { g, x } of A.list) for (const e of x.e) if (e[0] === i) { out.push({ g, ply: e[1], cost: e[2], k }); if (out.length >= want) return out; } return out; };
-// the last thing that happened before a move, and the move itself, in letters and numbers
-export function movesTo(g, ply) { const s = fresh(), U = []; for (let i = 0; i <= ply; i++) { const m = step(s, g.san[i], i & 1 ? -1 : 1); if (!m) return null; U.push(uciOf(m)); } return U; }
