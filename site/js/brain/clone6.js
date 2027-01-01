@@ -10,13 +10,23 @@ import { Look } from './look.js';
 import { Swift } from './flash.js';
 import { hard, isTrick } from './tricks.js';
 import { Chess } from '../chesslib.js';
+import { squares, see, idx } from '../tactics.js';
 const sg = x => 1 / (1 + Math.exp(-x)), hist8 = ch => { const v = ch.history({ verbose: true }).slice(-7).map(m => m.before); v.push(ch.fen()); return v; };
 const draw = (p, r) => { let x = r() * p.reduce((a, b) => a + b, 0); for (let i = 0; i < p.length; i++) { x -= p[i]; if (x <= 0) return i; } return p.indexOf(Math.max(...p)); };
 // how often people move instantly, by the length of the game (from 940,000 real games)
 const usual = base => (base <= 45 ? .26 : base <= 150 ? .14 : base <= 240 ? .07 : base <= 450 ? .035 : .013);
+// a move nobody thinks about: the only one, taking back, a piece for nothing, the way out of a check, or what nearly everybody would play.
+// p: how likely they are to play each move. The real players take their time over some of these; at the board that only feels like a computer waiting
+export function plainMove(ch, all, i, p, last) {
+  if (all.length === 1) return true; const m = all[i], x = p[i]; if (x >= .8) return true; if (x < .4) return false;
+  if (last && last.san.includes('+') && all.length <= 3) return true; if (!m.captured) return false;
+  const wins = m.flags.includes('e') ? 1 : see(squares(ch.fen()), idx(m.to), m.color, idx(m.from)); return last && last.captured && m.to === last.to ? wins >= 0 : wins >= 2 && x >= .5;
+}
+// how long the hand needs for one, in seconds: a little longer in slower games
+const reflex = (base, r) => (base <= 45 ? .26 : base <= 120 ? .33 : base <= 240 ? .55 : base <= 450 ? .8 : 1.2) * Math.exp(.35 * Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r()));
 export class ClonePlayer6 {
   // base: the clock of this game. At a speed the clone was not built from, the moves are still theirs and the engine's own sense of the clock sets the pace
-  constructor(P, { rand = Math.random, M = Hype, look = null, swift = Swift, base = 0, borrowed = false, off = 0, pace = 1 } = {}) { this.swift = swift; swift && swift.load().then(() => { this.sharp = true; }, () => {}); /* sharp: ready to be asked */ this.how = { base, borrowed }; this.pace = pace; /* below 1: they got less time than you and hurry from the first move */ this.off = off; /* moves played before the position it starts from */ this.learn(P); this.r = rand; this.M = M; this.eye = look || new Look(1); this.t = []; this.ot = []; this.lost = 0; this.n = Array(12).fill(0); this.k = Array(12).fill(0); this.stats = { book: 0, human: 0, premoves: 0 }; this.rn = Array(9).fill(0); this.rk = Array(9).fill(0); this.av = Array(9).fill(null); this.slow = null; this.bad = [2.1, 6]; /* premoves that could not be played, of all it made */ this.plan = null; this.was = null; this.tricks = []; this.prep = new Map(); this.bait = null; this.gen = 0; }
+  constructor(P, { rand = Math.random, M = Hype, look = null, swift = Swift, base = 0, borrowed = false, off = 0, pace = 1 } = {}) { this.swift = swift; swift && swift.load().then(() => { this.sharp = true; }, () => {}); /* sharp: ready to be asked */ this.how = { base, borrowed }; this.pace = pace; /* below 1: they got less time than you and hurry from the first move */ this.off = off; /* moves played before the position it starts from */ this.learn(P); this.r = rand; this.M = M; this.eye = look || new Look(1); this.spare = 0; /* seconds saved on plain moves, for the hard ones */ if (!look) this.eye.go('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 1, 500, true); /* starting Stockfish takes half a second: not in the middle of the game */ this.t = []; this.ot = []; this.lost = 0; this.n = Array(12).fill(0); this.k = Array(12).fill(0); this.stats = { book: 0, human: 0, premoves: 0 }; this.rn = Array(9).fill(0); this.rk = Array(9).fill(0); this.av = Array(9).fill(null); this.slow = null; this.bad = [2.1, 6]; /* premoves that could not be played, of all it made */ this.plan = null; this.was = null; this.tricks = []; this.prep = new Map(); this.bait = null; this.gen = 0; }
   // take a persona in; also in the middle of a game, when the full one is ready and the game was started on the early one
   learn(P) { const { base, borrowed } = this.how; if (borrowed) P = { ...P, tilt: Array(12).fill([0, 0, 0]), pre: Array(12).fill(0), real: Array(12).fill(usual(base)) }; else if (base) { const k = usual(base) / usual(+String(P.tc).split('+')[0]); if (k !== 1) P = { ...P, real: P.real.map(x => Math.min(.75, x * k)) }; }
     // known from their one-minute games and now playing thirty seconds: measured against masters' real 30-second games, they were an eighth too slow and premoved too little
@@ -91,9 +101,12 @@ export class ClonePlayer6 {
     // positions they know are played faster, the more so the later in the game (measured on their games)
     else if (ply >= 4) s *= known < 1 ? 1.04 : ply < 10 ? .78 : ply < 16 ? (known < 3 ? .75 : .62) : (known < 3 ? .66 : .48);
     if (this.quick && !(P.rush && rb < 8)) s *= .88; if (this.pace !== 1 && c.left > 2.5) s *= this.pace;
+    const plain = !(cost && cost.q[i] > .12) && plainMove(ch, all, i, p, last);
+    if (plain) { const quick = reflex(c.base, this.r); if (s > quick) { this.spare += s - quick; s = quick; } } // what is saved goes where a person really stops to think
+    else if (this.spare > 0 && c.left > c.base * .3 && Math.max(...p) < .4) { const more = Math.min(this.spare, s * .35); this.spare -= more; s += more; }
     s = Math.max(.11, Math.min(s, Math.max(.12, c.left * (this.pace < 1 ? .2 : .45)))); const by = H ? 'ready' : 'thought';
     // no trick ready, but they are going to think anyway: they look for one now
-    if (!H && !mine && sly && cost && s > .55 && c.left > 3 && cost.best > .15) { const t1 = performance.now(), end = t1 + Math.min(1800, s * 850 - (t1 - t0)); if (end - t1 > 180) { H = await Promise.race([hard({ M: this.M, eye: this.eye, hist: hist8(ch), all, odds: p, q: cost.q, lim: cost.best > .88 ? .05 : .17, me: ch.turn(), self: cap(P.rating), oppo: cap(c.oppElo), ctx: this.opp(c, ply + 1), osp: Math.min(3, s), stop: () => this.over || performance.now() > end }).catch(() => null), new Promise(r1 => setTimeout(r1, end - t1, null))]); if (H && H.size) { p = bend(); want = go4(); i = want >= 0 ? want : draw(p, this.r); m = all[i]; } else H = null; } }
+    if (!H && !mine && !plain && sly && cost && s > .55 && c.left > 3 && cost.best > .15) { const t1 = performance.now(), end = t1 + Math.min(1800, s * 850 - (t1 - t0)); if (end - t1 > 180) { H = await Promise.race([hard({ M: this.M, eye: this.eye, hist: hist8(ch), all, odds: p, q: cost.q, lim: cost.best > .88 ? .05 : .17, me: ch.turn(), self: cap(P.rating), oppo: cap(c.oppElo), ctx: this.opp(c, ply + 1), osp: Math.min(3, s), stop: () => this.over || performance.now() > end }).catch(() => null), new Promise(r1 => setTimeout(r1, end - t1, null))]); if (H && H.size) { p = bend(); want = go4(); i = want >= 0 ? want : draw(p, this.r); m = all[i]; } else H = null; } }
     const pet = P.pets && P.pets[B5.posKey(here) + '|' + ucis[i]], trap = H && isTrick(i, cost.q, H);
     if (pet || trap) { const log = { ply, san: m.san, fell: null, pet: pet ? pet[0] : 0, by }; this.tricks.push(log); if (trap) { const h = H.get(i); log.fall = +h.fall.toFixed(2); this.bait = { ply, wrong: h.wrong, log }; if (by === 'ready') s = Math.max(.11, Math.min(s, .12 + .3 * this.r())); } why = 'trick'; }
     return go(m, s, why);

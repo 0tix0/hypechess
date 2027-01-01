@@ -17,13 +17,10 @@ const mark = k => { if (dirty.has(k)) return; dirty.add(k); prefs.set('unsent', 
 // ---------- one part, two devices ----------
 const MERGE = {
   me: (a, b) => (a && a.user ? a : b),
-  // the newer review of every position, the better known level of every skill, all the sessions of both (js/train/store.js)
+  // all the rounds of both, and for every kind of move what the one who made more of them knows (js/train/speed.js)
   train: (a, b) => {
-    const items = { ...b.items }, skills = { ...b.skills };
-    for (const [k, x] of Object.entries(a.items || {})) if (!items[k] || items[k][3] <= x[3]) items[k] = x;
-    for (const [k, x] of Object.entries(a.skills || {})) if (!skills[k] || skills[k].n <= x.n) skills[k] = x;
-    const runs = [...new Map([...(b.runs || []), ...(a.runs || [])].map(r => [r.at, r])).values()].sort((p, q) => p.at - q.at).slice(-400);
-    return { ...b, ...a, items, skills, runs, since: Math.min(a.since || Infinity, b.since || Infinity) || 0 };
+    const ways = { ...b.ways }; for (const [k, x] of Object.entries(a.ways || {})) if (!ways[k] || ways[k][1] <= x[1]) ways[k] = x;
+    return { ...b, ...a, ways, rounds: [...new Map([...(b.rounds || []), ...(a.rounds || [])].map(r => [r.at, r])).values()].sort((p, q) => p.at - q.at).slice(-400) };
   },
 };
 const merge = (k, a, b) => (a == null ? b : b == null ? a : MERGE[k.split(':')[0]](a, b));

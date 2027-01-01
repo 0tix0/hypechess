@@ -201,11 +201,10 @@ export async function oneGame(id, gid, onText = () => {}) {
 }
 export const gameLink = (id, gid) => `/analysis/${encodeURIComponent(id)}/${encodeURIComponent(gid)}`;
 
-// ---------- data that ships with the site for a few players: their games, and what Stockfish said about every move (pipeline/) ----------
+// ---------- data that ships with the site for a few players: their games (pipeline/) ----------
 let index = null;
 const shipped = async (site, user) => { index ||= fetch('/data/index.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : { users: [] })).catch(() => { index = null; return { users: [] }; }); return (await index).users.find(u => (u.site === 'li' ? 'lc' : u.site) === site && u.user.toLowerCase() === user.toLowerCase()) || null; };
 const json = path => fetch('/' + path).then(r => (r.ok ? r.json() : null)).catch(() => null);
-export async function evalsOf(id) { const e = await shipped(isLi(id) ? 'lc' : 'cc', nameOf(id)), j = e && e.evals ? await json(e.evals) : null; return j ? new Map(Object.entries(j).map(([k, [ev, mt, bm]]) => [k, { ev, mt, bm }])) : null; }
 
 // ---------- persistence of the current user's data ----------
 export const saveLocal = () => kv.set('games:' + key(), S.games);

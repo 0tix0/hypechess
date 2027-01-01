@@ -37,9 +37,7 @@ export function go(path, replace = false) {
   history[replace ? 'replaceState' : 'pushState'](null, '', path); dispatchEvent(new Event('hc:nav'));
 }
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
-export const tick = () => new Promise(r => setTimeout(r, 0));
 export const rnd = a => a[Math.floor(Math.random() * a.length)];
-export const shuffle = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
 export const now = () => performance.now();
 export const isHttps = u => typeof u === 'string' && /^https:\/\//.test(u);
 export function link(url, text) { const a = h('a', { target: '_blank', rel: 'noopener' }, text); if (isHttps(url)) a.href = url; return a; }

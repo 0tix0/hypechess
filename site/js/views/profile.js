@@ -4,7 +4,6 @@ import { myId, setMyId, nameBox, lookup, isMe, open } from '../who.js';
 import { S, loadUser, playerId, isLi, nameOf } from '../data.js';
 import { gameTable } from '../gamelist.js';
 import { line } from '../chart.js';
-import { load } from '../train/store.js';
 
 let life = 0; export const cleanup = () => { life++; };
 const NAME = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid' };
@@ -21,7 +20,6 @@ export async function render(root, a = '') {
     face.querySelector('h1').replaceChildren(...(p.title ? [h('span', { class: 'bad' }, p.title), ' '] : []), p.name); face.append(h('a', { class: 'dim', href: isLi(id) ? 'https://lichess.org/@/' + encodeURIComponent(p.name) : 'https://www.chess.com/member/' + encodeURIComponent(p.name), target: '_blank', rel: 'noopener' }, isLi(id) ? 'Lichess' : 'chess.com'));
     rates.prepend(...Object.entries(NAME).filter(([k]) => p.r[k]).map(([k, t]) => rate(t, p.r[k])));
   }).catch(() => {});
-  if (me) load(id).then(T => { if (!gone() && T.score != null) rates.append(rate('Real-game safety', (T.score > 0 ? '+' : '') + String(T.score).replace('-', '−'))); }).catch(() => {});
   open(id); try { await loadUser({ sync: true, months: me ? 0 : 6, onProgress: t => { const p = list.querySelector('p'); if (p && !gone()) p.textContent = t; } }); } catch (e) { if (gone()) return; if (!S.games.length) { const p = list.querySelector('p'); if (p) { p.className = 'err'; p.textContent = e.message; } return; } } if (gone()) return;
   const games = S.games, n = k => games.filter(g => g.cls === k && g.r).length, speeds = Object.keys(NAME).filter(k => n(k) > 5).sort((x, y) => n(y) - n(x));
   if (speeds.length) {

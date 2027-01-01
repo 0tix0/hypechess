@@ -1,11 +1,11 @@
 <img src="site/img/logo.svg" alt="" width="64">
 
-# hypechess
+# Hypechess
 
-The code of [hypechess.pro](https://hypechess.pro): a trainer for bullet and hyperbullet chess. No build step. What you see here is what runs.
+The code of [hypechess.pro](https://hypechess.pro): play a clone of any chess player. No build step. What you see here is what runs.
 
-- **Train**: one button. It reads your chess.com or Lichess games, finds what costs you the most, and gives you those positions with the clock running.
-- **Clone**: type a name and play a computer with that player's openings, speed and mistakes.
+- **Clone**: the front page. Type a name and play a computer with that player's openings, speed and mistakes.
+- **Train**: mouse speed. Make the marked move, as many as you can in thirty seconds.
 - **Analysis**: your games with Stockfish on every move.
 - **Profile**: your ratings and your last games.
 
@@ -36,7 +36,7 @@ node tools/dev-server.mjs
 | Folder | What is in it |
 |---|---|
 | `site/js/views` | one file for every page |
-| `site/js/train` | the trainer: what to practise, when, and in which order |
+| `site/js/train` | the trainer: which moves come next |
 | `site/js/brain`, `site/models` | the clones |
 | `site/js/review`, `site/engine` | analysis and Stockfish |
 | `site/css/app.css` | the look. The colours are at the top |

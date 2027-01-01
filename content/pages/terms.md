@@ -3,7 +3,7 @@ description: The rules for using hypechess. They are short.
 
 *Last updated: 1 January 2027*
 
-By using hypechess you agree to these terms.
+By using Hypechess you agree to these terms.
 
 ## Play fair elsewhere
 
@@ -28,7 +28,7 @@ The site is free and comes as it is. We try to keep it running and your data saf
 
 ## Other companies
 
-hypechess is not connected with chess.com or Lichess, and neither of them has approved it. Their names belong to them and are used only to say where games come from.
+Hypechess is not connected with chess.com or Lichess, and neither of them has approved it. Their names belong to them and are used only to say where games come from.
 
 ## Open source
 
