@@ -20,14 +20,14 @@ const input = (label, o = {}) => h('input', { class: 'in', 'data-label': label, 
 
 export async function render(root, tab = '', arg = '') {
   const mine = ++life, gone = () => mine !== life; await known(); if (gone()) return; const u = ME.user;
-  if (!u || (u.role !== 'admin' && u.role !== 'mod')) return root.append(h('section', { class: 'box narrow' }, h('h1', null, 'Only for the owner'), u && !u.guest ? h('p', null, h('a', { href: '/' }, 'Go to the trainer')) : h('a', { class: 'btn', href: '/login?next=/admin' }, 'Sign in')));
+  if (!u || (u.role !== 'admin' && u.role !== 'mod')) return root.append(h('section', { class: 'box narrow' }, h('h1', null, 'Only for the owner'), u && !u.guest ? h('p', null, h('a', { href: '/' }, 'Go to the front page')) : h('a', { class: 'btn', href: '/login?next=/admin' }, 'Sign in')));
   const boss = u.role === 'admin', list = TABS.filter(([k]) => boss || k === 'players' || k === 'log'), now = list.some(t => t[0] === tab) ? tab : boss ? '' : 'players', body = h('div', { class: 'stack', style: 'margin-top:14px' }, h('p', { class: 'dim' }, 'Loading')), nav = h('nav', { class: 'tabs', 'aria-label': 'Admin' }, ...list.map(([k, t]) => h('a', { href: '/admin' + (k ? '/' + k : ''), class: k === now ? 'on' : null, 'aria-current': k === now ? 'page' : null, 'data-k': k }, t))); root.append(nav, body);
   const put = (...x) => { if (!gone()) body.replaceChildren(...x.flat().filter(Boolean)); };
   try { await { '': overview, players, messages, site, log }[now](put, gone, arg, nav); } catch (e) { put(h('p', { class: 'err' }, e.message), h('div', null, h('button', { class: 'btn plain', onclick: () => go(location.pathname, true) }, 'Try again'))); }
 }
 
 // ---------- visitors ----------
-const PAGE = { '/': 'Train', '/train/log': 'Training log', '/clone': 'Clone', '/analysis': 'Analysis', '/profile': 'Profile', '/settings': 'Settings', '/about': 'About', '/login': 'Sign in', '/signup': 'Sign up' };
+const PAGE = { '/': 'Front page', '/train': 'Train', '/clone': 'Clone', '/analysis': 'Analysis', '/profile': 'Profile', '/settings': 'Settings', '/about': 'About', '/login': 'Sign in', '/signup': 'Sign up' };
 const ACT = { train: 'Trained', clone: 'Played a clone', review: 'Opened a game', name: 'Gave a chess name', signup: 'Made an account', login: 'Signed in', share: 'Shared' };
 async function overview(put, gone, arg, nav) {
   let days = prefs.get('adminDays', 7), f = {}; const tz = -new Date().getTimezoneOffset(), DAY = 864e5, O = await api('/admin/overview?tz=' + tz), box = h('div', { class: 'stack' }); if (gone()) return;

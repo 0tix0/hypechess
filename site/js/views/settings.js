@@ -22,7 +22,7 @@ export async function render(root, part = '') {
   root.replaceChildren(h('div', { class: 'play' }, boardEl, h('div', { class: 'side' },
     h('section', { class: 'box' }, h('h1', null, 'Settings'), row('Theme', pick('theme', [['dark', 'Dark'], ['light', 'Light']], 'Theme', v => show('theme', v))), row('Board', pick('board', [['brown', 'Brown'], ['blue', 'Blue'], ['green', 'Green']], 'Board', v => show('board', v))), row('Pieces', pick('piece', [['cburnett', 'Standard'], ['merida', 'Merida']], 'Pieces', v => show('piece', v))),
       row('Coordinates', tick('coords', 'Coordinates', build)), row('Piece movement', pick('anim', [[80, 'Fast'], [0, 'None'], [200, 'Slow']], 'Piece movement', build)), row('Premoves', tick('premoves', 'Premoves')), row('Always promote to a queen', tick('autoQueen', 'Always promote to a queen')), row('Sound', volume)),
-    h('section', { class: 'box' }, h('h2', null, 'Training'), name, row('Your bullet', pick('trainAt', [[null, 'Automatic'], [30, '30 sec'], [60, '1 min']], 'Your bullet')))), h('div', { style: 'grid-column:1/-1' }, account)));
+    h('section', { class: 'box' }, h('h2', null, 'Your chess name'), name)), h('div', { style: 'grid-column:1/-1' }, account)));
   await (ME.user === undefined ? loadMe() : null); if (!root.isConnected) return; drawAccount(account); const e = new URLSearchParams(location.search); if (e.get('linked')) toast('Your Lichess account is linked.'); if (e.get('e') === 'taken') toast('This Lichess account belongs to somebody else here.', 'bad'); if (part === 'account') account.scrollIntoView();
 }
 

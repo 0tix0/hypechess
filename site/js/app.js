@@ -1,5 +1,5 @@
 // hypechess — the router and the top bar (AGPL-3.0-or-later)
-// Four pages do the work: Train (the front page), Clone, Analysis and Profile.
+// Four pages do the work: Clone (the front page), Train, Analysis and Profile.
 import { h, $, prefs, bus, go } from './util.js';
 import { S, setUser, isLi, nameOf } from './data.js';
 import { Eng } from './engine.js';
@@ -11,9 +11,9 @@ import { startSaves } from './saves.js';
 
 // address: [file in views/, its function, title, item of the menu]. What follows in the address is given to the function
 const ROUTES = {
-  '': ['train', 'render', 'hypechess: bullet chess trainer', 'train'],
-  'train/log': ['log', 'render', 'Training log', 'train'],
+  '': ['clone', 'render', 'Hypechess: play a clone of any chess player', 'clone'],
   'clone': ['clone', 'render', 'Clone', 'clone'],
+  'train': ['train', 'render', 'Train', 'train'],
   'analysis': ['analysis', 'render', 'Analysis', 'analysis'],
   'profile': ['profile', 'render', 'Profile', 'profile'],
   'settings': ['settings', 'render', 'Settings'],
@@ -25,8 +25,8 @@ const ROUTES = {
   'admin': ['admin', 'render', 'Admin', 'admin'],
 };
 // addresses of older versions: links to them still lead somewhere sensible (site/_redirects is written from this list)
-const LEGACY = { train: '', bullet: '', blunders: '', puzzles: '', drills: '', fix: '', daily: '', playbook: '', convert: '', modes: '', party: '', friday: '', w: '', new: '', today: '',
-  play: 'clone', friend: 'clone', duel: 'clone', cup: 'clone', league: 'clone', battle: 'clone', bots: 'clone', players: 'clone',
+const LEGACY = { bullet: 'train', blunders: 'train', puzzles: 'train', drills: 'train', fix: 'train', daily: 'train', playbook: 'train', convert: 'train', modes: '', party: '', friday: '', w: '', new: '', today: '',
+  play: '', friend: '', duel: '', cup: '', league: '', battle: '', bots: '', players: '',
   'review/cc': 'analysis', review: 'analysis', game: 'analysis', games: 'analysis', dash: 'analysis', start: 'analysis', openings: 'analysis', member: '', members: '', u: '', '@': '', forgot: 'recover' };
 
 let seq = 0, view = null, first = true;
@@ -43,13 +43,14 @@ export async function route() {
     if (Object.hasOwn(ROUTES, k)) { key = k; args = parts.slice(n); }
     else if (Object.hasOwn(LEGACY, k)) return go('/' + [LEGACY[k], ...(LEGACY[k] === 'analysis' && k !== 'review/cc' ? [] : LEGACY[k] === 'analysis' || LEGACY[k] === 'profile' ? parts.slice(n).map(encodeURIComponent) : [])].filter(Boolean).join('/'), true);
   }
+  if (key === 'clone' && !args.length) return go('/', true); // the front page
   if (view && view.cleanup) { try { view.cleanup(); } catch (e) { console.error(e); } } view = null;
   const [file, fn, title, item] = ROUTES[key] || [null, null, 'Page not found'];
-  document.title = key === '' ? title : title + ' - hypechess';
-  const c = document.querySelector('link[rel=canonical]'); if (c) c.href = 'https://hypechess.pro/' + (key || '');
+  document.title = key === '' ? title : title + ' - Hypechess';
+  const c = document.querySelector('link[rel=canonical]'); if (c) c.href = 'https://hypechess.pro/' + [key, ...(key === 'clone' ? args.slice(0, 1).map(encodeURIComponent) : [])].filter(Boolean).join('/');
   for (const a of document.querySelectorAll('#nav a')) { const on = a.dataset.k === item; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
   if (!first) scrollTo(0, 0);
-  if (key == null) { main.replaceChildren(h('div', { class: 'box text' }, h('h1', null, 'Page not found'), h('p', null, h('a', { href: '/' }, 'Go to the trainer')))); return; }
+  if (key == null) { main.replaceChildren(h('div', { class: 'box text' }, h('h1', null, 'Page not found'), h('p', null, h('a', { href: '/' }, 'Go to the front page')))); return; }
   try {
     const [m] = await Promise.all([import(`./views/${file}.js`), ME.user === undefined ? known() : null]); if (my !== seq) return;
     view = m; const root = h('div'); main.replaceChildren(root); await m[fn](root, ...args);
@@ -82,7 +83,7 @@ function boot() {
   });
   let was = null;
   bus.on('me', () => { bar(); const n = ME.user && !ME.user.guest ? ME.user.name : ''; if (was !== null && n !== was && !(view && view.stays)) route(); was = n; }); // signed in or out
-  bus.on('saves', () => { if (location.pathname === '/' && !document.querySelector('.arena.on')) route(); }); // training from another device arrived
+  bus.on('saves', () => { if (location.pathname === '/train' && !document.querySelector('.arena.on')) route(); }); // training from another device arrived
   if (!S.user && myId()) setUser(isLi(myId()) ? 'lc' : 'cc', nameOf(myId()));
   loadMe(); startSaves(); route();
   setTimeout(() => askVer().then(v => { ver.now = v; ver.at = Date.now(); startVisits(v); }), 900);

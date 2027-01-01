@@ -1,7 +1,7 @@
 {
-  "name": "hypechess",
-  "short_name": "hypechess",
-  "description": "Bullet chess trainer",
+  "name": "Hypechess",
+  "short_name": "Hypechess",
+  "description": "Play a clone of any chess player",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

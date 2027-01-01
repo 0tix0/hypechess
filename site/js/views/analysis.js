@@ -8,7 +8,7 @@ import * as Tree from '../tree.js';
 import { Stream, Eng } from '../engine.js';
 import { review, say, scoreText, whiteEp, KINDS, BAD } from '../review/core.js';
 import { passed } from '../tactics.js';
-import { judge, loss } from '../train/verdict.js';
+import { judge, loss } from '../review/verdict.js';
 import { moveSound, play } from '../sound.js';
 import { gameTable, resultOf } from '../gamelist.js';
 

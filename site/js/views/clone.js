@@ -43,8 +43,8 @@ export async function render(root, a = '') {
 
   // ---------- who? ----------
   async function choose() {
-    top.name('Clone'); side.classList.add('first'); const me = myId(), names = h('div', { class: 'names', hidden: true });
-    side.append(h('section', { class: 'box' }, h('h1', null, 'Play a clone'), h('p', null, 'Type a chess.com or Lichess name. You get a computer that plays their openings and their kind of moves, at their speed.'), nameBox({ button: 'Clone', pick: x => go('/clone/' + encodeURIComponent(x)), label: 'Name of a player', focus: true }), names));
+    top.el.hidden = bottom.el.hidden = true; side.classList.add('first'); const me = myId(), names = h('div', { class: 'names', hidden: true });
+    side.append(h('section', { class: 'box' }, h('h1', null, 'Play a clone'), h('p', null, 'Type a chess.com or Lichess name and play a computer with their openings, their style and their speed.'), nameBox({ button: 'Clone', pick: x => go('/clone/' + encodeURIComponent(x)), label: 'Name of a player', focus: true }), names));
     const had = (await kv.get('clones', [])).filter(x => x.id.toLowerCase() !== me.toLowerCase()); if (gone()) return;
     const row = (x, small) => h('button', { type: 'button', onclick: () => go('/clone/' + encodeURIComponent(x)) }, nameOf(x), h('span', null, small)); names.append(...(me ? [row(me, 'Yourself')] : []), ...had.slice(0, 7).map(x => row(x.id, x.r || (isLi(x.id) ? 'Lichess' : 'chess.com')))); names.hidden = !names.children.length;
   }
@@ -52,7 +52,7 @@ export async function render(root, a = '') {
   // ---------- one player ----------
   let P = null, counts = null, games = null, turn = 0, tc = prefs.get('cloneClock', ''), colour = prefs.get('cloneColour', 'r'), myR = null; const fam = await famousOf(id).catch(() => null); await settings; if (gone()) return;
   const line = h('p', { class: 'dim', 'aria-live': 'polite' }), fill = h('i'), bar = h('div', { class: 'bar', hidden: true }, fill), times = h('div', { class: 'pick fit', role: 'group', 'aria-label': 'Clock' }), sides = h('div', { class: 'pick fit', role: 'group', 'aria-label': 'Your colour' }), start = h('button', { class: 'btn big', disabled: true, onclick: () => begin() }, 'Play'), tally = h('p', { class: 'dim' }), more = h('div', { class: 'row' });
-  const setup = h('section', { class: 'box stack' }, h('div', { class: 'head' }, h('h1', null, 'Clone of ' + nameOf(id)), h('a', { class: 'end', href: '/clone' }, 'Someone else')), line, bar, times, sides, start, tally, more, h('p', { class: 'dim small' }, isMe(id) ? 'A computer player made from your public games.' : `A computer player made from public games. ${nameOf(id)} has nothing to do with it.`)), after = h('section', { class: 'box stack', hidden: true });
+  const setup = h('section', { class: 'box stack' }, h('div', { class: 'head' }, h('h1', null, 'Clone of ' + nameOf(id)), h('a', { class: 'end', href: '/' }, 'Someone else')), line, bar, times, sides, start, tally, more, h('p', { class: 'dim small' }, isMe(id) ? 'A computer player made from your public games.' : `A computer player made from public games. ${nameOf(id)} has nothing to do with it.`)), after = h('section', { class: 'box stack', hidden: true });
   side.append(after, setup);
   if (CFG.v.clones.off.includes(id.toLowerCase())) { line.textContent = `${nameOf(id)} does not want to be cloned.`; times.hidden = sides.hidden = start.hidden = true; return; }
   const paintSides = () => sides.replaceChildren(...[['w', 'White'], ['r', 'Random'], ['b', 'Black']].map(([c, t]) => h('button', { type: 'button', 'aria-pressed': String(c === colour), onclick: () => { colour = c; prefs.set('cloneColour', c); paintSides(); if (!playing()) cg.set({ orientation: c === 'b' ? 'black' : 'white' }); } }, t)));

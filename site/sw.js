@@ -1,7 +1,7 @@
 // hypechess — keeps the site's own files on your device: pages open at once, and the site still opens without a connection (AGPL-3.0-or-later)
 // files.json (written by tools/files.mjs on every publish) names each file with a fingerprint of its content. A file is kept under that
 // fingerprint, so an old one can never be taken for a new one. When a page opens, the server is asked one thing: which version is live.
-const BOX = 'hypechess', LIST = '/files.json', KEPT = /^\/(js|css|font|img|piece|sound|vendor\/lib)\//;
+const BOX = 'hypechess', LIST = '/files.json', KEPT = /^\/(js|css|font|img|piece|sound|vendor\/lib)\/|^\/data\/moves\.json$/;
 // addresses that are the app itself; privacy and terms are ordinary pages and always come from the server
 const APP = /^\/(train|clone|analysis|profile|settings|login|signup|recover|reset|about|admin)?(\/|$)/;
 let L = null, renewing = null;

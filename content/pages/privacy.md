@@ -1,9 +1,9 @@
 title: Privacy policy
-description: What hypechess keeps about you, why, and how to see or delete it.
+description: What Hypechess keeps about you, why, and how to see or delete it.
 
 *Last updated: 1 January 2027*
 
-hypechess is a free chess site made by one person, known as Tix. This page says what the site keeps, why, and what you can do about it. Questions: [contact@hypechess.pro](mailto:contact@hypechess.pro) or **@benthecreatord** on Discord.
+Hypechess is a free chess site made by one person, known as Tix. This page says what the site keeps, why, and what you can do about it. Questions: [contact@hypechess.pro](mailto:contact@hypechess.pro) or **@benthecreatord** on Discord.
 
 ## Without an account
 
