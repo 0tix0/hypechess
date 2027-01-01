@@ -145,7 +145,7 @@ export function Board(root, config = {}) {
     if (ev.button === 2) { ev.preventDefault(); if (drag) { letGo(true); S.selected = undefined; all(); return; } if (clearQueue()) { all(); say('cancel'); return; }
       if (S.drawable.enabled) { draw = { b, from: s, to: s, brush: ev.shiftKey || ev.ctrlKey ? 'red' : ev.altKey ? 'blue' : 'green' }; ink(); } return; }
     if (ev.button) return; if (draw) { draw = null; ink(); } ev.preventDefault(); const a = document.activeElement; if (a && a !== document.body && /INPUT|TEXTAREA/.test(a.tagName)) a.blur();
-    if (S.drawable.enabled && S.drawable.shapes && S.drawable.shapes.length) S.drawable.shapes = [];
+    if (S.drawable.enabled && S.drawable.shapes && S.drawable.shapes.length) { S.drawable.shapes = []; say('draw', []); }
     const had = S.selected; if (S.events.select) S.events.select(s);
     if (had && had !== s && (!(side(s) === side(had) && (mine(s) || soon(s)) && aim(had, s) === s) || (mine(had) && goals(had).includes(s))) && tryMove(had, s)) return;
     if (!mine(s) && !soon(s)) { S.selected = undefined; all(); return; }
@@ -157,7 +157,7 @@ export function Board(root, config = {}) {
     if (!drag || ev.pointerId !== drag.id) return; if (!drag.up) { if (S.hands === 'click') return; if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < (drag.touch ? 6 : 3)) return; lift(ev); } else hand(ev);
   }
   function up(ev) {
-    if (draw && ev.button === 2) { const n = shape(draw), L = S.drawable.shapes || (S.drawable.shapes = []), i = L.findIndex(x => x.orig === n.orig && x.dest === n.dest), old = L[i]; draw = null; if (i >= 0) L.splice(i, 1); if (!old || old.brush !== n.brush) L.push(n); ink(); return; }
+    if (draw && ev.button === 2) { const n = shape(draw), L = S.drawable.shapes || (S.drawable.shapes = []), i = L.findIndex(x => x.orig === n.orig && x.dest === n.dest), old = L[i]; draw = null; if (i >= 0) L.splice(i, 1); if (!old || old.brush !== n.brush) L.push(n); ink(); say('draw', L); return; }
     if (!drag || ev.pointerId !== drag.id || ev.button > 0) return; const d = drag, s = under(d.b, ev.clientX, ev.clientY);
     if (!d.up) { letGo(false); if (d.again || S.hands === 'drag') S.selected = undefined; squares(); return; }
     if (s && s !== d.from && ev.type !== 'pointercancel') {

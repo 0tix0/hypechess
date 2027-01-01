@@ -19,7 +19,7 @@ const base = text('index.html');
 // ---------- pages with their own words, and the app's own screens, where a search engine finds nothing to read ----------
 const CARDS = {
   train: ['Mouse speed trainer for bullet chess', 'Make the marked move, as many as you can in thirty seconds. The moves come from real bullet games. Free, no account needed.'],
-  analysis: ['Chess analysis with Stockfish', 'Open your chess.com and Lichess games or paste a PGN. Stockfish on every move, and every mistake in one list. Free, no account needed.'],
+  analysis: ['Chess preparation and analysis', 'Over a million tournament games, master games, opening book, opponent reports, game review and the newest Stockfish. Free, no account needed.'],
   about: ['About Hypechess', 'Free and open source. How the clones work, who makes it, and the licence of everything it is built with.'],
 };
 const head = (t, d, at) => { let s = base; for (const [from, to] of [[/<title>[^<]*<\/title>/, `<title>${esc(t)} - Hypechess</title>`], [/<meta name="description" content="[^"]*">/, `<meta name="description" content="${esc(d)}">`], [/<link rel="canonical" href="[^"]*">/, at ? `<link rel="canonical" href="${URL_}/${at}">` : '<meta name="robots" content="noindex">'], [/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${esc(t)}">`], [/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${esc(d)}">`], [/<meta property="og:url" content="[^"]*">/, `<meta property="og:url" content="${URL_}/${at}">`]]) s = put(s, from, to); return s; };

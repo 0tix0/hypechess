@@ -8,7 +8,7 @@ export const Eng = {
   init() {
     if (this.w) return;
     try {
-      if (!wasmOK()) return; this.w = new Worker('/engine/sf.js'); this.name = 'Stockfish 17.1 lite';
+      if (!wasmOK()) return; this.w = new Worker('/engine/17/sf.js'); this.name = 'Stockfish 17.1 lite';
       this.w.onmessage = e => this.on(String(e.data));
       this.w.onerror = () => { this.ready = false; };
       this.post('uci'); this.post('setoption name Hash value 32'); this.post('isready');
@@ -54,7 +54,7 @@ export const cores = () => { const n = navigator.hardwareConcurrency || 4; retur
 export class Pool {
   constructor(n = cores()) { this.n = n; this.ws = []; this.q = []; }
   spawn() {
-    const w = new Worker('/engine/sf.js'), x = { w, job: null, dead: false }; this.ws.push(x);
+    const w = new Worker('/engine/17/sf.js'), x = { w, job: null, dead: false }; this.ws.push(x);
     const out = j => ({ best: j.best || null, pvs: j.pvs, top: j.pvs[1] || null });
     w.onmessage = e => { const l = String(e.data), j = x.job; if (!j) return;
       if (l.startsWith('bestmove')) { const b = l.split(' ')[1]; j.best = b === '(none)' ? null : b; x.job = null; j.res(out(j)); return this.feed(); }
@@ -67,15 +67,37 @@ export class Pool {
   end() { this.over = true; this.ws.forEach(x => { x.w.terminate(); if (x.job) x.job.res({ best: null, pvs: {}, top: null }); }); this.q.splice(0).forEach(j => j.res({ best: null, pvs: {}, top: null })); this.ws = []; }
 }
 
-// one position for as long as it is looked at: on({ depth, lines: [{ cp, mate, pv }] }) is called with every new depth. A new position replaces the old one
+// ---------- Stockfish 19, for the analysis page ----------
+// 'lite' is there at once (2 MB). 'full' is the whole engine, 99 MB: it is downloaded once in four packed parts and kept on this device.
+// Both use several processor cores where the browser allows it (the page has to be cross-origin isolated, see site/_headers); else one.
+const V19 = '/engine/19/', PARTS = 4, FULL = 79092922, BOX19 = 'hypechess-engine-19';
+export const threads = () => { const n = navigator.hardwareConcurrency || 2; return !window.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined' ? 1 : Math.max(1, Math.min(matchMedia('(pointer: coarse)').matches ? 3 : 16, n > 4 ? n - 2 : n - 1)); };
+export const canFull = () => threads() > 1 && typeof DecompressionStream !== 'undefined' && !matchMedia('(pointer: coarse)').matches;
+export const hasFull = async () => { try { const c = await caches.open(BOX19), k = await c.keys(); return k.length >= PARTS; } catch (e) { return false; } };
+let fullUrl = null;
+export function getFull(onProgress = () => {}) { return fullUrl ||= (async () => {
+  const c = await caches.open(BOX19).catch(() => null), got = new Array(PARTS).fill(0), tell = () => onProgress(Math.min(1, got.reduce((a, b) => a + b, 0) / FULL));
+  const part = async i => { const u = `${V19}full.part${i}`, had = c && await c.match(u); if (had) { const b = await had.blob(); got[i] = b.size; tell(); return b; } const r = await fetch(u); if (!r.ok) throw new Error('The engine could not be downloaded.'); const L = [], rd = r.body.getReader(); for (;;) { const { done, value } = await rd.read(); if (done) break; L.push(value); got[i] += value.length; tell(); } const b = new Blob(L); if (c) await c.put(u, new Response(b)).catch(() => {}); return b; };
+  const all = []; for (let i = 0; i < PARTS; i++) all.push(await part(i)); if (all.reduce((a, b) => a + b.size, 0) !== FULL) { await caches.delete(BOX19); throw new Error('The engine did not arrive whole. Try again.'); }
+  const wasm = await new Response(new Blob(all).stream().pipeThrough(new DecompressionStream('gzip'))).blob(); return URL.createObjectURL(new Blob([wasm], { type: 'application/wasm' }));
+})().catch(e => { fullUrl = null; throw e; }); }
+
+// one position for as long as it is looked at: on({ depth, nps, lines: [{ cp, mate, pv }] }) is called with every new depth. A new position replaces the old one
 export class Stream {
-  constructor() { this.w = null; this.want = null; this.now = null; }
-  run(fen, k, on) { this.want = { fen, k, on, L: [], depth: 0 }; if (!this.w) { this.w = new Worker('/engine/sf.js'); this.w.onmessage = e => this.hear(String(e.data)); this.w.onerror = () => { this.now = null; }; this.w.postMessage('uci'); this.w.postMessage('setoption name Hash value 64'); } if (this.now) this.w.postMessage('stop'); else this.next(); }
-  next() { const j = this.now = this.want; this.want = null; if (!j) return; this.w.postMessage('setoption name MultiPV value ' + j.k); this.w.postMessage('position fen ' + j.fen); this.w.postMessage('go depth 30 movetime 45000'); }
+  constructor() { this.w = null; this.want = null; this.now = null; this.kind = 'lite'; this.n = threads(); this.deep = false; }
+  // kind: 'lite' or 'full'. url: where the full engine is, from getFull()
+  use(kind, url) { if (kind === this.kind && this.w) return; this.kind = kind; this.url = url; this.end(); }
+  make() {
+    const src = this.kind === 'full' ? `${V19}full.js#${encodeURIComponent(this.url)}` : V19 + (this.n > 1 ? 'lite.js' : 'single.js'), w = this.w = new Worker(src);
+    w.onmessage = e => this.hear(String(e.data)); w.onerror = () => { if (this.w !== w) return; const j = this.now || this.want; w.terminate(); this.w = this.now = null; if (this.kind === 'full') { this.kind = 'lite'; if (this.fail) this.fail(); } else if (this.n > 1) this.n = 1; else return; if (j) { this.want = j; this.make(); this.next(); } }; // too much for this device: the small one instead of the large one, and then one core instead of many
+    w.postMessage('uci'); if (this.n > 1) w.postMessage('setoption name Threads value ' + this.n); w.postMessage('setoption name Hash value ' + (this.n > 1 ? 256 : 64));
+  }
+  run(fen, k, on) { this.want = { fen, k, on, L: [], depth: 0 }; if (!this.w) this.make(); if (this.now) this.w.postMessage('stop'); else this.next(); }
+  next() { const j = this.now = this.want; this.want = null; if (!j) return; this.w.postMessage('setoption name MultiPV value ' + j.k); this.w.postMessage('position fen ' + j.fen); this.w.postMessage(this.deep ? 'go infinite' : 'go depth 34 movetime 60000'); }
   hear(l) {
     const j = this.now; if (!j) return; if (l.startsWith('bestmove')) { this.now = null; if (this.want) this.next(); return; } if (this.want || / (lower|upper)bound /.test(l)) return;
-    const m = / depth (\d+) .*?multipv (\d+) .*?score (cp|mate) (-?\d+).* pv (.+)$/.exec(l); if (!m) return;
-    j.L[m[2] - 1] = { cp: m[3] === 'cp' ? +m[4] : null, mate: m[3] === 'mate' ? +m[4] : null, pv: m[5].split(' ') }; j.depth = +m[1]; clearTimeout(j.t); j.t = setTimeout(() => { if (this.now === j && !this.want) j.on({ depth: j.depth, lines: j.L.filter(Boolean) }); }, 30);
+    const m = / depth (\d+) .*?multipv (\d+) .*?score (cp|mate) (-?\d+).* pv (.+)$/.exec(l); if (!m) return; const s = / nps (\d+)/.exec(l); if (s) j.nps = +s[1];
+    j.L[m[2] - 1] = { cp: m[3] === 'cp' ? +m[4] : null, mate: m[3] === 'mate' ? +m[4] : null, pv: m[5].split(' ') }; j.depth = +m[1]; clearTimeout(j.t); j.t = setTimeout(() => { if (this.now === j && !this.want) j.on({ depth: j.depth, nps: j.nps, lines: j.L.filter(Boolean) }); }, 30);
   }
   stop() { this.want = null; if (this.now) { clearTimeout(this.now.t); this.now.on = () => {}; this.w.postMessage('stop'); } }
   end() { if (this.w) this.w.terminate(); this.w = this.now = this.want = null; }

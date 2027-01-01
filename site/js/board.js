@@ -68,9 +68,11 @@ function taken(fen, side) { // what `side` has taken, and how far ahead it is
   return { men, lead: sum(side) - sum(opp) };
 }
 export function playerBar(name, side) {
-  const label = h('b', null, name), mat = h('span', { class: 'mat' }), clock = h('span', { class: 'clock', role: 'timer' }, '–'), el = h('div', { class: 'pbar' }, h('div', { class: 'who' }, label, mat), clock);
+  const label = h('b', null, name), mat = h('span', { class: 'mat' }), clock = h('span', { class: 'clock', role: 'timer' }, '–'), face = h('span', { class: 'face', hidden: true }), el = h('div', { class: 'pbar' }, h('div', { class: 'who' }, face, label, mat), clock);
   return { el, clock, side,
     name(t) { label.textContent = t; },
+    // a player's own picture; without one, a pawn
+    pic(u) { const plain = () => face.replaceChildren(h('i', { class: 'hbp wP' })); face.hidden = false; if (!u) return plain(); face.replaceChildren(h('img', { src: u, alt: '', width: 36, height: 36, referrerpolicy: 'no-referrer', onerror: plain })); },
     material(fen) { const { men, lead } = taken(fen, this.side); mat.replaceChildren(...men.map(m => h('i', { class: 'hbp ' + m })), ...(lead > 0 ? [h('em', null, '+' + lead)] : [])); } };
 }
 

@@ -23,7 +23,9 @@ const MERGE = {
     return { ...b, ...a, ways, rounds: [...new Map([...(b.rounds || []), ...(a.rounds || [])].map(r => [r.at, r])).values()].sort((p, q) => p.at - q.at).slice(-400) };
   },
 };
-const merge = (k, a, b) => (a == null ? b : b == null ? a : MERGE[k.split(':')[0]](a, b));
+// files of the analysis page (js/views/an/files.js): file by file, the newer copy. A deleted one stays as a note that it is gone
+const newerFiles = (a, b) => { const m = new Map((b.files || []).map(f => [f.id, f])); for (const f of a.files || []) { const o = m.get(f.id); if (!o || f.at >= o.at) m.set(f.id, f); } const d = x => (x.streak ? x.streak.day * 1e4 + x.streak.n : -1); return { ...b, ...a, streak: d(a) >= d(b) ? a.streak : b.streak, files: [...m.values()].sort((p, q) => (p.id < q.id ? -1 : 1)) }; };
+const merge = (k, a, b) => (a == null ? b : b == null ? a : k === 'train:files' ? newerFiles(a, b) : MERGE[k.split(':')[0]](a, b));
 
 // ---------- packed small: a few hundred positions are some 50 kB ----------
 const through = async (bytes, T) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(T)).arrayBuffer());

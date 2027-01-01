@@ -9,6 +9,8 @@ Hypechess is a free chess site made by one person, known as Tix. This page says 
 
 - You can use everything without an account, and the site sets no cookie for that. Your settings, the games it read from chess.com or Lichess, your training and the clones you made are kept in your browser. They are not sent to us. Clearing your browser data removes them.
 - When you type a chess.com or Lichess name, your browser asks that site for the player's public games. Some Lichess requests go through our server, which passes them on and keeps nothing.
+- The analysis page asks two other services about the position on the board, straight from your browser: **Lichess** (master games, endgame tables, FIDE ratings) and **chessdb.cn** (opening scores). They see the position and your IP address, as any website does, and no name or account. The tournament games are on our own site, and Stockfish runs on your computer.
+- A student link holds the whole file in the part of the address that browsers do not send to a server. Whoever has the link can read it.
 
 ## With an account
 

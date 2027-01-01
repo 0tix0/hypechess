@@ -7,7 +7,7 @@ const win = (kind, v) => kind === 'mate' ? (v > 0 ? 1 : 0) : 1 / (1 + Math.exp(-
 export class Look {
   constructor(n = 1) { this.ws = []; this.q = []; this.n = n; }
   spawn() {
-    const w = new Worker(new URL('../../engine/sf.js', import.meta.url)), x = { w, job: null };
+    const w = new Worker(new URL('../../engine/17/sf.js', import.meta.url)), x = { w, job: null };
     w.onmessage = e => { const l = String(e.data), j = x.job; if (!j) return;
       if (l.startsWith('bestmove')) { x.job = null; this.feed(); return j.res(j.m); }
       const s = / score (cp|mate) (-?\d+).* pv (\S+)/.exec(l); if (s) j.m.set(s[3], win(s[1], +s[2])); };

@@ -15,6 +15,6 @@ const srv = http.createServer((req, res) => {
   // like Cloudflare Pages: /privacy → privacy.html, app pages (no extension) → index.html
   const tries = [f, f + '.html', path.join(f, 'index.html')]; if (listed(req.url.split('?')[0])) tries.push(path.join(ROOT, 'index.html'));
   f = tries.find(x => { try { return fs.statSync(x).isFile(); } catch (e) { return false; } }) || f;
-  fs.readFile(f, (e, d) => { if (e) { res.writeHead(404, { 'content-type': 'text/html' }); return res.end(path.extname(f) ? '' : fs.readFileSync(path.join(ROOT, '404.html'))); } res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); res.end(d); });
+  fs.readFile(f, (e, d) => { if (e) { res.writeHead(404, { 'content-type': 'text/html' }); return res.end(path.extname(f) ? '' : fs.readFileSync(path.join(ROOT, '404.html'))); } res.writeHead(200, { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'credentialless', 'cache-control': 'no-cache', 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); res.end(d); });
 });
 srv.listen(8810, () => console.log('http://localhost:8810'));

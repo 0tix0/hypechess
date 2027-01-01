@@ -10,7 +10,7 @@ import { ClonePlayer6 } from '../brain/clone6.js';
 import { loadPersona } from '../brain/persona6.js';
 import { famousOf, famousPersona } from '../brain/famous.js';
 import { SPEEDS, MIN_GAMES, speedCounts, trimForBuild } from '../brain/speeds.js';
-import { myId, nameBox, lookup, isMe } from '../who.js';
+import { myId, nameBox, lookup, isMe, picOf } from '../who.js';
 import { CFG, ready as settings } from '../config.js';
 
 let life = 0, undo = [];
@@ -40,6 +40,7 @@ export async function render(root, a = '') {
   root.append(h('div', { class: 'play' }, h('div', null, top.el, boardEl, bottom.el), side));
   const cg = makeBoard(boardEl, { fen: START, viewOnly: true }), clock = new Clock(bottom.clock, top.clock); let game = null, bot = null; undo.push(() => { if (game) game.kill(); if (bot) bot.end(); cg.destroy(); }); Hype.load().catch(() => {}); // the engine gets ready while they type
   if (!id) return choose(); top.name('Clone of ' + nameOf(id));
+  for (const [b, x] of [[top, id], [bottom, myId()]]) { b.pic(''); picOf(x).then(u => { if (u && !gone()) b.pic(u); }); }
 
   // ---------- who? ----------
   async function choose() {

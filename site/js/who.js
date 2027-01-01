@@ -38,6 +38,12 @@ async function ask(id) {
   const name = (p.url || '').split('/').pop() || p.username, r = k => (s && s['chess_' + k] && s['chess_' + k].last ? s['chess_' + k].last.rating : null);
   return { id: name, name, title: p.title || '', pic: p.avatar || '', r: { bullet: r('bullet'), blitz: r('blitz'), rapid: r('rapid') } };
 }
+// the picture a player has on chess.com, remembered for three days. Lichess has none
+export async function picOf(id) {
+  const k = String(id || '').toLowerCase(); if (!k || isLi(id)) return ''; const C = prefs.get('pics', {}), old = C[k]; if (old && Date.now() - old[1] < 3 * 864e5) return old[0];
+  const p = await lookup(id).catch(() => null); if (!p) return old ? old[0] : ''; const u = /^https:\/\/images\.chesscomfiles\.com\//.test(p.pic) ? p.pic : '';
+  const N = prefs.get('pics', {}); N[k] = [u, Date.now()]; prefs.set('pics', Object.fromEntries(Object.entries(N).sort((a, b) => b[1][1] - a[1][1]).slice(0, 60))); return u;
+}
 export async function lookup(id) {
   const k = String(id || '').toLowerCase(); if (!k) return null; if (asked.has(k)) return asked.get(k);
   const old = await kv.get('who:' + k); if (old && old.v && Date.now() - old.at < 864e5) return old.v;

@@ -6,6 +6,7 @@ export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);
   if (attrs) for (const [k, v] of Object.entries(attrs)) {
+    if (typeof v === 'boolean' && k.startsWith('aria-')) { e.setAttribute(k, v); continue; } // there, false has to be written down too
     if (v == null || v === false) continue;
     if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
     else if (k === 'style' && typeof v === 'object') Object.assign(e.style, v);

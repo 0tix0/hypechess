@@ -6,7 +6,7 @@ The code of [hypechess.pro](https://hypechess.pro): play a clone of any chess pl
 
 - **Clone**: the front page. Type a name and play a computer with that player's openings, speed and mistakes.
 - **Train**: mouse speed. Make the marked move, as many as you can in thirty seconds.
-- **Analysis**: your games with Stockfish on every move.
+- **Analysis**: preparation for serious players and coaches. Tournament games, openings, opponents, review, files to learn and to send to students, Stockfish 19.
 - **Profile**: your ratings and your last games.
 
 ## Change the site
@@ -38,12 +38,23 @@ node tools/dev-server.mjs
 | `site/js/views` | one file for every page |
 | `site/js/train` | the trainer: which moves come next |
 | `site/js/brain`, `site/models` | the clones |
-| `site/js/review`, `site/engine` | analysis and Stockfish |
+| `site/js/views/an`, `site/js/review`, `site/engine` | analysis and Stockfish |
+| `site/otb`, `site/js/otb` | the tournament games and the code that reads them, see [how they are stored](site/otb/README.md) |
 | `site/css/app.css` | the look. The colours are at the top |
 | `content/pages` | the privacy and terms texts |
 | `worker/src` | the server on Cloudflare: accounts, saved training, visits, the dashboard |
 | `tools/check` | the checks that run on every change |
 | `tools`, `pipeline` | how the models, the clones and the nightly analysis are made |
+
+## New tournament games
+
+Lichess publishes the broadcasts of a month at [database.lichess.org](https://database.lichess.org/#broadcasts). To add them, put all months in one folder and run with Node 24:
+
+```
+node tools/otb/read.mjs <folder for the read months> <month.pgn.zst> <month.pgn.zst> ...
+node --max-old-space-size=3500 tools/otb/pack.mjs <folder for the read months> <empty work folder>
+node tools/otb/read-test.mjs 400
+```
 
 ## Licence
 
