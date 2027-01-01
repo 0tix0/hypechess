@@ -62,6 +62,7 @@ main { width: 100%; max-width: 1200px; margin: 16px auto 24px; padding: 0 12px; 
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .box { background: var(--box); border-radius: 3px; padding: 16px 18px; }
 .box > h1:first-child, .box > h2:first-child, .box > .head:first-child { margin: -16px -18px 14px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.box.stack > .head:first-child { margin-bottom: 0; } .stack > p { margin: 0; } .stack > p:empty, .stack > .row:empty { display: none; }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; } .head h1, .head h2 { margin: 0; } .head .end { margin-left: auto; }
 .narrow { width: 100%; max-width: 440px; margin-inline: auto; } .text { width: 100%; max-width: 760px; margin-inline: auto; } .text li { margin: 4px 0; } .text h2 { margin-top: 1.4em; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -138,7 +139,7 @@ td { padding: 8px 10px; border-bottom: 1px solid var(--line); } tbody tr:nth-chi
 .arena .under { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 76px; padding-top: 14px; }
 .score { display: flex; align-items: baseline; gap: 10px; } .score strong { font-family: var(--head); font-size: 36px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 .time { height: 3px; background: var(--line); margin: 0 0 8px; } .time i { display: block; height: 100%; width: 0; background: var(--main); }
-.arena .ask-line { font-size: 17px; color: var(--clear); }
+.arena .under > .dim { white-space: nowrap; } .arena .ask-line { font-size: 17px; color: var(--clear); }
 
 /* ---------- board with a side column: clone, analysis ---------- */
 .play { display: grid; grid-template-columns: minmax(0, calc(min(680px, 100dvh - 190px - var(--say)))) minmax(280px, 1fr); gap: 16px; align-items: start; }
