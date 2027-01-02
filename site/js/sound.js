@@ -22,3 +22,8 @@ export function play(name) {
 }
 // mv: a chess.js move, or its notation
 export const moveSound = mv => play((typeof mv === 'string' ? mv : mv.san || '').includes('x') ? 'capture' : 'move');
+// a low thump: a lamp coming on, or a heart when the time runs out
+export function thump(v = .6) {
+  const volume = prefs.get('volume', 70) / 100 * v; if (!ctx || ctx.state !== 'running' || !(volume > 0)) return;
+  const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(92, t); o.frequency.exponentialRampToValueAtTime(38, t + .11); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(volume, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + .26); o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + .28);
+}

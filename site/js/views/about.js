@@ -13,6 +13,7 @@ const MADE_WITH = [
   ['hash-wasm', 'protects passwords', 'MIT', 'https://github.com/Daninet/hash-wasm'],
   ['cburnett pieces, by Colin M.L. Burnett', 'pieces', 'GPL-2.0-or-later', 'https://github.com/lichess-org/lila/tree/master/public/piece/cburnett'],
   ['Merida pieces, by Armando Hernandez Marroquin', 'pieces', 'GPL-2.0-or-later', 'https://github.com/lichess-org/lila/tree/master/public/piece/merida'],
+  ['Chess Set, by Riley Queen', 'the pieces on the table of the match room. The rest of the room is our own', 'CC0-1.0', 'https://polyhaven.com/a/chess_set'],
   ['Lichess standard sounds', 'sounds', 'used with written permission', 'https://github.com/0tix0/hypechess/blob/main/site/sound/standard/PERMISSION.md'],
   ['Lichess chess-openings', 'names of openings', 'CC0-1.0', 'https://github.com/lichess-org/chess-openings'],
   ['Lichess game database', 'the moves in the trainer when you have no games yet', 'CC0-1.0', 'https://database.lichess.org'],
