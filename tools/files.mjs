@@ -21,7 +21,6 @@ const base = text('index.html');
 
 // ---------- pages with their own words, and the app's own screens, where a search engine finds nothing to read ----------
 const CARDS = {
-  chair: ['Sit in the chair of a real chess game', 'Take over any chess.com or Lichess game at any move, with the real position and the real clocks, and finish it against a clone of the player who sat there.'],
   train: ['Mouse speed trainer for bullet chess', 'Make the marked move, as many as you can in thirty seconds. The moves come from real bullet games. Free, no account needed.'],
   analysis: ['Chess preparation and analysis', 'Over a million tournament games, master games, opening book, opponent reports, game review and the newest Stockfish. Free, no account needed.'],
   about: ['About Hypechess', 'Free and open source. How the clones work, who makes it, and the licence of everything it is built with.'],

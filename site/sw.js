@@ -1,9 +1,9 @@
 // hypechess — keeps the site's own files on your device: pages open at once, and the site still opens without a connection (AGPL-3.0-or-later)
 // files.json (written by tools/files.mjs on every publish) names each file with a fingerprint of its content. A file is kept under that
 // fingerprint, so an old one can never be taken for a new one. When a page opens, the server is asked one thing: which version is live.
-const BOX = 'hypechess', LIST = '/files.json', KEPT = /^\/(js|css|font|img|piece|sound|vendor\/lib)\/|^\/data\/moves\.json$/;
+const BOX = 'hypechess', LIST = '/files.json', HEARD = '/heard', KEPT = /^\/(js|css|font|img|piece|sound|vendor\/lib)\/|^\/data\/moves\.json$/;
 // addresses that are the app itself; privacy and terms are ordinary pages and always come from the server
-const APP = /^\/(train|chair|clone|analysis|profile|settings|login|signup|recover|reset|about|admin)?(\/|$)/;
+const APP = /^\/(train|clone|analysis|profile|settings|login|signup|recover|reset|about|admin)?(\/|$)/;
 let L = null, renewing = null;
 const box = () => caches.open(BOX), wait = ms => new Promise(r => setTimeout(r, ms)), key = (p, M) => `${p}?h=${M.f[p]}.${M.s}`;
 const list = async () => { if (L) return L; const r = await (await box()).match(LIST); if (r) L = await r.json(); return L; };
@@ -20,14 +20,17 @@ const renew = v => (renewing ||= (async () => {
   const r = await fetch(LIST, { cache: 'no-store' }); if (!r.ok) return; const N = await r.clone().json(); if (N.off) return quit(); if (v && N.v !== v) return;
   await (await box()).put(LIST, r); L = N;
 })().finally(() => { renewing = null; }));
-async function page(req) {
-  const M = await list(), live = fetch('/version.txt', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(t => t.trim()).catch(() => ''), v = await Promise.race([live, wait(M ? 900 : 4000).then(() => '')]);
+// On a slow line the answer comes too late for this page. It is written down (HEARD), and the next page starts from it: otherwise a slow line would keep the old site for ever
+async function page(req, e) {
+  const M = await list(), c = await box(), live = fetch('/version.txt', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(t => t.trim()).catch(() => ''), v = await Promise.race([live, wait(M ? 900 : 4000).then(() => '')]);
+  e.waitUntil(live.then(t => t && c.put(HEARD, new Response(t))).catch(() => {}));
+  if (!v && M) { const r = await c.match(HEARD), t = r && await r.text(); if (t && t !== M.v) { const n = renew().catch(() => {}); e.waitUntil(n); await Promise.race([n, wait(3000)]); } }
   if (v && (!M || M.v !== v)) await Promise.race([renew(v).catch(() => {}), wait(3000)]);
   if (L && (!v || L.v === v)) { try { const r = await take('/', L); if (r.ok) return r; } catch (e) { /* the server then */ } } return fetch(req);
 }
 // the rest of the site, quietly, and away with files no version uses any more
 async function fill() {
-  const M = await list(); if (!M) return; const c = await box(), have = new Set(), want = new Set([LIST, ...Object.keys(M.f).map(p => key(p, M))]);
+  const M = await list(); if (!M) return; const c = await box(), have = new Set(), want = new Set([LIST, HEARD, ...Object.keys(M.f).map(p => key(p, M))]);
   for (const k of await c.keys()) { const u = new URL(k.url), s = u.pathname + u.search; if (want.has(s)) have.add(s); else await c.delete(k); }
   for (const p of M.core) if (M === L && !have.has(key(p, M))) await take(p, M).catch(() => {});
 }
@@ -38,6 +41,6 @@ addEventListener('activate', e => e.waitUntil(Promise.all([clients.claim(), cach
 addEventListener('message', e => { if (e.data === 'fill') e.waitUntil(fill().catch(() => {})); });
 addEventListener('fetch', e => {
   const q = e.request, u = new URL(q.url), p = u.pathname; if (q.method !== 'GET' || u.origin !== location.origin) return;
-  if (q.mode === 'navigate') { if (APP.test(p)) e.respondWith(page(q).catch(() => fetch(q))); return; }
+  if (q.mode === 'navigate') { if (APP.test(p)) e.respondWith(page(q, e).catch(() => fetch(q))); return; }
   if (KEPT.test(p)) e.respondWith(list().then(M => (M && M.f[p] ? take(p, M) : fetch(q))).catch(() => fetch(q)));
 });

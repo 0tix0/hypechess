@@ -1,5 +1,5 @@
 // hypechess — the router and the top bar (AGPL-3.0-or-later)
-// Five pages do the work: Clone (the front page), Chair, Train, Analysis and Profile.
+// Four pages do the work: Clone (the front page), Train, Analysis and Profile. views/chair.js (sit in a real game) is put away for now: nothing leads to it.
 import { h, $, prefs, bus, go } from './util.js';
 import { S, setUser, isLi, nameOf } from './data.js';
 import { Eng } from './engine.js';
@@ -13,7 +13,6 @@ import { startSaves } from './saves.js';
 const ROUTES = {
   '': ['clone', 'render', 'Hypechess: play a clone of any chess player', 'clone'],
   'clone': ['clone', 'render', 'Clone', 'clone'],
-  'chair': ['chair', 'render', 'Sit in the chair', 'chair'],
   'train': ['train', 'render', 'Train', 'train'],
   'analysis': ['analysis', 'render', 'Analysis', 'analysis'],
   'profile': ['profile', 'render', 'Profile', 'profile'],
@@ -27,7 +26,7 @@ const ROUTES = {
 };
 // addresses of older versions: links to them still lead somewhere sensible (site/_redirects is written from this list)
 const LEGACY = { bullet: 'train', blunders: 'train', puzzles: 'train', drills: 'train', fix: 'train', daily: 'train', playbook: 'train', convert: 'train', modes: '', party: '', friday: '', w: '', new: '', today: '',
-  play: '', friend: '', duel: '', cup: '', league: '', battle: '', bots: '', players: '',
+  chair: '', play: '', friend: '', duel: '', cup: '', league: '', battle: '', bots: '', players: '',
   'review/cc': 'analysis', review: 'analysis', game: 'analysis', games: 'analysis', dash: 'analysis', start: 'analysis', openings: 'analysis', member: '', members: '', u: '', '@': '', forgot: 'recover' };
 
 let seq = 0, view = null, first = true;
@@ -70,6 +69,8 @@ function bar() {
 // ---------- a new version of the site: taken at the next change of page, never in the middle of something ----------
 const ver = { now: null, at: 0, old: false };
 const askVer = () => fetch('/version.txt', { cache: 'no-store' }).then(r => (r.ok ? r.text() : null)).then(t => t && t.trim()).catch(() => null);
+// the version this page was made from: the kept copy can be older than what the server has
+const kept = navigator.serviceWorker && navigator.serviceWorker.controller ? caches.open('hypechess').then(c => c.match('/files.json')).then(r => (r ? r.json() : null)).then(M => M && M.v).catch(() => null) : Promise.resolve(null);
 async function newer() { if (!ver.now || ver.old || Date.now() - ver.at < 60000) return; ver.at = Date.now(); const v = await askVer(); ver.old = !!v && v !== ver.now; }
 const move = () => { if (ver.old) location.reload(); else { newer(); route(); } };
 
@@ -87,7 +88,7 @@ function boot() {
   bus.on('saves', () => { if (location.pathname === '/train' && !document.querySelector('.arena.on')) route(); }); // training from another device arrived
   if (!S.user && myId()) setUser(isLi(myId()) ? 'lc' : 'cc', nameOf(myId()));
   loadMe(); startSaves(); route();
-  setTimeout(() => askVer().then(v => { ver.now = v; ver.at = Date.now(); startVisits(v); }), 900);
+  setTimeout(() => askVer().then(async v => { ver.now = await kept || v; ver.old = !!v && v !== ver.now; ver.at = Date.now(); startVisits(v); }), 900);
   const settle = () => {
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || prefs.get('sw', false))) navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(r => setTimeout(() => r.active && r.active.postMessage('fill'), 2500)).catch(() => {});
     setTimeout(() => Eng.init(), 3000);

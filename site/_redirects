@@ -1,8 +1,6 @@
 # Written by tools/files.mjs from the list of pages in js/app.js. 200: the app opens and the address stays. 301: an address of an older version
 /clone               /                  301
 /clone/*             /p/screen          200
-/chair               /p/chair           200
-/chair/*             /p/screen          200
 /train               /p/train           200
 /train/*             /p/screen          200
 /analysis            /p/analysis        200
@@ -51,6 +49,8 @@
 /new/*               /                  301
 /today               /                  301
 /today/*             /                  301
+/chair               /                  301
+/chair/*             /                  301
 /play                /                  301
 /play/*              /                  301
 /friend              /                  301
