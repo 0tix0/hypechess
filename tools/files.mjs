@@ -6,6 +6,9 @@
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '../site'), URL_ = 'https://hypechess.pro';
 const read = p => fs.readFileSync(path.join(ROOT, p)), text = p => read(p).toString('utf8').replace(/\r\n/g, '\n'), hash = b => crypto.createHash('sha256').update(b).digest('hex').slice(0, 12);
+// Helpers that run beside the page only start when they carry the rules in _headers, and the server keeps handing out an unchanged file with the
+// rules of the day it was stored. So each helper names the rules it goes with: new rules make a new file
+for (const p of ['js/brain/clone-build-worker.js', 'js/brain/flash-worker.js', 'js/brain/hype-worker.js']) { const was = text(p), now = was.replace(/\r?\n\/\/ rules [0-9a-f]+\s*$/, '').trimEnd() + '\n// rules ' + hash(text('_headers').replace(/\r/g, '')) + '\n'; if (now !== was.replace(/\r/g, '')) fs.writeFileSync(path.join(ROOT, p), now); }
 const walk = d => (fs.existsSync(path.join(ROOT, d)) ? fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name])) : []);
 const save = (p, s) => { const f = path.join(ROOT, p); if (!fs.existsSync(f) || text(p) !== s) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); } };
 const esc = t => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'), put = (s, from, to) => { if (!from.test(s)) throw new Error('index.html has changed: ' + from); return s.replace(from, () => to); };

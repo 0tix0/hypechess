@@ -11,3 +11,4 @@ const load = () => (S ||= (async () => { H = await (await get(HEADS)).json(); re
 onmessage = async e => { const { id, t, items } = e.data;
   try { const s = await load(); if (t === 'load') return postMessage({ id, ok: true }); const t0 = performance.now(), out = await s.run(feeds(items, ort.Tensor)), res = finish(items, out, H); postMessage({ id, ok: true, res, ms: performance.now() - t0, n: items.length }); }
   catch (x) { postMessage({ id, ok: false, error: String(x && x.message || x) }); } };
+// rules 6a723c93bf90

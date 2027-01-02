@@ -12,3 +12,4 @@ onmessage = async e => {
     await savePersona(P); postMessage({ t: 'done', P });
   } catch (x) { postMessage({ t: 'error', error: String(x && x.message || x) }); } finally { M.terminate(); eye.end(); }
 };
+// rules 6a723c93bf90

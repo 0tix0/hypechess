@@ -9,3 +9,4 @@ onmessage = async e => {
     let left = n, size = 4; while (left > 0 && !stopped.has(id)) { const q = Math.min(left, size), out = E.roll(s, q, first, cost); size = Math.min(24, size * 2); left -= q; postMessage({ id, out }, [out.meta.buffer, out.mv.buffer, out.cs.buffer, out.w.buffer]); await breathe(); } stopped.delete(id); postMessage({ id, done: true });
   } catch (x) { postMessage({ id, error: String(x && x.message || x) }); }
 };
+// rules 6a723c93bf90
