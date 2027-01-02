@@ -5,6 +5,7 @@
 The code of [hypechess.pro](https://hypechess.pro): play a clone of any chess player. No build step. What you see here is what runs.
 
 - **Clone**: the front page. Type a name and play a computer with that player's openings, speed and mistakes.
+- **Chair**: stop a real chess.com or Lichess game at any move, take one side with the real clocks, and finish it against a clone of the other player.
 - **Train**: mouse speed. Make the marked move, as many as you can in thirty seconds.
 - **Analysis**: preparation for serious players and coaches. Tournament games, openings, opponents, review, files to learn and to send to students, Stockfish 19.
 - **Profile**: your ratings and your last games.

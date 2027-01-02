@@ -9,31 +9,15 @@ import { Hype } from '../brain/hype.js';
 import { ClonePlayer6 } from '../brain/clone6.js';
 import { loadPersona } from '../brain/persona6.js';
 import { famousOf, famousPersona } from '../brain/famous.js';
-import { SPEEDS, MIN_GAMES, speedCounts, trimForBuild } from '../brain/speeds.js';
+import { SPEEDS, MIN_GAMES, speedCounts } from '../brain/speeds.js';
+import { learn, speedOfTc, clockName, sourceOf, favourite } from '../brain/clones.js';
 import { myId, nameBox, lookup, isMe, picOf } from '../who.js';
 import { CFG, ready as settings } from '../config.js';
 
 let life = 0, undo = [];
 export function cleanup() { life++; undo.splice(0).forEach(f => f()); }
 
-const speedOfTc = tc => { const [b, i = 0] = String(tc).split('+').map(Number), t = b + 40 * i; return t < 180 ? 'bullet' : t < 600 ? 'blitz' : 'rapid'; };
-const TIMES = ['15', '30', '60', '180', '300', '600'], clockName = tc => { const b = baseOf(tc), i = +String(tc).split('+')[1] || 0; return (b < 60 ? b + ' sec' : +(b / 60).toFixed(1) + ' min') + (i ? ' +' + i : ''); };
-// the speed a clone learns from: the one asked for, or the nearest one they play enough
-const NEAR = { bullet: ['bullet', 'blitz', 'rapid'], blitz: ['blitz', 'bullet', 'rapid'], rapid: ['rapid', 'blitz', 'bullet'] }, sourceOf = (counts, s) => NEAR[s].find(x => counts[x].n >= MIN_GAMES) || null;
-const favourite = counts => Object.entries(Object.assign({}, ...SPEEDS.map(s => counts[s].tcs))).filter(([t]) => baseOf(t) <= 1800).sort((a, b) => b[1] - a[1]).map(x => x[0])[0];
-
-// ---------- learning: one clone at a time, in its own worker. It goes on while you look at other pages of the site ----------
-let job = null;
-function learn(id, cls, games) {
-  const key = id.toLowerCase() + ':' + cls; if (job && job.key === key) return job; if (job) job.stop();
-  const w = new Worker(new URL('../brain/clone-build-worker.js', import.meta.url), { type: 'module' }), j = { key, f: 0, early: null, tell: () => {} }, end = () => { w.terminate(); if (job === j) job = null; };
-  j.done = new Promise((res, rej) => {
-    w.onmessage = e => { const m = e.data; if (m.t === 'progress') { j.f = m.f; j.tell(); } else if (m.t === 'early') { j.early = m.P; j.tell(); } else if (m.t === 'done') { end(); res(m.P); } else if (m.t === 'error') { end(); rej(new Error(m.error)); } };
-    w.onerror = e => { e.preventDefault(); end(); rej(new Error('Learning from the games stopped. Try again.')); }; j.stop = () => { end(); rej(Object.assign(new Error('stopped'), { stopped: true })); };
-  }); j.done.catch(() => {});
-  w.postMessage({ name: id, cls, games: trimForBuild(games, cls), workers: Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 2)) }); // one core stays free for the page, one for the clone you may already be playing
-  return (job = j);
-}
+const TIMES = ['15', '30', '60', '180', '300', '600'];
 
 export async function render(root, a = '') {
   const mine = ++life, gone = () => mine !== life, id = playerId(a), top = playerBar('', 'b'), bottom = playerBar(nameOf(myId()) || 'You', 'w'), boardEl = h('div', { class: 'board' }), side = h('div', { class: 'side' });

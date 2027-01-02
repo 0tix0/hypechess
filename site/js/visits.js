@@ -14,8 +14,8 @@ function send(m, bye = false) {
   fetch('/api/visit', { method: 'POST', body: text, keepalive: true }).then(r => r.json()).then(r => { if (r && r.every) every = r.every; }).catch(() => {});
 }
 // a page by its kind: never an id or a player's name
-const PAGES = ['train', 'clone', 'analysis', 'profile', 'settings', 'login', 'signup', 'recover', 'reset', 'about', 'admin', 'privacy', 'terms'];
-export function pageName(path) { const [a = '', b = ''] = path.replace(/^\/+|\/+$/g, '').split('/'); return !a ? '/' : !PAGES.includes(a) ? 'other' : '/' + a + (b && (a === 'clone' || a === 'profile') ? ', a player' : b && a === 'analysis' ? ', a game' : ''); }
+const PAGES = ['train', 'chair', 'clone', 'analysis', 'profile', 'settings', 'login', 'signup', 'recover', 'reset', 'about', 'admin', 'privacy', 'terms'];
+export function pageName(path) { const [a = '', b = ''] = path.replace(/^\/+|\/+$/g, '').split('/'); return !a ? '/' : !PAGES.includes(a) ? 'other' : '/' + a + (b && (a === 'clone' || a === 'chair' || a === 'profile') ? ', a player' : b && a === 'analysis' ? ', a game' : ''); }
 function begin() {
   const n = quiet ? { n: 0, at: 0 } : prefs.get('visits', { n: 0, at: 0 }), q = new URLSearchParams(location.search), now = Date.now(); began = now; if (!quiet) prefs.set('visits', { n: n.n + 1, at: now });
   V = { id: [...crypto.getRandomValues(new Uint8Array(12))].map(x => (x % 36).toString(36)).join(''), last: now };

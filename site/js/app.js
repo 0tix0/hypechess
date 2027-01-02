@@ -1,5 +1,5 @@
 // hypechess — the router and the top bar (AGPL-3.0-or-later)
-// Four pages do the work: Clone (the front page), Train, Analysis and Profile.
+// Five pages do the work: Clone (the front page), Chair, Train, Analysis and Profile.
 import { h, $, prefs, bus, go } from './util.js';
 import { S, setUser, isLi, nameOf } from './data.js';
 import { Eng } from './engine.js';
@@ -13,6 +13,7 @@ import { startSaves } from './saves.js';
 const ROUTES = {
   '': ['clone', 'render', 'Hypechess: play a clone of any chess player', 'clone'],
   'clone': ['clone', 'render', 'Clone', 'clone'],
+  'chair': ['chair', 'render', 'Sit in the chair', 'chair'],
   'train': ['train', 'render', 'Train', 'train'],
   'analysis': ['analysis', 'render', 'Analysis', 'analysis'],
   'profile': ['profile', 'render', 'Profile', 'profile'],
